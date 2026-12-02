@@ -1,26 +1,123 @@
 @import "tailwindcss";
 
+/* ─── Jetray Design Tokens ─── */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Brand */
+  --jr-orange:       #fe6d00;
+  --jr-orange-deep:  #ff582d;
+  --jr-orange-light: #ffab24;
+
+  /* Sidebar */
+  --sidebar-bg:          #111827;
+  --sidebar-bg-hover:    #1f2937;
+  --sidebar-text:        #d1d5db;
+  --sidebar-text-muted:  #6b7280;
+  --sidebar-border:      #374151;
+  --sidebar-active-bg:   rgba(254,109,0,0.12);
+  --sidebar-active-text: #fe6d00;
+
+  /* Surfaces */
+  --background:    #f8fafc;
+  --surface:       #ffffff;
+  --surface-muted: #f1f5f9;
+  --border:        #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  /* Text */
+  --foreground:   #0f172a;
+  --muted:        #64748b;
+  --muted-soft:   #94a3b8;
+
+  /* Semantic */
+  --success: #10b981;
+  --warning: #f59e0b;
+  --danger:  #ef4444;
+  --info:    #3b82f6;
+
+  /* Score bands */
+  --score-excellent: #10b981;
+  --score-good:      #3b82f6;
+  --score-average:   #f59e0b;
+  --score-poor:      #ef4444;
+
+  /* FT compat aliases */
+  --ft-orange-deep:  var(--jr-orange-deep);
+  --ft-orange-mid:   var(--jr-orange);
+  --ft-orange-light: var(--jr-orange-light);
+  --ft-charcoal:     #0f172a;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-background:    var(--background);
+  --color-foreground:    var(--foreground);
+  --color-surface:       var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border:        var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-muted:         var(--muted);
+  --color-muted-soft:    var(--muted-soft);
+  --color-success:       var(--success);
+  --color-warning:       var(--warning);
+  --color-danger:        var(--danger);
+  --color-info:          var(--info);
+  --color-ft-deep:       var(--jr-orange-deep);
+  --color-ft-mid:        var(--jr-orange);
+  --color-ft-light:      var(--jr-orange-light);
+  --color-ft-charcoal:   var(--ft-charcoal);
+
+  --font-sans: "Inter", "Noto Sans Thai", ui-sans-serif, system-ui, sans-serif;
+  --font-thai: "Noto Sans Thai", "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
-body {
+html, body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ─── Brand Utilities ─── */
+.jr-gradient {
+  background: linear-gradient(135deg, #ff582d 0%, #fe6d00 50%, #ffab24 100%);
+}
+
+.jr-gradient-text {
+  background: linear-gradient(135deg, #ff582d 0%, #fe6d00 50%, #ffab24 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* kept for backward compat */
+.ft-gradient        { background: linear-gradient(135deg, #ff582d 0%, #fe6d00 45%, #ffab24 100%); }
+.ft-gradient-soft   { background: linear-gradient(135deg,rgba(255,88,45,.08) 0%,rgba(254,109,0,.05) 45%,rgba(255,171,36,.1) 100%); }
+.ft-gradient-text   { background:linear-gradient(135deg,#ff582d 0%,#fe6d00 45%,#ffab24 100%);-webkit-background-clip:text;background-clip:text;color:transparent; }
+
+/* ─── Score Badge ─── */
+.score-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.score-excellent { background: color-mix(in srgb, var(--success) 12%, transparent); color: var(--success); }
+.score-good      { background: color-mix(in srgb, var(--info) 12%, transparent);    color: var(--info); }
+.score-average   { background: color-mix(in srgb, var(--warning) 12%, transparent); color: var(--warning); }
+.score-poor      { background: color-mix(in srgb, var(--danger) 12%, transparent);  color: var(--danger); }
+
+/* ─── Card ─── */
+.jr-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+}
+
+/* ─── Focus ring ─── */
+*:focus-visible {
+  outline: 2px solid var(--jr-orange);
+  outline-offset: 2px;
 }
