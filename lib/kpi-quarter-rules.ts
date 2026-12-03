@@ -10,6 +10,8 @@ export type Quarter = 1 | 2 | 3 | 4;
 
 export const AUTO_TOPICS: Record<string, string> = {
   management_fee: "เป้า + ยอดจาก AM Core Perf (PEAK) อัตโนมัติ",
+  marketing_leads: "เป้า + ยอดจาก Weenio (KPI - Lead) อัตโนมัติ",
+  marketing_get_brief: "เป้า + ยอดจาก Weenio (KPI - Get Brief) อัตโนมัติ",
 };
 
 export function quarterMonthKeys(year: number, q: Quarter): string[] {

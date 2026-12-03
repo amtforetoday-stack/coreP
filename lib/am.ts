@@ -21,13 +21,13 @@ export const PPM_TOPIC = "churn_rate";
 /** Jan–Mar 2026 were entered by hand from the old sheet (different definition) — never overwritten. */
 export const AM_SYNC_FROM = "2026-04";
 
-function monthsOf(year: number, lastMonth: number): string[] {
+export function monthsOf(year: number, lastMonth: number): string[] {
   return Array.from({ length: lastMonth }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
 }
 
 type Sql = ReturnType<typeof getSql>;
 
-async function upsertKpi(sql: Sql, table: "kpi_actuals" | "kpi_targets", id: number, topic: string, mk: string, value: number) {
+export async function upsertKpi(sql: Sql, table: "kpi_actuals" | "kpi_targets", id: number, topic: string, mk: string, value: number) {
   if (table === "kpi_actuals") {
     await sql`
       INSERT INTO kpi_actuals (employee_id, topic, month_key, value) VALUES (${id}, ${topic}, ${mk}, ${value})
@@ -46,7 +46,7 @@ async function upsertKpi(sql: Sql, table: "kpi_actuals" | "kpi_targets", id: num
  * so dashboard numbers show up without anyone typing names in; leavers are added inactive.
  * Emails HR does not know are left out.
  */
-async function employeeIds(sql: Sql, emails: string[], team: string): Promise<{ ids: Map<string, number>; added: string[] }> {
+export async function employeeIds(sql: Sql, emails: string[], team: string): Promise<{ ids: Map<string, number>; added: string[] }> {
   const all = await sql<{ id: number; email: string }[]>`SELECT id, lower(email) AS email FROM employees`;
   const ids = new Map(all.map((e) => [e.email, Number(e.id)]));
   const missing = [...new Set(emails)].filter((e) => !ids.has(e));

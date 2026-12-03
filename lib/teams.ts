@@ -547,6 +547,32 @@ const TEAM_DEFS: Team[] = [
     ],
   },
   {
+    id: "marketing",
+    name: "Marketing",
+    thaiName: "ทีม Marketing",
+    tagline: "Leads & Get Brief for the SP team",
+    icon: "Megaphone",
+    accent: "mid",
+    agendas: [
+      {
+        id: "lead_flow",
+        label: "Lead Flow",
+        hint: "Lead ใหม่ และ Get Brief เทียบเป้าของเดือน (Weenio)",
+        question: "ช่องทางไหนให้ Lead ที่ไปถึง Get Brief ดีที่สุด? ช่องทางไหนควรลดงบ?",
+        metrics: [
+          { id: "leads_month", label: "Leads", kind: "number", direction: "up_good", hero: true },
+          { id: "get_brief_month", label: "Get Brief", kind: "number", direction: "up_good", hero: true },
+        ],
+      },
+      {
+        id: "marketing_notes",
+        label: "Marketing notes",
+        question: "มีแคมเปญหรือช่องทางใหม่อะไรที่ CLVL ควรรู้?",
+        metrics: [{ id: "notes", label: "Notes", kind: "text" }],
+      },
+    ],
+  },
+  {
     id: "analytics",
     name: "Analytics & Martech",
     thaiName: "ทีม Analytics และ Martech",
@@ -642,6 +668,7 @@ const TEAM_ORDER = [
   "ad",
   "account",
   "sales",
+  "marketing",
   "creative_marketer",
   "creative",
   "seo",

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { syncMeet } from "@/lib/meet";
 import { syncDashboardKpis } from "@/lib/am";
+import { syncWeenioKpis } from "@/lib/weenio";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -16,7 +17,10 @@ export async function GET(req: NextRequest) {
   const meet = await syncMeet().then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: msg(e) }));
   // AM Service Fee + PPM churn (Vichaya's AM Core Perf dashboard engine) ride on the same daily cron.
   const am = await syncDashboardKpis().then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: msg(e) }));
-  return NextResponse.json({ ok: meet.ok && am.ok, meet, am }, { status: meet.ok && am.ok ? 200 : 500 });
+  // SC + Marketing from Weenio.
+  const weenio = await syncWeenioKpis().then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: msg(e) }));
+  const ok = meet.ok && am.ok && weenio.ok;
+  return NextResponse.json({ ok, meet, am, weenio }, { status: ok ? 200 : 500 });
 }
 
 /** "Sync now" button (admin session). */

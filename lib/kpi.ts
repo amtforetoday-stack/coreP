@@ -27,6 +27,9 @@ export type KpiTopic =
   | "non_media_quotation"
   | "total_quotation"
   | "kickoff_new_project"
+  // Marketing (Weenio, team totals)
+  | "marketing_leads"
+  | "marketing_get_brief"
   // SEO
   | "revenue_seo_250k"
   // Influencer
@@ -70,6 +73,8 @@ export const TOPICS: TopicDef[] = [
   { id: "non_media_quotation", label: "Non-media in Quotation (THB)", kind: "currency", defaultGoal: 200000, direction: "up_good", accent: "light" },
   { id: "total_quotation", label: "Total Quotation value (THB)", kind: "currency", defaultGoal: 1000000, direction: "up_good", accent: "mid" },
   { id: "kickoff_new_project", label: "Kickoff new project", kind: "number", defaultGoal: 4, direction: "up_good", accent: "deep" },
+  { id: "marketing_leads", label: "Leads (ทุกช่องทาง)", shortLabel: "Leads", kind: "number", defaultGoal: 0, direction: "up_good", accent: "mid", note: "จาก Weenio · Lead ที่สร้างในเดือน · ดึงอัตโนมัติ" },
+  { id: "marketing_get_brief", label: "Get Brief (จาก Lead ของเดือน)", shortLabel: "Get Brief", kind: "number", defaultGoal: 0, direction: "up_good", accent: "deep", note: "จาก Weenio · Lead ที่สร้างในเดือนและไปถึง Get Brief · ดึงอัตโนมัติ" },
   // — SEO —
   { id: "revenue_seo_250k", label: "Revenue (SEO) 250k / month", kind: "currency", defaultGoal: 250000, direction: "up_good", accent: "mid", note: "Q target 750k" },
   // — Influencer —
@@ -126,6 +131,8 @@ export function defaultTopicsForTeam(teamId: string): KpiTopic[] {
       return ["non_media_quotation", "total_quotation", "kickoff_new_project"];
     case "account":
       return ["churn_rate", "media_spending", "management_fee"];
+    case "marketing":
+      return ["marketing_leads", "marketing_get_brief"];
     case "ad":
       return ["churn_rate", "media_spending", "kpi_hit_100"];
     case "creative":
