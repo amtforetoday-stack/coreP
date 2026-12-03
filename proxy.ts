@@ -5,7 +5,8 @@ const KEY = new TextEncoder().encode(
   process.env.JWT_SECRET ?? "jetray-internal-secret-2026-foretoday"
 );
 
-const PUBLIC = ["/login", "/_next", "/api/auth", "/brand", "/favicon"];
+// /api/cron checks its own CRON_SECRET
+const PUBLIC = ["/login", "/_next", "/api/auth", "/api/cron", "/brand", "/favicon"];
 
 export default async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;

@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
-import { Video, Building, AlertTriangle, CalendarCheck } from "lucide-react";
+import { Video, Building, AlertTriangle, CalendarCheck, RefreshCw, Link2 } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { hrConfigured, getHrEmployeeByEmail, displayName } from "@/lib/hr";
 import { getAttendanceRows, type AttendanceRow } from "@/lib/performance";
+import { meetStatus, type MeetStatus, CAMERA_PASS_RATIO, MIN_MEETING_SECONDS } from "@/lib/meet";
 import { CAMERA_POINTS, OFFICE_POINTS, WARNING_DEDUCTION, WEEKS_PER_YEAR } from "@/lib/attendance-score";
 import { PageHeader, Notice, YearPicker, Bar, parseYear, MANAGER_ROLES } from "@/components/perf-ui";
 
@@ -30,14 +31,17 @@ function MyCard({ row, year }: { row: AttendanceRow; year: number }) {
             <span className="text-2xl font-normal text-muted"> / 10</span>
           </p>
           {r.cameraPending && (
-            <p className="mt-2 text-xs text-muted">ยังไม่มีข้อมูลกล้องจาก Google Meet · ตอนนี้คิดจากการเข้าออฟฟิศเต็ม 10 ไปก่อน</p>
+            <p className="mt-2 text-xs text-muted">ไม่พบ meeting ที่นับได้ในปีนี้ · คะแนนคิดจากการเข้าออฟฟิศเต็ม 10</p>
           )}
         </div>
         <div className="grid flex-1 grid-cols-1 gap-4 sm:grid-cols-3 min-w-[280px]">
           <div className="rounded-xl border border-border p-4">
             <div className="flex items-center gap-2 text-sm font-medium"><Video className="h-4 w-4 text-[#ff582d]" />เปิดกล้องใน meeting</div>
-            <p className="mt-2 text-2xl font-semibold">{r.cameraScore === null ? "รอข้อมูล" : `${fmt(r.cameraScore)} / ${CAMERA_POINTS}`}</p>
-            <p className="mt-1 text-xs text-muted">meeting ที่เปิดกล้องเกิน 70% ÷ meeting ทั้งหมด</p>
+            <p className="mt-2 text-2xl font-semibold">{r.cameraScore === null ? "ไม่มีข้อมูล" : `${fmt(r.cameraScore)} / ${CAMERA_POINTS}`}</p>
+            <p className="mt-1 text-xs text-muted">
+              {row.camera ? `เปิดกล้องเกิน 70% ใน ${row.camera.cameraOn} จาก ${row.camera.meetings} meeting` : "meeting ที่เปิดกล้องเกิน 70% ÷ meeting ทั้งหมด"}
+            </p>
+            {r.cameraPct !== null && <div className="mt-2"><Bar pct={r.cameraPct} /></div>}
           </div>
           <div className="rounded-xl border border-border p-4">
             <div className="flex items-center gap-2 text-sm font-medium"><Building className="h-4 w-4 text-[#ff582d]" />เข้าออฟฟิศตามกำหนด</div>
@@ -58,10 +62,56 @@ function MyCard({ row, year }: { row: AttendanceRow; year: number }) {
   );
 }
 
+const MEET_FLASH: Record<string, { tone: "info" | "warn"; text: string }> = {
+  connected: { tone: "info", text: "เชื่อม Google Meet สำเร็จ และดึงข้อมูลล่าสุดแล้ว" },
+  synced: { tone: "info", text: "ดึงข้อมูล Google Meet ล่าสุดแล้ว" },
+  sync_failed: { tone: "warn", text: "ดึงข้อมูล Google Meet ไม่สำเร็จ — ดูสาเหตุในกล่องด้านล่าง" },
+  cancelled: { tone: "warn", text: "ยกเลิกการเชื่อม Google Meet" },
+  token_failed: { tone: "warn", text: "Google ไม่ส่งสิทธิ์แบบออฟไลน์กลับมา ลองกดเชื่อมใหม่" },
+  scope_missing: { tone: "warn", text: "ยังไม่ได้ติ๊กอนุญาตสิทธิ์อ่าน Audit log ของ Meet ลองกดเชื่อมใหม่" },
+  forbidden: { tone: "warn", text: "เฉพาะผู้ดูแลระบบเท่านั้นที่เชื่อม Google Meet ได้" },
+};
+
+const thDate = (d: string | null) =>
+  d ? new Date(d + (d.length === 10 ? "T00:00:00+07:00" : "")).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit", timeZone: "Asia/Bangkok" }) : "—";
+
+function MeetPanel({ status }: { status: MeetStatus }) {
+  const last = status.lastSync;
+  return (
+    <div className="ft-card mb-6 flex flex-wrap items-center gap-4 p-5">
+      <div className="flex-1 min-w-[260px]">
+        <div className="flex items-center gap-2 text-sm font-medium"><Video className="h-4 w-4 text-[#ff582d]" />ข้อมูลกล้องจาก Google Meet (เฉพาะผู้ดูแล)</div>
+        <p className="mt-1 text-xs text-muted">
+          {status.connected ? `เชื่อมแล้วโดย ${status.connectedBy ?? "—"} · ดึงอัตโนมัติทุกวัน 03:00` : "ยังไม่ได้เชื่อม — ตอนนี้ใช้ข้อมูลจาก Sheet TATD2026 เท่านั้น"}
+          {last && (
+            <span style={{ color: last.ok ? undefined : "#c8321b" }}>
+              {" "}· ดึงล่าสุด {new Date(last.at).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "short", timeStyle: "short" })}: {last.message}
+            </span>
+          )}
+        </p>
+      </div>
+      <div className="flex items-center gap-2">
+        <a href="/api/meet/connect" className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-4 py-2 text-sm hover:border-border-strong">
+          <Link2 className="h-3.5 w-3.5" /> {status.connected ? "เชื่อมใหม่" : "เชื่อม Google Meet"}
+        </a>
+        {status.connected && (
+          <form action="/api/cron/meet-sync" method="post">
+            <button className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm text-white" style={{ background: "#ff582d" }}>
+              <RefreshCw className="h-3.5 w-3.5" /> ดึงข้อมูลตอนนี้
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default async function TeamAttendancePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await getSession();
   if (!session) redirect("/login");
-  const year = parseYear((await searchParams).year);
+  const sp = await searchParams;
+  const year = parseYear(sp.year);
+  const flash = MEET_FLASH[String(sp.meet ?? "")];
   const isManager = (MANAGER_ROLES as readonly string[]).includes(session.role);
 
   const header = (
@@ -82,6 +132,12 @@ export default async function TeamAttendancePage({ searchParams }: { searchParam
     );
   }
 
+  let meet: MeetStatus | null = null;
+  try {
+    meet = await meetStatus();
+  } catch (e) {
+    console.error(e);
+  }
   let me: AttendanceRow | null = null;
   let rows: AttendanceRow[] = [];
   let error: string | null = null;
@@ -105,9 +161,12 @@ export default async function TeamAttendancePage({ searchParams }: { searchParam
     <div className="mx-auto max-w-7xl px-6 py-8">
       {header}
       {error && <Notice tone="warn">{error}</Notice>}
+      {flash && <Notice tone={flash.tone}>{flash.text}</Notice>}
+      {session.role === "admin" && meet && <MeetPanel status={meet} />}
       <Notice>
         การเข้าออฟฟิศนับเฉพาะวันที่เช็กอินและเช็กเอาต์ในรัศมีออฟฟิศทั้งสองครั้ง (จากระบบ HR) · วันที่ต้องเข้า = จำนวนวันต่อสัปดาห์ × {WEEKS_PER_YEAR} สัปดาห์
-        นับตั้งแต่วันที่ระบบเช็กอิน HR เริ่มมีข้อมูล หรือวันเริ่มงาน (ถ้าเริ่มทีหลัง) ตามจำนวนสัปดาห์ที่ผ่านไปแล้ว · ข้อมูลกล้องจาก Google Meet จะเชื่อมในเฟส 2
+        นับตั้งแต่วันที่ระบบเช็กอิน HR เริ่มมีข้อมูล หรือวันเริ่มงาน (ถ้าเริ่มทีหลัง) ตามจำนวนสัปดาห์ที่ผ่านไปแล้ว · กล้อง: meeting ผ่านเมื่อเปิดกล้องเกิน {Math.round(CAMERA_PASS_RATIO * 100)}% ของเวลาที่อยู่ในห้อง ไม่นับ meeting ที่อยู่คนเดียวหรือสั้นกว่า {MIN_MEETING_SECONDS / 60} นาที
+        {meet?.coverageFrom && <> · ข้อมูลกล้องมีตั้งแต่ {thDate(meet.coverageFrom)} ถึง {thDate(meet.coverageTo)}</>}
       </Notice>
 
       {me ? <MyCard row={me} year={year} /> : !error && <Notice tone="warn">ไม่พบอีเมล {session.email} ในระบบ HR</Notice>}
@@ -149,7 +208,10 @@ export default async function TeamAttendancePage({ searchParams }: { searchParam
                         <Bar pct={r.officePct} />
                       </td>
                       <td className="px-3 py-3 text-right">{fmt(r.officeScore)}</td>
-                      <td className="px-3 py-3 text-right text-muted">{r.cameraScore === null ? "รอข้อมูล" : fmt(r.cameraScore)}</td>
+                      <td className="px-3 py-3 text-right">
+                        {r.cameraScore === null ? <span className="text-muted">ไม่มีข้อมูล</span> : fmt(r.cameraScore)}
+                        {row.camera && <div className="text-[11px] text-muted">{row.camera.cameraOn}/{row.camera.meetings} meeting</div>}
+                      </td>
                       <td className="px-3 py-3 text-right" style={{ color: r.deduction ? "#c8321b" : undefined }}>
                         {r.deduction ? `−${r.deduction}` : "—"}
                         {(row.verbal > 0 || row.written > 0) && (

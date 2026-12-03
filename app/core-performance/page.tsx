@@ -36,7 +36,7 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
       />
 
       <Notice>
-        ตัวเลขชุดนี้มาจากข้อมูล KPI ในระบบ Core Performance · การดึงคะแนนจาก Google Sheet &quot;Core Performance 2026&quot; อัตโนมัติจะทำในเฟส 2
+        ตัวเลขชุดนี้มาจากข้อมูล KPI ในระบบ Core Performance · การดึงคะแนนจาก Google Sheet &quot;Core Performance 2026&quot; อัตโนมัติจะทำในขั้นถัดไป
       </Notice>
 
       {!core || core.rows.length === 0 ? (

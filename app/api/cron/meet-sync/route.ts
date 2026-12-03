@@ -1,0 +1,35 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getSession } from "@/lib/auth";
+import { syncMeet } from "@/lib/meet";
+
+export const maxDuration = 300;
+export const dynamic = "force-dynamic";
+
+/** Daily Vercel Cron (Authorization: Bearer CRON_SECRET). */
+export async function GET(req: NextRequest) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+  try {
+    return NextResponse.json({ ok: true, ...(await syncMeet()) });
+  } catch (e) {
+    return NextResponse.json({ ok: false, error: e instanceof Error ? e.message : String(e) }, { status: 500 });
+  }
+}
+
+/** "Sync now" button (admin session). */
+export async function POST() {
+  const appUrl = process.env.APP_URL ?? "http://localhost:3210";
+  const session = await getSession();
+  if (!session || session.role !== "admin") {
+    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
+  let flag = "synced";
+  try {
+    await syncMeet();
+  } catch {
+    flag = "sync_failed";
+  }
+  return NextResponse.redirect(new URL(`/team-attendance?meet=${flag}`, appUrl), 303);
+}

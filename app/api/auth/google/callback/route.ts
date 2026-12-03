@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createSession } from "@/lib/auth";
+import { createSession, getSession } from "@/lib/auth";
+import { saveMeetToken, syncMeet } from "@/lib/meet";
+
+export const maxDuration = 300;
 import { getSql } from "@/lib/pg";
 import type { SessionPayload } from "@/lib/auth";
 
@@ -9,10 +12,49 @@ function loginError(base: string, msg: string) {
   );
 }
 
+/** Admin granted Meet audit-log access (started from /api/meet/connect). */
+async function connectMeet(req: NextRequest, appUrl: string, state: string, code: string | null, errorParam: string | null) {
+  const back = (flag: string) => {
+    const res = NextResponse.redirect(new URL(`/team-attendance?meet=${flag}`, appUrl));
+    res.cookies.delete("meet_oauth_state");
+    return res;
+  };
+  const session = await getSession();
+  const nonce = req.cookies.get("meet_oauth_state")?.value;
+  if (!session || session.role !== "admin" || !nonce || state !== `meet:${nonce}`) return back("forbidden");
+  if (errorParam || !code) return back("cancelled");
+
+  const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code,
+      client_id: process.env.GOOGLE_CLIENT_ID!,
+      client_secret: process.env.GOOGLE_CLIENT_SECRET!,
+      redirect_uri: `${appUrl}/api/auth/google/callback`,
+      grant_type: "authorization_code",
+    }),
+  });
+  const tokens = await tokenRes.json();
+  if (!tokenRes.ok || !tokens.refresh_token) return back("token_failed");
+  if (!String(tokens.scope ?? "").includes("admin.reports.audit.readonly")) return back("scope_missing");
+
+  await saveMeetToken(tokens.refresh_token, session.email);
+  try {
+    await syncMeet();
+    return back("connected");
+  } catch {
+    return back("sync_failed");
+  }
+}
+
 export async function GET(req: NextRequest) {
   const appUrl = process.env.APP_URL ?? "http://localhost:3210";
   const code = req.nextUrl.searchParams.get("code");
   const errorParam = req.nextUrl.searchParams.get("error");
+
+  const state = req.nextUrl.searchParams.get("state") ?? "";
+  if (state.startsWith("meet:")) return connectMeet(req, appUrl, state, code, errorParam);
 
   if (errorParam || !code) {
     return loginError(appUrl, "ยกเลิกการเข้าสู่ระบบด้วย Google");

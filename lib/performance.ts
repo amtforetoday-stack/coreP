@@ -1,4 +1,5 @@
 import { getSql } from "./pg";
+import { cameraStatsByEmail } from "./meet";
 import { TOPICS, type TopicDef } from "./kpi";
 import {
   hrConfigured,
@@ -81,6 +82,8 @@ export type AttendanceRow = {
   employee: HrEmployee;
   verbal: number;
   written: number;
+  /** Meetings counted / meetings with camera on > 70% (null = no Meet data). */
+  camera: { meetings: number; cameraOn: number } | null;
   result: AttendanceResult;
 };
 
@@ -88,20 +91,27 @@ export async function getAttendanceRows(year: number, only?: HrEmployee): Promis
   const today = bangkokToday();
   const asOf = `${year}-12-31` < today ? `${year}-12-31` : today;
   const from = `${year}-01-01`;
-  const [employees, office, warnings, trackingStart] = await Promise.all([
+  const [employees, office, warnings, trackingStart, camera] = await Promise.all([
     only ? Promise.resolve([only]) : listHrEmployees(),
     officeDayCounts(from, asOf),
     warningsBetween(from, `${year}-12-31`),
     officeTrackingStart(),
+    cameraStatsByEmail(year).catch((e) => {
+      console.error("camera stats", e);
+      return new Map<string, { meetings: number; cameraOn: number }>();
+    }),
   ]);
   return employees.map((e) => {
     const mine = warnings.filter((w) => w.employee_id === e.id);
     const verbal = mine.filter((w) => w.template_code === "verbal_warning").length;
     const written = mine.filter((w) => w.template_code === "written_warning").length;
+    const c = camera.get(e.email.toLowerCase());
+    const cam = c && c.meetings > 0 ? c : null;
     return {
       employee: e,
       verbal,
       written,
+      camera: cam,
       result: scoreAttendance({
         year,
         asOf,
@@ -111,7 +121,7 @@ export async function getAttendanceRows(year: number, only?: HrEmployee): Promis
         officeDays: office.get(e.id) ?? 0,
         verbalWarnings: verbal,
         writtenWarnings: written,
-        camera: null, // Google Meet — phase 2
+        camera: cam,
       }),
     };
   });

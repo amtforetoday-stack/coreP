@@ -83,7 +83,7 @@ export default async function MyPerformancePage({ searchParams }: { searchParams
       title: "Team Attendance",
       weight: WEIGHTS.attendance,
       score: p.attendanceScore,
-      detail: att?.total != null ? `${att.total} / 10 คะแนน${att.cameraPending ? " · กล้องรอข้อมูล" : ""}` : "ยังไม่มีข้อมูล",
+      detail: att?.total != null ? `${att.total} / 10 คะแนน${att.cameraPending ? " · ไม่มีข้อมูลกล้อง" : ""}` : "ยังไม่มีข้อมูล",
     },
   ];
 
