@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Award, Users, CalendarCheck, ArrowRight } from "lucide-react";
-import { getSession } from "@/lib/auth";
+import { getViewer } from "@/lib/demo";
 import { getMyPerformance, WEIGHTS } from "@/lib/performance";
+import { DemoNotice } from "@/components/perf-ui";
 import { PageHeader, Notice, YearPicker, ScoreRing, Bar, scoreColor, scoreLabel, parseYear } from "@/components/perf-ui";
 
 export const dynamic = "force-dynamic";
@@ -53,7 +54,7 @@ function Pillar({
 }
 
 export default async function MyPerformancePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const session = await getSession();
+  const session = await getViewer();
   if (!session) redirect("/login");
   const year = parseYear((await searchParams).year);
 
@@ -89,6 +90,7 @@ export default async function MyPerformancePage({ searchParams }: { searchParams
 
   return (
     <div className="mx-auto max-w-6xl px-6 py-8">
+      <DemoNotice demoOf={session.demoOf} email={session.email} />
       <PageHeader
         eyebrow="My Performance"
         title={p.hr?.full_name || session.name}

@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
 import { Users, ExternalLink } from "lucide-react";
-import { getSession } from "@/lib/auth";
+import { getViewer } from "@/lib/demo";
 import { hrConfigured, getHrEmployeeByEmail, listHrEmployees, reviewScores, displayName, type HrReviewScore } from "@/lib/hr";
 import { reviewTo100 } from "@/lib/performance";
+import { DemoNotice } from "@/components/perf-ui";
 import { PageHeader, Notice, ScoreRing, Bar, scoreColor, MANAGER_ROLES } from "@/components/perf-ui";
 
 export const dynamic = "force-dynamic";
@@ -51,11 +52,13 @@ function CycleCard({ s }: { s: HrReviewScore }) {
 }
 
 export default async function Performance360Page() {
-  const session = await getSession();
+  const session = await getViewer();
   if (!session) redirect("/login");
   const isManager = (MANAGER_ROLES as readonly string[]).includes(session.role);
 
   const header = (
+    <>
+      <DemoNotice demoOf={session.demoOf} email={session.email} />
     <PageHeader
       eyebrow="Performance 360 · น้ำหนัก 30%"
       title="Performance 360"
@@ -66,6 +69,7 @@ export default async function Performance360Page() {
         </a>
       }
     />
+    </>
   );
 
   if (!hrConfigured()) {

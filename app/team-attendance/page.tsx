@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
 import { Video, Building, AlertTriangle, CalendarCheck, RefreshCw, Link2 } from "lucide-react";
-import { getSession } from "@/lib/auth";
+import { getViewer } from "@/lib/demo";
 import { hrConfigured, getHrEmployeeByEmail, displayName } from "@/lib/hr";
 import { getAttendanceRows, type AttendanceRow } from "@/lib/performance";
 import { meetStatus, type MeetStatus, CAMERA_PASS_RATIO, MIN_MEETING_SECONDS } from "@/lib/meet";
 import { CAMERA_POINTS, OFFICE_POINTS, WARNING_DEDUCTION } from "@/lib/attendance-score";
+import { DemoNotice } from "@/components/perf-ui";
 import { PageHeader, Notice, YearPicker, Bar, parseYear, MANAGER_ROLES } from "@/components/perf-ui";
 
 export const dynamic = "force-dynamic";
@@ -113,7 +114,7 @@ function MeetPanel({ status }: { status: MeetStatus }) {
 }
 
 export default async function TeamAttendancePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const session = await getSession();
+  const session = await getViewer();
   if (!session) redirect("/login");
   const sp = await searchParams;
   const year = parseYear(sp.year);
@@ -121,12 +122,15 @@ export default async function TeamAttendancePage({ searchParams }: { searchParam
   const isManager = (MANAGER_ROLES as readonly string[]).includes(session.role);
 
   const header = (
+    <>
+      <DemoNotice demoOf={session.demoOf} email={session.email} />
     <PageHeader
       eyebrow="Team Attendance · เต็ม 10 คะแนน"
       title="Team Attendance"
       subtitle={`เปิดกล้อง ${CAMERA_POINTS} + เข้าออฟฟิศ ${OFFICE_POINTS} คะแนน · หักวาจา −${WARNING_DEDUCTION.verbal_warning}, หนังสือเตือน −${WARNING_DEDUCTION.written_warning}`}
       right={<YearPicker year={year} basePath="/team-attendance" />}
     />
+    </>
   );
 
   if (!hrConfigured()) {

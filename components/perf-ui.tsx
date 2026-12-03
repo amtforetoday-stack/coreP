@@ -107,3 +107,12 @@ export function parseYear(v: string | string[] | undefined): number {
 }
 
 export const MANAGER_ROLES = ["admin", "executive", "supervisor"] as const;
+
+export function DemoNotice({ demoOf, email }: { demoOf: string | null; email: string }) {
+  if (!demoOf) return null;
+  return (
+    <div className="mb-4 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium" style={{ background: "#fef3c7", color: "#92400e" }}>
+      โหมดเดโม · แสดงข้อมูลของ {email}
+    </div>
+  );
+}

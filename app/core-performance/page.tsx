@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
 import { ExternalLink, Target } from "lucide-react";
-import { getSession } from "@/lib/auth";
+import { getViewer } from "@/lib/demo";
 import { getCorePerformance } from "@/lib/performance";
 import { formatValue } from "@/lib/kpi";
+import { DemoNotice } from "@/components/perf-ui";
 import { PageHeader, Notice, YearPicker, ScoreRing, Bar, parseYear } from "@/components/perf-ui";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ const SHEET_URL =
 const MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 
 export default async function CorePerformancePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const session = await getSession();
+  const session = await getViewer();
   if (!session) redirect("/login");
   const year = parseYear((await searchParams).year);
 
@@ -21,6 +22,7 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-8">
+      <DemoNotice demoOf={session.demoOf} email={session.email} />
       <PageHeader
         eyebrow="Core Performance · น้ำหนัก 60%"
         title="Core Performance"
