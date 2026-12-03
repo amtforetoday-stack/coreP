@@ -86,8 +86,8 @@ export const TOPICS: TopicDef[] = [
   { id: "retention_rate", label: "Retention rate", kind: "percent", defaultGoal: 90, direction: "up_good", accent: "light" },
   // — Accounting —
   { id: "reconcile_income_expense", label: "กระทบยอดรายรับ-รายจ่าย (100%)", shortLabel: "Reconcile %", kind: "percent", defaultGoal: 100, direction: "up_good", accent: "mid" },
-  { id: "tax_penalty_cap", label: "ค่าเบี้ยปรับสรรพากร (ไม่เกิน 3,000 / Q)", shortLabel: "Tax penalty", kind: "currency", defaultGoal: 3000, direction: "down_good", accent: "deep", note: "เพดาน ยิ่งต่ำยิ่งดี" },
-  { id: "overdue_debt_ratio", label: "ยอดหนี้ค้างชำระ / รายได้ (≤ 5%)", shortLabel: "Overdue debt %", kind: "percent", defaultGoal: 5, direction: "down_good", accent: "light" },
+  { id: "tax_penalty_cap", label: "ค่าเบี้ยปรับสรรพากร (ไม่เกิน 3,000 / Q)", shortLabel: "Tax penalty", kind: "currency", defaultGoal: 3000, direction: "down_good", accent: "deep", note: "PEAK บัญชี 540204 เบี้ยปรับเงินเพิ่ม ตามเดือนที่ออกค่าใช้จ่าย · ยอดทีม · ดึงอัตโนมัติ · เพดาน ยิ่งต่ำยิ่งดี" },
+  { id: "overdue_debt_ratio", label: "ยอดหนี้ค้างชำระ / รายได้ (≤ 5%)", shortLabel: "Overdue debt %", kind: "percent", defaultGoal: 5, direction: "down_good", accent: "light", note: "PEAK: ยอดค้างรับที่เลยกำหนด ณ สิ้นเดือน (ทุกปี) ÷ รายได้สะสมตั้งแต่ต้นปี (รวม VAT หักใบลดหนี้) · ยอดทีม · ดึงอัตโนมัติ" },
 ];
 
 export const TOPIC_MAP: Record<KpiTopic, TopicDef> = Object.fromEntries(

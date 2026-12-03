@@ -5,6 +5,7 @@ import { syncDashboardKpis } from "@/lib/am";
 import { syncWeenioKpis } from "@/lib/weenio";
 import { syncTalentKpis } from "@/lib/talent";
 import { syncContentRevenue } from "@/lib/content";
+import { syncAccountingKpis } from "@/lib/accounting";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -25,8 +26,9 @@ export async function GET(req: NextRequest) {
   const talent = await syncTalentKpis().then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: msg(e) }));
   // Creative team Revenue (Content) from PEAK.
   const content = await syncContentRevenue().then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: msg(e) }));
-  const ok = meet.ok && am.ok && weenio.ok && talent.ok && content.ok;
-  return NextResponse.json({ ok, meet, am, weenio, talent, content }, { status: ok ? 200 : 500 });
+  const accounting = await syncAccountingKpis().then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: msg(e) }));
+  const ok = meet.ok && am.ok && weenio.ok && talent.ok && content.ok && accounting.ok;
+  return NextResponse.json({ ok, meet, am, weenio, talent, content, accounting }, { status: ok ? 200 : 500 });
 }
 
 /** "Sync now" button (admin session). */
