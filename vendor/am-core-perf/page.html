@@ -1,0 +1,2667 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ForeToday — Core Perf</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@100;300;400;500;600&family=Noto+Sans+Thai:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  
+  
+  
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --orange-deep:  #ff582d;
+      --orange-mid:   #fe6d00;
+      --orange-gold:  #ffab24;
+      --white:        #f7f7f7;
+      --charcoal:     #2d2b2b;
+      --bg:           #f0f1f3;
+      --card:         #ffffff;
+      --border:       #e4e5e8;
+      --text-sub:     #7a7a85;
+      --active-bg:    #fff4ec;
+      --active-text:  #cc4700;
+      --churn-bg:     #fff0f0;
+      --churn-text:   #c0392b;
+      --status-ok-bg:    #eafaf1;
+      --status-ok-text:  #1d8348;
+      --status-warn-bg:  #fef6e7;
+      --status-warn-text: #b7791f;
+      --sidebar-w:    240px;
+    }
+
+    body {
+      font-family: 'Outfit', 'Noto Sans Thai', sans-serif;
+      background: var(--bg);
+      color: var(--charcoal);
+      min-height: 100vh;
+    }
+
+    #app-body {
+      display: flex;
+      width: 100%;
+      min-height: 100vh;
+    }
+
+    /* ─── LOADING OVERLAY ─────────────────────────────── */
+    #loadingOverlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(45,43,43,0.55);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      gap: 16px;
+    }
+    #loadingOverlay.hidden { display: none; }
+
+    .spinner {
+      width: 48px; height: 48px;
+      border: 4px solid rgba(255,255,255,0.2);
+      border-top-color: var(--orange-gold);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading-text {
+      color: #fff;
+      font-size: 14px;
+      font-weight: 400;
+    }
+
+    /* ─── ERROR BANNER ────────────────────────────────── */
+    #errorBanner {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      background: #e74c3c;
+      color: #fff;
+      padding: 10px 24px;
+      font-size: 13px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 9000;
+    }
+    #errorBanner.hidden { display: none; }
+    #errorBanner button {
+      background: rgba(255,255,255,0.25);
+      border: none;
+      color: #fff;
+      border-radius: 4px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    /* ─── SIDEBAR ─────────────────────────────────────── */
+    .sidebar {
+      width: var(--sidebar-w);
+      min-height: 100vh;
+      background: var(--charcoal);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0; left: 0; bottom: 0;
+      z-index: 100;
+    }
+
+    .sidebar-logo {
+      padding: 24px 20px 20px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .logo-mark { display: flex; align-items: center; }
+
+    .logo-img { height: 28px; width: auto; display: block; }
+
+    /* overflow-y: the sidebar is position:fixed with no scroll of its own, so on a short window
+       the last section (Commission, shown to Management only) fell below the fold and could not
+       be reached at all (Peach 2026-11-09: "ยังไม่มีที่เข้าไป"). min-height:0 lets the flex child shrink. */
+    .sidebar-nav { flex: 1; padding: 12px 0; overflow-y: auto; min-height: 0; }
+
+    .nav-section-label {
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.35);
+      padding: 16px 20px 6px;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 20px;
+      cursor: pointer;
+      color: rgba(255,255,255,0.55);
+      font-size: 14px;
+      font-weight: 400;
+      transition: background .15s, color .15s;
+      position: relative;
+      text-decoration: none;
+    }
+
+    .nav-item:hover { background: rgba(255,255,255,0.05); color: #fff; }
+    .nav-item.active { background: rgba(255,88,45,0.18); color: #fff; }
+    .nav-item.active::before {
+      content: '';
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 3px;
+      background: linear-gradient(180deg, var(--orange-deep), var(--orange-gold));
+      border-radius: 0 2px 2px 0;
+    }
+
+    .nav-icon { width: 18px; height: 18px; opacity: .7; }
+    .nav-item.active .nav-icon, .nav-item:hover .nav-icon { opacity: 1; }
+    .nav-parent { cursor: pointer; }
+    .nav-chevron { width: 16px; height: 16px; margin-left: auto; opacity: .5; transition: transform .2s; flex-shrink: 0; }
+    .nav-parent.open .nav-chevron { transform: rotate(90deg); }
+    .sub-nav { display: none; flex-direction: column; padding-left: 12px; }
+    .sub-nav.open { display: flex; }
+    .nav-sub { font-size: 12.5px; padding-left: 20px; }
+
+    .sidebar-bottom {
+      padding: 16px 20px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .user-card { display: flex; align-items: center; gap: 10px; }
+
+    .user-avatar {
+      width: 34px; height: 34px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--orange-deep), var(--orange-gold));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 600; color: #fff;
+      flex-shrink: 0;
+    }
+
+    .user-info { flex: 1; min-width: 0; }
+    .user-name { font-size: 13px; color: #fff; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .user-role { font-size: 11px; color: rgba(255,255,255,0.4); }
+
+    /* ─── MAIN ────────────────────────────────────────── */
+    .main { margin-left: var(--sidebar-w); flex: 1; display: flex; flex-direction: column; min-height: 100vh; }
+
+    /* ─── TOPBAR ──────────────────────────────────────── */
+    .topbar {
+      height: 60px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 28px;
+      gap: 14px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .topbar-title { font-size: 16px; font-weight: 600; color: var(--charcoal); flex: 1; }
+
+    .refresh-btn {
+      padding: 6px 14px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      color: var(--charcoal);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: background .15s;
+    }
+    .refresh-btn:hover { background: var(--border); }
+
+    /* Trigger for the page-level Completed Month summary dialog. Same
+       geometry as .refresh-btn (it sits beside it) but carries the
+       page's orange accent, since it opens the one page-level
+       roll-up rather than repeating an existing action. */
+    .summary-btn {
+      padding: 6px 14px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--orange-mid);
+      border-radius: 6px;
+      background: var(--active-bg);
+      color: var(--active-text);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: background .15s, opacity .15s;
+    }
+    .summary-btn:hover:not(:disabled) { background: #ffe8d8; }
+    .summary-btn:focus-visible { outline: 2px solid var(--orange-mid); outline-offset: 2px; }
+    /* Disabled until the classifier has produced a completed month —
+       see refreshCompletedMonthSummaryTrigger. */
+    .summary-btn:disabled { opacity: .45; cursor: default; }
+
+    /* ─── COMPLETED MONTH SUMMARY DIALOG (page level) ─────────────
+       # Active / # Inactive / Retention Rate for the last
+       billing-complete month, one row per team plus a department total
+       footer. Deliberately built out of the SAME visual vocabulary as
+       the in-card Completed Month panel (.cm-panel / .cm-stat-value /
+       .cm-panel-sub) and the drill-down tables (uppercase micro-caps
+       column heads over a hairline rule) rather than a new look — it
+       reports the same figures those panels do.
+       Uses the `hidden` attribute for visibility, with the same
+       explicit `[hidden]{display:none}` guard .cm-filter-state needs
+       (an author class selector otherwise outranks the UA rule). */
+    .cmx-backdrop[hidden] { display: none; }
+    .cmx-backdrop {
+      position: fixed; inset: 0; z-index: 200;
+      background: rgba(45,43,43,0.55);
+      display: flex; align-items: center; justify-content: center;
+      padding: 24px;
+    }
+    /* 880px, not the 560px this dialog shipped with: a row is now a name,
+       an average and THREE MONTHS × three figures (2026-09-18), and at
+       560px the eleven columns hit their minimums and the grid scrolled
+       horizontally on every screen. `width:100%` still caps it to the
+       viewport minus .cmx-backdrop's 24px padding, so widening cannot
+       overflow the page — at an 800px viewport the modal is 752px and
+       the grid fits with room to spare (measured). */
+    .cmx-modal {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; box-shadow: 0 18px 48px rgba(45,43,43,.22);
+      width: 100%; max-width: 880px; max-height: 100%;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .cmx-head {
+      display: flex; align-items: flex-start; gap: 12px;
+      padding: 18px 20px 14px; border-bottom: 1px solid var(--border);
+    }
+    .cmx-head-text { flex: 1; min-width: 0; }
+    .cmx-close {
+      background: none; border: 1px solid transparent; border-radius: 6px;
+      width: 28px; height: 28px; flex: 0 0 auto; cursor: pointer;
+      font: inherit; font-size: 18px; line-height: 1; color: var(--text-sub);
+    }
+    .cmx-close:hover { background: var(--bg); border-color: var(--border); color: var(--charcoal); }
+    .cmx-close:focus-visible { outline: 2px solid var(--orange-mid); outline-offset: 1px; }
+    /* min-height:0 is load-bearing, not tidying: .cmx-body is a column
+       flex item, whose default min-height:auto refuses to shrink below
+       its content. Without it a tall body (the Inactive breakdown
+       expanded) pushes past .cmx-modal's max-height and gets CLIPPED by
+       the modal's overflow:hidden instead of scrolling here. */
+    .cmx-body { padding: 16px 20px 20px; overflow-y: auto; min-height: 0; }
+    /* Wide content scrolls INSIDE this container, never by widening the
+       page (CEO gate, 2026-09-18). .cmx-grid's minmax() minimums can add
+       up to more than a narrow viewport allows; without this wrapper the
+       grid would push .cmx-modal wider and the page with it. */
+    .cmx-hscroll { overflow-x: auto; overflow-y: hidden; }
+    /* THE GRID: name + Portfolio Retention + one triple per month of the
+       window (2026-09-18 — was name + one triple for one month).
+       `--cmx-month-count` is written inline by completedMonthSummaryHtml
+       so the column count follows CM_QUARTER_MONTHS instead of being
+       hard-coded twice (CM_PERIOD_MONTHS until 2026-10-08). `display:contents` rows (same trick .client-row
+       uses) so every cell lands on the ONE grid and the columns line up
+       across both header tiers, the team rows and the total.
+       The numeric minimums (86px for the average, 52px per figure) are
+       what make the .cmx-hscroll wrapper meaningful: below them the grid
+       scrolls rather than squeezing four-digit counts into nothing. */
+    /* ⚠️ row-gap IS 0, AND THAT IS WHAT MAKES THE COLUMN RULES ONE LINE
+       (CEO, 2026-09-20). The vertical separators on this table are the
+       LEFT BORDERS OF CELLS (.cmx-cell-mhead / .cmx-cell-mstart) — the
+       only mechanism available, since `display:contents` rows mean there
+       is no per-row box to hang a full-height rule on. A cell border is
+       exactly as tall as its row, so with a 2px row-gap the rule broke
+       at every row boundary and stacked into a dotted, noisy line (six
+       runs with five 2px holes, measured). With the gap at 0 the cells
+       tile their column and the borders concatenate into ONE continuous
+       rule from the month header down to the last row — no overlay, no
+       pseudo-element, no second grid to keep in step, and NOT ONE COLUMN
+       POSITION CHANGES, because the track list is untouched and row-gap
+       is a cross-axis property. The rows read 2px tighter; the hairline
+       .cmx-cell border-bottom still separates them. */
+    .cmx-grid {
+      --cmx-month-count: 3;
+      display: grid;
+      grid-template-columns:
+        minmax(104px, 1.3fr)
+        minmax(86px, .9fr)
+        repeat(calc(var(--cmx-month-count) * 3), minmax(52px, 1fr));
+      row-gap: 0; align-items: stretch;
+    }
+    .cmx-row { display: contents; }
+    .cmx-cell {
+      padding: 12px 6px; border-bottom: 1px solid var(--border);
+      display: flex; flex-direction: column; justify-content: center; min-width: 0;
+    }
+    .cmx-cell-name { padding-left: 0; }
+    .cmx-cell-num  { text-align: center; align-items: center; }
+    /* Deliberately NO `text-transform: uppercase` here, unlike the
+       in-card drill-down heads it otherwise mirrors: ForeToday's
+       standing rule is no ALL CAPS in English labels, so these read in
+       Title Case. Size, weight and colour still match, so the row still
+       reads as a column header. */
+    .cmx-row-head .cmx-cell {
+      padding: 0 6px 7px; font-size: 10.5px; font-weight: 600;
+      color: var(--text-sub); letter-spacing: .2px;
+    }
+    /* Tier 1 of the header: the month names, each sitting over its own
+       three figures. A hairline separator on the left of each month
+       block is what keeps nine numbers readable as three groups of
+       three rather than one undifferentiated run. */
+    .cmx-row-head-months .cmx-cell { padding-bottom: 3px; }
+    /* `grid-column: span 3` is LOAD-BEARING, not cosmetic. .cmx-row is
+       `display:contents`, so tier 1's cells are laid out on the SAME
+       grid as every other row; without the span its 5 cells would fill
+       columns 1–5 and push tier 2's 11 cells to start at column 6,
+       wrapping every subsequent row one tier out of alignment. (That is
+       exactly what the first cut of this layout did — caught by
+       screenshot, not by any numeric check, which is why the gate for
+       this change is a rendered screenshot and not a DOM assertion.) */
+    .cmx-cell-mhead {
+      grid-column: span 3; text-align: center; align-items: center;
+      font-size: 11.5px; font-weight: 700; color: var(--charcoal);
+      letter-spacing: 0;
+    }
+    .cmx-cell-mstart, .cmx-cell-mhead { border-left: 1px solid var(--border); }
+    .cmx-name  { font-size: 12.5px; font-weight: 600; color: var(--charcoal); word-break: break-word; }
+    .cmx-value { font-size: 16px; font-weight: 700; color: var(--charcoal); line-height: 1.15; font-variant-numeric: tabular-nums; }
+    /* THE AVERAGE IS THE PRIMARY NUMBER ON THE ROW (CEO, 2026-09-18) —
+       the CEO named the average of the rate as the main metric for measuring
+       performance. It earns that by POSITION (immediately after the
+       name, ahead of the nine monthly figures) and by TYPE: 23px against
+       the monthly 16px, in the page's active accent, on a tinted ground
+       with the same hairline the month blocks use. A figure parked at the
+       end of nine others reads as a footnote no matter how it is
+       styled. */
+    /* ⚠️ NO border-right HERE, DELIBERATELY (CEO, 2026-09-20). It used to
+       carry one, which drew a SECOND hairline one pixel to the left of
+       the border-left that .cmx-cell-mstart / .cmx-cell-mhead already
+       draw at this exact boundary (measured at x=490 and x=491): the
+       Avg|months separator rendered 2px thick where every other month
+       separator rendered 1px, and the two stacks broke at different
+       heights because the average's started one header tier lower. One
+       boundary, one rule — the month block's own — so all four rules on
+       this table are now the same weight and the same height. The tint
+       still ends at this cell's edge, so the column reads exactly as it
+       did. */
+    /* ── THE `# Active` HOVER LIST (CEO, 2026-09-23) ──────────────────
+       A `# Active` cell that has projects to list carries
+       `data-cmx-active` and `tabindex=0` (see cmActiveHoverAttrs in
+       am-core-perf.js). The affordance is a dotted underline on the
+       figure plus a help cursor — deliberately NOT a box, a background
+       or a weight change: these cells sit in a tiled grid whose column
+       rules are cell borders, and anything that changes a cell's box
+       would break the continuous rules documented above. The dotted
+       underline is drawn on the .cmx-value/span INSIDE the cell, so the
+       cell's own geometry is untouched to the pixel.
+       ⚠️ NO PADDING, NO BORDER, NO MARGIN ON THE CELL ITSELF. */
+    .cmx-cell-num[data-cmx-active], .cmx-bd-person-num[data-cmx-active] { cursor: help; }
+    .cmx-cell-num[data-cmx-active] .cmx-value,
+    .cmx-bd-person-num[data-cmx-active] {
+      text-decoration: underline dotted var(--border);
+      text-underline-offset: 3px;
+    }
+    .cmx-cell-num[data-cmx-active]:hover .cmx-value,
+    .cmx-cell-num[data-cmx-active]:focus-visible .cmx-value,
+    .cmx-bd-person-num[data-cmx-active]:hover,
+    .cmx-bd-person-num[data-cmx-active]:focus-visible {
+      text-decoration-color: var(--active-text);
+    }
+    /* Focus has to be visible for the keyboard path to be usable at all;
+       outline-offset keeps the ring off the cell's border-left, which is
+       one of the table's column rules. */
+    .cmx-cell-num[data-cmx-active]:focus-visible,
+    .cmx-bd-person-num[data-cmx-active]:focus-visible {
+      outline: 2px solid var(--active-text); outline-offset: -2px;
+    }
+    /* ── THE PROJECT-BASED MARKER (CEO, 2026-09-28) ───────────────────
+       The `# Active` cell used to print `N + M` with M = the
+       project-based count; the CEO took the numeral back out ("ตอนนี้มัน
+       ทำให้คนไปโฟกัสตรงนั้น เอาออกดีไหม แล้วถ้า Hover ค่อยขึ้นมา") and this dot is
+       what stands in its place: the cue that there is more on hover,
+       carrying no number of its own. See cmActiveFigureHtml.
+
+       WHY IT READS QUIET RATHER THAN AS A BADGE, rule by rule:
+         · NO BOX — no background, no border, no pill, so it cannot
+           become a second object competing with the figure. The same
+           reason the hover affordance on these cells is a dotted
+           underline and not a box (see the banner above): every cell in
+           this grid is bordered, and a badge would read as chrome.
+         · var(--text-sub) AT .6 — the page's quietest ink, softened
+           further. NOT --active-text (#cc4700), which on this page means
+           "this is the live/selected thing" and would make ~10% of cells
+           look flagged.
+         · .3em, floor 3px — it scales with the figure it marks (4.8px
+           against the grid's 16px value, 3.75px against the person
+           rows' 12.5px) so it is the same weight relative to the number
+           everywhere it appears, and the floor keeps it from vanishing
+           if a smaller type scale is ever introduced.
+         · SUPERSCRIPT BY `position:relative`, NOT `vertical-align` —
+           relative offset does not participate in the line box, so no
+           row's height, baseline or the grid's continuous column rules
+           can move. Measured: identical row heights with and without.
+         · display:inline-block makes it an atomic inline, which
+           text-decoration is not propagated into — so the cell's dotted
+           hover underline stops at the digits and does not run under
+           the dot.
+       It is `aria-hidden` in the markup and the count is spoken by the
+       cell's own aria-label, so nothing here is the sole carrier of
+       meaning. It is not focusable and does not need to be: the cell
+       around it already takes focus and has the :focus-visible ring
+       above. */
+    .cmx-pb-dot {
+      display: inline-block;
+      width: .3em; height: .3em; min-width: 3px; min-height: 3px;
+      border-radius: 50%;
+      background: var(--text-sub); opacity: .6;
+      position: relative; top: -.5em;
+      margin-left: .2em;
+    }
+    /* THE TOOLTIP ITSELF — one node, on document.body, position:fixed.
+       It is NOT inside the row: .cmx-hscroll is overflow-x:auto (which
+       forces the other axis to clip too), so an in-row tooltip would be
+       clipped by it and would widen its scrollWidth. `hidden` is
+       display:none, so while idle it contributes nothing to any
+       container's geometry; while shown, cmTipShow() clamps it into the
+       viewport, so it cannot widen the document either. z-index sits
+       above .cmx-backdrop's 200.
+       ⚠️ max-height IS 80vh, NOT 60vh, AS OF 2026-09-23 (the come-back
+       window). MEASURED, not guessed: at the smallest viewport this
+       page is checked at (800×633) a 20-line list renders 398px and
+       60vh is 380px, so `overflow: hidden` was SILENTLY CLIPPING the
+       last line or two of the longest lists — already true of pages 1
+       and 2 before the split existed, and the two group headers the
+       Content/Influ split adds made it reachable there too. 80vh is
+       506px at that viewport, which fits the worst case measured (25
+       lines = 470px); cmTipShow() still clamps the box into the
+       viewport, so a taller max-height cannot push it off screen. */
+    .cmx-tip[hidden] { display: none; }
+    .cmx-tip {
+      position: fixed; z-index: 400; pointer-events: none;
+      max-width: min(420px, calc(100vw - 32px));
+      max-height: 80vh; overflow: hidden;
+      background: var(--charcoal); color: #fff;
+      border-radius: 8px; padding: 10px 12px;
+      font-size: 12px; line-height: 1.5; white-space: pre-wrap;
+      box-shadow: 0 8px 24px rgba(0,0,0,.28);
+    }
+    .cmx-cell-avg {
+      background: var(--bg);
+    }
+    .cmx-row-head .cmx-cell-avg { background: none; line-height: 1.25; }
+    .cmx-value-avg {
+      font-size: 23px; font-weight: 800; color: var(--active-text);
+      line-height: 1.1; font-variant-numeric: tabular-nums;
+    }
+    /* Department footer: the reconciliation row, so it reads as a total
+       rather than another team — heavier rule above it, no rule below,
+       tinted ground. */
+    .cmx-row-total .cmx-cell {
+      background: var(--bg); border-bottom: none; border-top: 2px solid var(--border);
+      padding-top: 14px; padding-bottom: 14px;
+    }
+    .cmx-row-total .cmx-name { color: var(--active-text); }
+
+    /* ─── INACTIVE BREAKDOWN (team → person → project) ────────────
+       Sits below its department's grid; one collapsed <details> per
+       team. Built entirely from vocabulary already on this page — the
+       .perf-section-label micro-cap head, the .cm-inactive-chip
+       tag treatment, and the drill-down hairline rules — so it reads as
+       a continuation of the table above it, not a second component. */
+    .cmx-bd-wrap { margin-top: 16px; display: flex; flex-direction: column; gap: 6px; }
+    .cmx-bd-head {
+      font-size: 10.5px; font-weight: 600; letter-spacing: .3px;
+      color: var(--text-sub); padding-bottom: 2px;
+    }
+    .cmx-bd {
+      border: 1px solid var(--border); border-radius: 8px;
+      background: var(--card); overflow: hidden;
+    }
+    .cmx-bd-summary {
+      display: flex; align-items: center; gap: 8px;
+      padding: 9px 11px; cursor: pointer;
+      list-style: none; /* Firefox: kill the default disclosure marker */
+      transition: background .12s;
+    }
+    /* Safari/Chrome equivalent of the list-style reset above — the
+       custom .cmx-bd-caret below replaces it. */
+    .cmx-bd-summary::-webkit-details-marker { display: none; }
+    .cmx-bd-summary:hover { background: var(--bg); }
+    .cmx-bd-summary:focus-visible { outline: 2px solid var(--orange-mid); outline-offset: -2px; }
+    .cmx-bd-caret {
+      width: 0; height: 0; flex: 0 0 auto;
+      border-left: 5px solid var(--text-sub);
+      border-top: 4px solid transparent; border-bottom: 4px solid transparent;
+      transition: transform .12s;
+    }
+    .cmx-bd[open] > .cmx-bd-summary > .cmx-bd-caret { transform: rotate(90deg); }
+    .cmx-bd-team { font-size: 12.5px; font-weight: 600; color: var(--charcoal); }
+    /* The count + Pause/Churn split, readable while collapsed — that
+       split is the whole reason the breakdown exists, so it must not be
+       hidden behind the toggle. */
+    .cmx-bd-meta { font-size: 10.5px; color: var(--text-sub); margin-left: auto; text-align: right; }
+    /* overflow-x here is the breakdown's own version of .cmx-hscroll:
+       the person rows carry the same eleven columns as the grid above,
+       so on a narrow viewport they scroll inside the block rather than
+       widening the modal. */
+    /* ⚠️ 20px AT THE BOTTOM, NOT 10px (CEO, 2026-09-20). An expanded
+       block's last project line sat 10px off its own bottom edge and then
+       6px (.cmx-bd-wrap's gap) off the next block's — 16px between a
+       dense project list and the next team's header, which read as the
+       list running into the row below it. 20px is not a new number: it is
+       .cmx-body's own bottom padding, the largest step on this dialog's
+       scale (2 · 6 · 8 · 11 · 14 · 16 · 20), and the one it already uses
+       to say "this section has ended". Measured: last project line to the
+       next block's top border goes 16px → 26px, against the 6px that
+       separates two COLLAPSED rows — so an expanded row now reads as a
+       block that has finished rather than one running into the next. */
+    .cmx-bd-body { padding: 2px 11px 20px; border-top: 1px solid var(--border); overflow-x: auto; }
+    .cmx-bd-person + .cmx-bd-person { border-top: 1px solid var(--border); }
+    /* Per-person block: name + the same three figures the grid above
+       carries, with that person's Inactive projects on a second row.
+       Columns use .cmx-grid's proportions so the block reads as the same
+       table shape.
+       The person is the grid and .cmx-bd-person-row is `display:contents`
+       (rather than the row being its own grid) for ONE load-bearing
+       reason: it puts the nested <ul> on the SAME grid, so
+       `grid-column: 1` can pin the project list to the name column. Left
+       full-width, the list's right-aligned Pause/Churn chip lands under
+       the Retention column and reads as if it belonged to it. */
+    /* ⚠️ ONE TRACK LIST, TWO GRIDS — the head row and every person row
+       must resolve IDENTICALLY, which is why they share this rule rather
+       than each declaring their own. The per-figure minimum went 48px →
+       56px on 2026-09-19: the Inactive groups now live in these same
+       columns (three of them per month), so the floor is what a project
+       name has to wrap inside on a narrow viewport, not just what a
+       two-digit count needs. Below it .cmx-bd-body scrolls. */
+    /* ⚠️ align-items IS stretch, NOT baseline, AND THE VERTICAL PADDING
+       LIVES ON THE CELLS (CEO, 2026-09-20) — both for the same reason the
+       grid above sets row-gap:0. The column rules in here are cell
+       border-lefts too, and under `baseline` a cell box was only as tall
+       as its one line of text, so each rule rendered as a ~15px tick with
+       a 20–170px hole after it (22 segments, 21 gaps, measured). Under
+       `stretch` a cell fills its row, and with the blocks' own padding
+       moved onto their cells there is no container padding left between
+       one block's cells and the next's — so the ticks join into one rule
+       running the whole breakdown, header tier to last project line.
+       Text still starts at the top of every cell, so the figures sit
+       where baseline alignment put them to within half a pixel. Vertical
+       padding only: not one horizontal track changes. */
+    .cmx-bd-cols,
+    .cmx-bd-person {
+      display: grid; gap: 0 6px; align-items: stretch;
+      grid-template-columns:
+        minmax(96px, 1.3fr)
+        minmax(74px, .9fr)
+        repeat(9, minmax(56px, 1fr));
+    }
+    /* The 8px/6px that was .cmx-bd-person's own padding, moved onto the
+       cells so the rules pass through it. The `+` border-top STAYS on the
+       container: it is the horizontal separator between two people and
+       must run unbroken across the 6px column gaps, and the 1px it costs
+       the vertical rules is filled by that same hairline in that same
+       colour — the join is invisible. */
+    .cmx-bd-person { padding: 0; }
+    .cmx-bd-person-row { display: contents; }
+    .cmx-bd-person-row > * { padding: 8px 0 6px; }
+    /* Micro-cap column head, matching .cmx-row-head — and deliberately
+       NOT uppercased, per the standing no-ALL-CAPS-in-English rule.
+       TWO TIERS since 2026-09-18, the same shape as the grid above: the
+       month names sit over their own three figures. */
+    .cmx-bd-cols {
+      font-size: 9.5px; font-weight: 600; letter-spacing: .2px;
+      color: var(--text-sub); padding: 0;
+    }
+    .cmx-bd-cols > * { padding: 6px 0 2px; }
+    /* Tier 1's 8px is the space ABOVE the table, so it is the one piece of
+       vertical padding with nothing to stay continuous with. It moves onto
+       the cells anyway, so tier 1 and tier 2 meet edge to edge. */
+    .cmx-bd-cols-months { padding: 0; }
+    .cmx-bd-cols-months > * { padding: 8px 0 0; }
+    .cmx-bd-mhead {
+      grid-column: span 3; text-align: center;
+      font-size: 10.5px; font-weight: 700; color: var(--charcoal);
+      letter-spacing: 0; border-left: 1px solid var(--border);
+    }
+    /* The same three-groups-of-three separator the grid above uses, so
+       the block reads as a continuation of that table. */
+    .cmx-bd-num-mstart { border-left: 1px solid var(--border); }
+    .cmx-bd-person-name {
+      font-size: 11.5px; font-weight: 600; color: var(--charcoal);
+      min-width: 0; word-break: break-word;
+    }
+    /* 12.5px, not .cmx-value's 16px: these are the leaf figures under a
+       team row, and matching the headline scale would make the hierarchy
+       read backwards. Still above the 11.5px body text so they scan as
+       numbers. */
+    .cmx-bd-person-num {
+      font-size: 12.5px; font-weight: 700; color: var(--charcoal);
+      text-align: center; font-variant-numeric: tabular-nums;
+    }
+    /* ⚠️ THE MONTHLY Retention IS NEUTRAL AGAIN (2026-09-18). It used to
+       carry the orange accent, which was right when it was the only rate
+       on the row. With an Avg Retention Rate column beside it, three
+       orange monthly rates next to one orange average meant nothing on
+       the row was emphasised — and the CEO named the AVERAGE as the main
+       metric. So the accent moves to the average only, exactly as it
+       does in the grid above (.cmx-value vs .cmx-value-avg). */
+    .cmx-bd-person-ret { color: var(--charcoal); }
+    /* The person-level average: the leaf echo of .cmx-value-avg. Larger
+       and accented against its row's 12.5px figures, but deliberately
+       BELOW the 23px department/team scale — matching the headline size
+       here would make the hierarchy read backwards.
+       ⚠️ IT MUST STAY AFTER .cmx-bd-person-num / -ret. Every person cell
+       carries .cmx-bd-person-num too, and these are all single-class
+       selectors of equal specificity, so source order is the only thing
+       that decides the colour. Declared earlier (as the first cut of
+       this layout did) the average rendered charcoal while the monthly
+       rates rendered orange — the hierarchy exactly inverted. */
+    /* ⚠️ NO border-right HERE EITHER (CEO, 2026-09-20), for the reason
+       .cmx-cell-avg gives one tier up — with one extra twist that made it
+       worse down here. This grid has a 6px column gap, so the average's
+       right edge and month 1's left edge are SEVEN PIXELS APART: the
+       Avg|months boundary rendered as two ragged parallel lines (x=488
+       and x=495, measured) where every other boundary rendered as one.
+       The month block's own border-left is now the only rule at this
+       boundary, so all four read identically on both pages. */
+    .cmx-bd-person-avg {
+      font-size: 14.5px; font-weight: 800; color: var(--active-text);
+    }
+    /* The head row reuses .cmx-bd-person-num purely to sit in the same
+       columns; it must NOT inherit the figure scale/weight. */
+    .cmx-bd-cols .cmx-bd-person-num {
+      font-size: 9.5px; font-weight: 600; color: var(--text-sub);
+    }
+    /* ─── PER-MONTH INACTIVE GROUPS (2026-09-18, RE-LAID 2026-09-19) ──
+       A project can be Inactive in one month of the period and Active in
+       another, so the nested list is grouped by month — see the
+       cmBreakdownMonthGroupHtml banner for why grouping beat a per-project
+       month tag.
+
+       ⚠️ EACH GROUP SITS UNDER ITS OWN MONTH'S THREE COLUMNS (CEO,
+       2026-09-19). They used to stack vertically in one `1 / -1` wrapper
+       under the name, leaving the nine month columns empty beside them.
+       The groups are now DIRECT CHILDREN of .cmx-bd-person — the same
+       eleven-column grid the figures sit on — and each carries an inline
+       `grid-column: 3+3i / span 3` written by cmBreakdownMonthGroupHtml.
+       That inline placement is the alignment: there is no second grid to
+       keep in step, so the list and the "# Inactive" figure above it are
+       laid out by ONE track list and cannot drift apart.
+       The wrapper is gone for exactly that reason — a nested grid
+       spanning `1 / -1` can only ever approximate the parent's columns,
+       because its own gap count differs.
+       They auto-place onto the row below the figures: the person row's
+       eleven cells fill row 1, so the first group's explicit column 3
+       lands in row 2 and the other two follow it across.
+       align-self: start keeps three uneven lists sharing a top edge
+       instead of stretching to the tallest. */
+    /* ⚠️ THE GROUP CARRIES ITS MONTH'S RULE (CEO, 2026-09-20). The group
+       occupies columns 3+3i..5+3i — the SAME three columns as the figures
+       above it — so its left edge is its month block's left edge, and a
+       border-left here is the continuation of the very rule
+       .cmx-bd-num-mstart draws one row up. Without it the rules stopped
+       dead at the figures and the whole project-list row sat below a
+       table that had no columns any more.
+       align-self went start → stretch so the rule fills the taller of
+       three uneven groups. That does NOT stretch the lists: a block-level
+       grid item lays its content out from the top either way, so the
+       three groups still share a top edge exactly as before — only the
+       box behind them is now full height.
+       margin-top became padding-top for the same reason a margin can
+       never work here: a margin is OUTSIDE the border, so 8px of it would
+       be 8px of missing rule. */
+    .cmx-bd-mgroup {
+      align-self: stretch; min-width: 0;
+      padding: 2px 0 6px 8px; border-left: 1px solid var(--border);
+    }
+    .cmx-bd-mgroup-head {
+      font-size: 10px; font-weight: 700; color: var(--text-sub);
+      letter-spacing: .2px; padding-bottom: 3px;
+    }
+    /* ⚠️ A GROUP CAN HOLD TWO SECTIONS (CEO, 2026-09-20). The ไม่ระบุ PPM
+       row — and only that row — lists its ACTIVE projects above its
+       Inactive ones, so one .cmx-bd-mgroup can contain `Active N` + list
+       followed by `Inactive N` + list. Both sections live in ONE group
+       box on purpose: two boxes sharing a `grid-column` would auto-place
+       on successive grid rows, so every month's Inactive would be pushed
+       clear of the TALLEST month's Active list and the column rule would
+       break in the gap. See cmBreakdownMonthGroupHtml.
+       This is the only new rule the feature needs: it separates a second
+       heading from the list above it. Selected off the two things that
+       can precede that heading (a list, or the empty month's dash) so a
+       FIRST heading — every other row on both pages — is untouched. */
+    .cmx-bd-projs + .cmx-bd-mgroup-head,
+    .cmx-bd-mgroup-none + .cmx-bd-mgroup-head { padding-top: 10px; }
+    /* A month with no Inactive renders its head plus this dash rather
+       than being skipped — skipping would slide the later months left and
+       put a list under the wrong heading. */
+    .cmx-bd-mgroup-none {
+      font-size: 11.5px; color: var(--text-sub); padding-left: 4px;
+    }
+    /* In a ~190px column the project name and its Pause/Churn chip do not
+       always fit on one line, so the chip wraps under the name instead of
+       squeezing it to two characters. */
+    .cmx-bd-mgroup .cmx-bd-proj { flex-wrap: wrap; row-gap: 2px; }
+    /* ⚠️ THE 2px LEFT ACCENT IS GONE (CEO, 2026-09-20). It sat at exactly
+       the x the month rule sits at (measured: both at 495), so the
+       boundary alternated 1px cell borders and 2px list accents down the
+       block — half the "dotted, noisy line" the CEO named. The group's
+       own 1px border-left is the line now, and the 10px indent is split
+       across the two boxes (8px on .cmx-bd-mgroup, 2px here) so the
+       project names land exactly where they did. */
+    .cmx-bd-projs {
+      list-style: none; margin: 0; padding: 0 0 0 2px;
+      display: flex; flex-direction: column; gap: 4px; min-width: 0;
+    }
+    .cmx-bd-proj { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .cmx-bd-proj-name { font-size: 11.5px; color: var(--charcoal); min-width: 0; word-break: break-word; }
+    /* Same pill geometry/scale as .cm-inactive-chip, differing only in
+       which of the page's existing status colour pairs it carries. */
+    .cmx-tag {
+      font-size: 10px; font-weight: 600; border-radius: 4px;
+      padding: 2px 6px; white-space: nowrap; margin-left: auto; flex: 0 0 auto;
+    }
+    /* Inside a month group the tag sits NEXT TO the project name, not
+       flushed to the row's right edge: the groups span all eleven
+       columns now, and `margin-left:auto` would park the Pause/Churn
+       chip ~600px away from the name it describes. */
+    .cmx-bd-mgroup .cmx-tag { margin-left: 8px; }
+    .cmx-tag-pause      { color: var(--status-warn-text); background: var(--status-warn-bg); }
+    /* .cmx-tag-pause-noiv is gone with change 1 (2026-09-18): the gap
+       heuristic no longer produces a Pause on this page, so there is no
+       third reason tag to style. */
+    .cmx-tag-churn      { color: var(--churn-text); background: var(--churn-bg); }
+
+    .cmx-note { font-size: 10.5px; color: var(--text-sub); margin-top: 14px; line-height: 1.6; }
+    .cmx-note-rule { font-weight: 600; color: var(--charcoal); }
+    /* ── ONE BULLET PER NOTE (CEO, 2026-09-30: "แต่ละหมายเหตุ อย่าลืมมี
+       bullet ข้างหน้า เพื่อแยกชัดเจนว่า อันนี้คือ หมายเหตุ 1 2 ไล่ไป") ──────
+       The notes used to be one paragraph broken by <br>, so where one
+       note ended and the next began was a guess — especially since the
+       notes themselves use `·` as an INTERNAL separator, which reads
+       exactly like a list marker. Each note is now its own <li>.
+
+       WHY A REAL LIST AND NOT A `·` PREFIX: the separator problem is
+       the reason she asked. Adding another middot in front of notes
+       that already contain middots would make the ambiguity worse, and
+       a hanging indent is what actually shows a wrapped note belonging
+       to the marker above it. `list-style-position: outside` with the
+       padding below puts the marker in the margin so the text block
+       stays flush with the table, exactly where the paragraph was.
+
+       Applied to EVERY view's note block, not just AM: this is a
+       legibility fix, and four bulleted blocks beside one paragraph
+       would read as a rendering bug. */
+    .cmx-note-list {
+      list-style: disc outside;
+      margin: 0; padding: 0 0 0 1.1em;
+    }
+    .cmx-note-list > li { margin: 0 0 3px; }
+    .cmx-note-list > li:last-child { margin-bottom: 0; }
+    /* A note whose own content is a sub-list (the overview's per-department
+       definitions) indents one step further and drops to a hollow marker,
+       so a sub-point cannot be mistaken for a note of its own. */
+    .cmx-note-list ul {
+      list-style: circle outside;
+      margin: 2px 0 0; padding: 0 0 0 1.1em;
+    }
+
+    /* ─── MULTI-VIEW DIALOG: THE NAVIGATION ROW ───────────────────
+       Everything below is the row that reaches the other views, plus the
+       PPM view's own two extras. Every view reuses .cmx-grid / .cmx-row /
+       .cmx-cell / .cmx-bd* exactly as page 1 does — there is no second
+       table look anywhere in this dialog. */
+
+    /* The navigation row lives between the head and the scrolling body,
+       so it stays put while the body scrolls. flex:0 0 auto is implicit
+       here (it is a plain block in the modal's column flex).
+       `position:relative` + a z-index above .cmx-body is what lets the
+       view selector's panel hang OUT OF FLOW below this row: out of flow
+       is what makes it impossible for the selector to widen the dialog
+       (CEO gate), and the z-index is what makes it paint over the table
+       instead of behind it. */
+    .cmx-pager {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 20px; border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      position: relative; z-index: 2;
+      /* The period navigator shares this row (it controls every view),
+         and the selector's current-view label can be long. Wrapping to a
+         second line keeps both controls in the header area without ever
+         pushing the row wider than the modal. */
+      flex-wrap: wrap; row-gap: 6px;
+    }
+
+    /* ── THE VIEW SELECTOR (CEO, 2026-09-24, FLATTENED SAME DAY) ────
+       Replaced the sequential pager (‹ "หน้า N/5" ›), which was the thing
+       the CEO complained about: five views on one axis, four presses to
+       reach the last. This is a button + a `role="listbox"` panel rather
+       than a native <select>+<optgroup> for one reason that mattered —
+       it has to be reviewable in a screenshot, and a native dropdown
+       paints outside the page where no screenshot reaches it.
+       Keyboard behaviour is in js/am-core-perf.js (Tab to the button,
+       Enter/Space/↑/↓ to open, ↑/↓ to move, Enter to pick, Esc to close).
+       CSS vocabulary is the dialog's own: .cmx-pager-btn's border/radius
+       language for the trigger, .cmx-bd-summary's hover tint for the
+       options, no new colour.
+       SIX FLAT ENTRIES, ONE PER DEPARTMENT — no grouping, no headings.
+       The first cut of this control (same day) listed nine entries, one
+       per AM/PPM team plus the three service departments, grouped under
+       five department headings. The CEO flattened it to departments only:
+       a team entry bought nothing a department entry didn't already
+       reach, since selecting a department's view shows every one of its
+       teams anyway. */
+    .cmx-viewsel { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .cmx-viewsel-caption {
+      font-size: 11px; font-weight: 600; color: var(--text-sub);
+      letter-spacing: .2px; flex: 0 0 auto;
+    }
+    /* max-width + ellipsis, not wrapping: the trigger must never be able
+       to grow the row past the modal, and a two-line button in a 40px row
+       would push the body down. */
+    .cmx-viewsel-btn {
+      display: inline-flex; align-items: center; gap: 8px; min-width: 0;
+      max-width: 260px; cursor: pointer; font: inherit;
+      background: var(--card); border: 1px solid var(--border); border-radius: 6px;
+      padding: 4px 8px; color: var(--charcoal);
+    }
+    .cmx-viewsel-btn:hover { border-color: var(--orange-mid); color: var(--active-text); }
+    .cmx-viewsel-btn:focus-visible { outline: 2px solid var(--orange-mid); outline-offset: 1px; }
+    .cmx-viewsel-cur {
+      font-size: 12.5px; font-weight: 700; letter-spacing: .1px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+    }
+    .cmx-viewsel-caret { font-size: 9px; color: var(--text-sub); flex: 0 0 auto; }
+    /* OUT OF FLOW, and clamped in both axes. `max-height` + overflow-y is
+       what keeps it inside .cmx-modal's overflow:hidden; `max-width`
+       keeps a long Thai label from reaching the modal's edge.
+       ⚠️ THE HEIGHT WAS MEASURED AGAINST THE ORIGINAL NINE-ENTRY,
+       FIVE-HEADING LIST (450px natural height, capped at 452px) and left
+       UNCHANGED when the list flattened to six entries with no headings:
+       a shorter list only needs less of the same cap, never more, so the
+       cap that safely showed nine entries whole safely shows six. The
+       `calc(100vh - 224px)` term is what keeps it inside the modal on a
+       short viewport: the panel's top edge sits ~140px down (24px
+       backdrop padding + the head + this row) and the modal's bottom is
+       24px off the viewport, so it always leaves ~60px of clearance —
+       measured at the smallest viewport this dialog is checked at
+       (800×633) and at 1280×860. */
+    .cmx-viewsel-list[hidden] { display: none; }
+    .cmx-viewsel-list {
+      position: absolute; top: calc(100% - 1px); left: 20px;
+      min-width: 232px; max-width: calc(100% - 40px);
+      max-height: min(452px, calc(100vh - 224px)); overflow-y: auto;
+      background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+      box-shadow: 0 12px 28px rgba(45,43,43,.18);
+      padding: 6px; z-index: 3;
+    }
+    /* Six flat entries, all the same left edge — no group heading, no
+       indent. (The group heading rule, its indent rule and the
+       between-groups divider were deleted with the nine-entry hierarchy
+       on 2026-09-24 — see the banner above.) */
+    .cmx-viewsel-opt {
+      font-size: 12.5px; font-weight: 600; color: var(--charcoal);
+      padding: 7px 10px; border-radius: 6px; cursor: pointer;
+    }
+    .cmx-viewsel-opt:hover { background: var(--bg); }
+    .cmx-viewsel-opt:focus-visible { outline: 2px solid var(--orange-mid); outline-offset: -2px; }
+    /* The selected entry, marked by colour AND by weight — never colour
+       alone — with aria-selected carrying it for a screen reader. */
+    .cmx-viewsel-opt-on { color: var(--active-text); background: var(--active-bg); font-weight: 700; }
+    .cmx-pager-btn {
+      background: var(--card); border: 1px solid var(--border); border-radius: 6px;
+      width: 26px; height: 24px; flex: 0 0 auto; cursor: pointer;
+      font: inherit; font-size: 15px; line-height: 1; color: var(--charcoal);
+    }
+
+    /* ── CLIENT SEARCH (CEO, 2026-10-01) ────────────────────────────
+       "ช่องค้นหา เพิ่มดูได้ ถ้ามันไม่เกะกะ" — and "ไม่เกะกะ" is the
+       acceptance condition, which is what every rule below is for.
+
+       COLLAPSED, THE ONLY THING THIS CONTROL CONTRIBUTES TO THE ROW IS
+       ONE .cmx-pager-btn. It declares no width, no margin and no
+       background of its own; .cmx-search is a bare inline-flex box so
+       the button sits in the pager's own 10px gap exactly as the period
+       arrows do. That is what makes the collapsed dialog identical to
+       the pre-2026-10-01 one apart from the button itself.
+
+       ⚠️ THE EXPANDED PARTS MUST NOT BE ABLE TO WIDEN THE DIALOG — the
+       standing gate on this row, the same one the view selector's panel
+       was built around. The field is capped (max-width) and the result
+       list is position:absolute, i.e. out of flow, clamped in BOTH axes,
+       and painted over the table rather than inside it. Nothing here can
+       reach .cmx-modal's edge or push .cmx-body down.
+
+       NO NEW COLOUR. Borders, radii, hover tint and focus ring are the
+       dialog's existing vocabulary (--border / --orange-mid /
+       --active-text / .cmx-bd-summary's hover tint). */
+    .cmx-search { position: relative; display: inline-flex; align-items: center; min-width: 0; }
+    /* The icon is an inline SVG at currentColor, so it inherits
+       .cmx-pager-btn's hover and focus colours for free and needs no
+       colour rule of its own. */
+    .cmx-search-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+    .cmx-search-btn > svg { width: 14px; height: 14px; display: block; }
+    .cmx-search-field[hidden] { display: none; }
+    .cmx-search-field { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; min-width: 0; }
+    .cmx-search-input {
+      font: inherit; font-size: 12.5px; color: var(--charcoal);
+      background: var(--card); border: 1px solid var(--border); border-radius: 6px;
+      padding: 4px 8px; width: 200px; max-width: 46vw; min-width: 0;
+    }
+    .cmx-search-input::placeholder { color: var(--text-sub); }
+    .cmx-search-input:focus-visible { outline: 2px solid var(--orange-mid); outline-offset: 1px; }
+    .cmx-search-count {
+      font-size: 11px; font-weight: 600; color: var(--text-sub);
+      flex: 0 0 auto; font-variant-numeric: tabular-nums;
+    }
+    /* Out of flow and clamped, exactly like .cmx-viewsel-list — see the
+       ⚠️ above. `max-height` + overflow-y keeps it inside .cmx-modal's
+       overflow:hidden; the calc() term keeps it inside the modal on a
+       short viewport, measured the same way the selector's cap was
+       (checked at 800×633 and 1280×860). */
+    .cmx-search-panel {
+      position: absolute; top: calc(100% + 7px); left: 0;
+      width: max-content; min-width: 300px;
+      max-width: min(560px, calc(100vw - 88px));
+      max-height: min(360px, calc(100vh - 224px)); overflow-y: auto;
+      background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+      box-shadow: 0 12px 28px rgba(45,43,43,.18);
+      padding: 6px; z-index: 3;
+    }
+    /* ⚠️ A RESULT LINE CARRIES NO VERDICT TREATMENT — no pill, no
+       colour, no threshold, which is the standing rule for this page.
+       The four fields are separated by WEIGHT and SIZE only: the view
+       and the owner are secondary ink, the account name is the one thing
+       emphasised (it is what was searched for), and the status is a
+       plain word in the page's own charcoal. Do not give the status a
+       colour here; Active/Inactive is a fact on this page, not a score. */
+    .cmx-search-hit {
+      display: flex; align-items: baseline; gap: 8px;
+      padding: 6px 8px; border-radius: 6px; cursor: default;
+    }
+    .cmx-search-hit:hover { background: var(--bg); }
+    .cmx-search-hit:focus-visible { outline: 2px solid var(--orange-mid); outline-offset: -2px; }
+    .cmx-search-hit-view {
+      font-size: 10.5px; font-weight: 700; color: var(--text-sub);
+      letter-spacing: .2px; flex: 0 0 auto; min-width: 34px;
+    }
+    .cmx-search-hit-name {
+      font-size: 12.5px; font-weight: 700; color: var(--charcoal);
+      flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere;
+    }
+    .cmx-search-hit-who { font-size: 11px; color: var(--text-sub); flex: 0 0 auto; white-space: nowrap; }
+    .cmx-search-hit-status {
+      font-size: 11px; font-weight: 600; color: var(--charcoal);
+      flex: 0 0 auto; white-space: nowrap;
+    }
+    .cmx-search-empty { font-size: 11.5px; color: var(--text-sub); padding: 7px 8px; }
+    .cmx-pager-btn:hover:not(:disabled) { border-color: var(--orange-mid); color: var(--active-text); }
+    .cmx-pager-btn:focus-visible { outline: 2px solid var(--orange-mid); outline-offset: 1px; }
+    .cmx-pager-btn:disabled { opacity: .38; cursor: default; }
+    /* (.cmx-pager-label was deleted on 2026-09-24 with the "หน้า N/5"
+       label it styled — the selector's own trigger names the current view
+       now. Nothing else used it.) */
+    /* Period navigator (2026-09-18 — replaced the month <select>),
+       pushed to the far end of the pager row. Reuses .cmx-pager-btn for
+       the arrows verbatim, so the dialog has ONE arrow-button style
+       rather than a second one invented for this control. */
+    .cmx-periodnav {
+      display: flex; align-items: center; gap: 6px;
+      margin-left: auto; flex: 0 0 auto;
+    }
+    /* (`.cmx-pager-solo .cmx-periodnav` was deleted on 2026-09-24 with the
+       pager it existed for. It un-stranded the period navigator when
+       hideDisabledSummaryPageChrome() removed the two page arrows and the
+       "หน้า N/M" label, leaving margin-left:auto nothing to push against.
+       The selector is the navigation now and the overview is always one of
+       its entries, so the row can never be left with a single control and
+       the class is never added.) */
+    .cmx-period-caption {
+      font-size: 11px; font-weight: 600; color: var(--text-sub);
+      letter-spacing: .2px; margin-right: 2px;
+    }
+    /* The period itself, between the two arrows. Centre-aligned with a
+       min-width so stepping between "มี.ค. – พ.ค. 2026" and
+       "มิ.ย. – ส.ค. 2026" does not shuffle the arrows sideways — a
+       control whose buttons move when you use it is hard to click twice.
+       It carries aria-live="polite" (see the markup), so this is also
+       what a screen reader reads out on every step. */
+    .cmx-period-label {
+      font-size: 12.5px; font-weight: 700; color: var(--charcoal);
+      letter-spacing: .1px; min-width: 132px; text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    /* The sub-line whenever the selected month is NOT the last completed
+       month — used by BOTH the dialog head and every in-card .cm-panel
+       head (see completedMonthPanelInnerHtml). Deliberately given the
+       page's existing attention colour instead of a neutral grey: this
+       line is what stops a reader taking a ก.ค. figure for a ส.ค. one.
+       Never colour alone — the text names both months. */
+    .cm-panel-sub-diverged { color: var(--active-text); font-weight: 600; }
+    /* Every view wrapper is a plain block; `hidden` is what switches
+       them. The explicit rule is needed for the same reason
+       .cmx-backdrop[hidden] needs one — an author selector on the
+       element would otherwise outrank the UA's [hidden] rule.
+       The department overview (#cmSummaryOverview) is the default view.
+       ⚠️ #cmSummaryPage1-5 ARE GONE (Peach, 2026-10-08) — they were the
+       rolling-3-month pages, and the rolling window went with the views
+       that navigated it. The surviving wrappers keep their numbers
+       (#cmSummaryPage6 = AM, 7 = PPM, 8/9/10 = SEO / CG / Influ);
+       renumbering them to 1-5 would touch this rule, the markup,
+       svcV2PageId() and every banner that names one, for no gain — the
+       ids are not on screen. */
+    #cmSummaryOverview[hidden],
+    #cmSummaryPage6[hidden],
+    #cmSummaryPage7[hidden], #cmSummaryPage8[hidden],
+    #cmSummaryPage9[hidden], #cmSummaryPage10[hidden] { display: none; }
+    /* ⚠️ THE SAME GUARD FOR THE WINDOW CONTROL AND THE SEARCH
+       (Peach, 2026-10-02). `.cmx-periodnav` and `.cmx-search` both
+       declare `display` on their own class, so without this they outrank
+       the UA's `[hidden]{display:none}` and `el.hidden = true` is INERT —
+       exactly the trap the comment above names, and exactly the bug the
+       first cut of the quarter view shipped: both window navigators and
+       the search painted at once.
+       ⚠️ KEPT THOUGH NOTHING TOGGLES #cmQuarterNav ANY MORE (2026-10-08).
+       With the rolling window removed there is ONE navigator and it is
+       always visible, so the swap in cmSummaryGoView() is gone and
+       `.cmx-periodnav` is never hidden today. The rule stays because
+       `.cmx-search` IS still toggled (cmSearchClose / the field's own
+       `hidden`), and because a `display`-declaring class without its
+       `[hidden]` companion is the trap this comment exists to name — the
+       next control dropped into this row would hit it again.
+       Guarded here rather than by moving the JS to inline style.display,
+       because `hidden` + an explicit `[hidden]` rule is this file's
+       established pattern — see .cmx-backdrop, .cmx-tip,
+       .cmx-viewsel-list, .cmx-search-field, .cm-filter-state and the view
+       wrappers above. */
+    .cmx-periodnav[hidden],
+    .cmx-search[hidden] { display: none; }
+
+    /* ── THE QUARTER PAGE SHELL (Peach, 2026-10-02) ───────────────────
+       Almost no CSS of its own ON PURPOSE: the month table is each page's
+       own markup (completedMonthSummaryHtml / ppmSummaryHtml /
+       serviceSummaryHtml / cmOverviewHtml). .cmx-v2-grid (the deleted
+       "พอร์ตต้นไตรมาส" section's two-column table) went with the section on
+       2026-10-02 — see the banner in js/am-core-perf.js. What is left is
+       the section heading, still used by the monthly block.
+       NO top margin: the monthly block is the page's first and only child
+       now, so the step that separated it from the section above has
+       nothing left to separate it from.
+       ⚠️ THE `v2` IN THESE CLASS NAMES IS HISTORY, NOT A SECOND VIEW
+       (Peach, 2026-10-08) — all six pages wear this shell. The names are
+       internal CSS hooks, never read by a reader, and renaming them would
+       churn this stylesheet and cmV2ShellHtml() for no visible gain. */
+    .cmx-v2-base-head {
+      display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+      padding-bottom: 8px; margin-bottom: 2px;
+      border-bottom: 1px solid var(--border);
+    }
+    .cmx-v2-base-title { font-size: 12.5px; font-weight: 700; color: var(--charcoal); }
+    .cmx-v2-base-sub   { font-size: 10.5px; color: var(--text-sub); }
+    /* ── A MONTH THAT HAS NOT CLOSED (Peach, 2026-10-02) ────────────
+       "สำหรับเดือนที่ยัง ไม่ Complete ให้ใส่เป็น สีเทา อ่อนๆ ไม่เข้ม เท่าเดือนที่
+       Complete ไปแล้ว" — so the contrast between a closed and an unclosed
+       column has to be unmistakable at a glance, not a subtle tint.
+
+       ⚠️ NO BACKGROUND FILL (Peach, 2026-10-02: "สำหรับตัวที่ปิดยอด ไม่ถมสี
+       เป็นสีเทา แต่ใช้สีที่จางลงไป แทน"). The first cut filled the unclosed
+       column with the page's --bg, which made it the only banded column in
+       the table and is what "ไม่ถมสี" objects to. The fill is removed; the
+       distinction is now FADED INK plus the weight step:
+       --charcoal (#2d2b2b) → --text-sub (#7a7a85), weight 700 → 500.
+       #7a7a85 on white is ~4.3:1 — still comfortably readable at 16px, a
+       "provisional" grey rather than a "disabled" one, and clearly apart
+       from the closed months' 12.6:1.
+       ⚠️ THE Portfolio Retention COLUMN'S OWN BAND IS NOT TOUCHED. It has
+       been there since 254a195, she has never objected to it, and it marks
+       the one column that is a PERIOD figure rather than a month's — a
+       different distinction from this one (.cmx-cell-avg, left alone).
+       Non-colour carriers stay, so the meaning never rests on hue: the
+       month head keeps its "ยังไม่สรุปบิล" sub-label — on BOTH tiers since
+       2026-10-03, the grid's head and the expanded per-person table's
+       (CM_UNCLOSED_LABEL; the second wording "ยังไม่ถึงเดือน" is gone, Peach
+       ruled for one word) — ALL THREE unclosed figures are em-dashes
+       anyway (Peach, 2026-10-02 — the partial `# Active` count is gone
+       too; see the ⚠️ on cmMonthFigures), and the notes under the table
+       spell the rule out.
+
+       ⚠️ IT IS APPLIED PER MONTH, NOT PER VIEW. .cmx-cell-prov /
+       .cmx-bd-num-prov / .cmx-bd-mgroup-prov are emitted by
+       cmMonthCellCls() / cmMonthBdCls(), which return '' for a CLOSED
+       month — so a fully closed quarter carries none of these and a
+       quarter with unclosed columns carries them on every one of the six
+       views alike. */
+    .cmx-cell-prov .cmx-value { color: var(--text-sub); font-weight: 500; }
+    .cmx-cell-prov.cmx-cell-mhead { color: var(--text-sub); font-weight: 600; }
+    /* The month head's second line: what "grey" means, in words. */
+    .cmx-mhead-prov {
+      display: block; margin-top: 2px;
+      font-size: 9px; font-weight: 600; letter-spacing: .2px;
+      color: var(--text-sub); white-space: nowrap;
+    }
+    /* Same treatment one tier down, in the expandable per-person rows.
+       .cmx-bd-person-ret declares its own --charcoal, so the override has
+       to be at least as specific — hence the doubled class. */
+    .cmx-bd-person-num.cmx-bd-num-prov,
+    .cmx-bd-person-ret.cmx-bd-num-prov { color: var(--text-sub); font-weight: 500; }
+    .cmx-bd-mhead.cmx-bd-num-prov { color: var(--text-sub); }
+    .cmx-bd-mgroup-prov .cmx-bd-proj-name,
+    .cmx-bd-mgroup-prov .cmx-bd-mgroup-head { color: var(--text-sub); }
+
+    /* ── THE DEPARTED-AM MARKER (Peach, 2026-10-02) ──────────────────
+       "คนที่ออกไปแล้ว จะต้องขึ้น … สำหรับตัวบุคคลนั้นด้วย".
+
+       A sub-label inside the person's NAME cell, deliberately in the same
+       register as .cmx-mhead-prov — 9px, 600, --text-sub, its own line —
+       because it is the same KIND of thing: a quiet fact about the row
+       rather than a figure in it. It is NOT a status pill and must not
+       become one: this dialog has no pills, it has counts.
+
+       ⚠️ THE LABEL IS THE WORD `Inactive` (Peach RULED on it, 2026-10-03,
+       after reading the argument against it — that `Inactive` already
+       means "a client stopped billing" everywhere else on this page). It
+       is her call and it is made. The collision is real and is handled in
+       exactly two places, NEITHER OF WHICH IS THIS FILE: the note bullet
+       in the dialog's footnotes, which is the only place a reader learns
+       that `Inactive` under a NAME means the person left the company while
+       `Inactive` in a MONTH COLUMN means a client stopped billing; and the
+       marker span's `title` (cmPersonRowHtml), which is the only place the
+       last working month now appears. Removing either re-opens the
+       ambiguity. Do not "solve" it here with a colour or a pill — that
+       would break the quiet-sub-label register without telling the reader
+       anything the bullet does not already say.
+
+       `display:block` so it sits under the name rather than widening the
+       name track — the grid's first column is minmax(96px, 1.3fr). The
+       one-word label could no longer push a month column on its own (it
+       was ~26 Thai glyphs before the ruling), but block is still what puts
+       it on its own line, so it stays. white-space is therefore NOT
+       `nowrap` here, unlike .cmx-mhead-prov, whose cell is a short month
+       name. */
+    .cmx-bd-person-left {
+      display: block; margin-top: 2px;
+      font-size: 9px; font-weight: 600; letter-spacing: .2px;
+      color: var(--text-sub);
+    }
+
+    /* (.cmx-avg-unit and .cmx-avg-sub are GONE, 2026-10-02 — they carried
+       the "N เจ้า / พอร์ตต้นไตรมาส" two-line COUNT this cell printed on a
+       quarter with no closed month. Peach reverted that treatment the same
+       day ("ให้เขียนเหมือนหน้า AM. ซึ่งก็คือ เป็น % Retention Rate แล้วเอาเม้า
+       Hover ขึ้นข้อความเหมือนกันเลย"): the column is a percentage on every
+       quarter now, with the AM view's own hover, so there is no second
+       rendering to style. See the banner on cmRetentionCellHtml — do not re-add these
+       without re-reading it. */
+
+    .cmx-v2-nomonths { margin-top: 20px; }
+
+    /* (.cmx-callout / .cmx-callout-num / .cmx-callout-text and
+       .cmx-recon were removed on 2026-09-19 with the "หลุดแค่ PPM"
+       callout they styled — the CEO dropped that marking, so page 2
+       opens straight onto its table. Nothing else ever used them.) */
+
+    /* The ไม่ระบุ PPM row: inside the same grid so its columns line up,
+       but visibly OUTSIDE the total above it — dashed rule, tinted-down
+       text, no bottom border. It is not a person and not part of the
+       retention denominator, and it must not be read as either. */
+    .cmx-row-aside .cmx-cell {
+      border-bottom: none; border-top: 1px dashed var(--border);
+      padding-top: 12px; padding-bottom: 12px; background: transparent;
+    }
+    .cmx-row-aside .cmx-name  { color: var(--text-sub); font-weight: 600; }
+    .cmx-row-aside .cmx-value { color: var(--text-sub); font-size: 16px; }
+
+    /* ── PAGE 2 HAS NO BREAKDOWN EXTRAS ANY MORE (CEO, 2026-09-19) ──
+       Four page-2-only rules were deleted here together with the
+       "หลุดแค่ PPM" marking and the verbose tags:
+         .cmx-bd-proj-am   the "AM: …" owner name on a flagged line
+         .cmx-bd-proj-flag the left accent that made one findable
+         .cmx-tag-ppmonly  its solid orange pill
+         .cmx-tag-noam     the outline pill for the two "no AM verdict"
+                           labels (ไม่มีใบแจ้งหนี้ในเดือนนี้ / ไม่มีข้อมูล AM)
+       (.cmx-tag-bothinactive had already gone the same way on
+       2026-09-17.) A page-2 project line is now exactly a page-1 one:
+       .cmx-bd-proj + .cmx-bd-proj-name + one .cmx-tag-pause /
+       .cmx-tag-churn. Nothing on page 2 styles itself any more. */
+    /* PAGE 2'S PROJECT LISTS SPAN THE WHOLE GRID, page 1's do not.
+       .cmx-bd-projs defaults to `grid-column: 1` — correct on page 1,
+       where a line is "project name + one short pill" and belongs under
+       the name column. Page 2's lines carry an AM owner AND a long Thai
+       tag ("ชื่อในชีตไม่ตรงกับใบแจ้งหนี้"), both flex:0 0 auto, which
+       squeezed the name to a one-character-per-line column inside that
+       96px track. These span every column and wrap instead. */
+    .cmx-bd-projs-wide { grid-column: 1 / -1; }
+    .cmx-bd-projs-wide .cmx-bd-proj { flex-wrap: wrap; row-gap: 2px; }
+    .cmx-bd-projs-wide .cmx-bd-proj-name { flex: 1 1 200px; }
+    /* The ไม่ระบุ PPM lists are flat project lists with no per-person
+       grid around them, so they need their own grid-column reset. */
+    /* PAGE 2 USES .cmx-grid UNMODIFIED — no .cmx-grid-ppm override any
+       more. It had widened the table to five columns for the separate
+       Pause and Churn columns; those were collapsed into one Inactive
+       column on 2026-09-17, so both pages are now the same four-column
+       table (name + Active + Inactive + Retention) and share one rule. */
+
+    /* (.cmx-row-team and .cmx-row-member styled page 2's team-subtotal
+       row and the indented PPM rows beneath it. Both went on 2026-09-20
+       with the member rows themselves — page 2's grid is now TEAMS ONLY,
+       exactly like page 1's, and the people live in the expanded
+       breakdown. A team row with nothing under it needs no "heading"
+       treatment and no indent rule to pair with, so page 2's rows render
+       through plain .cmx-row like page 1's and there is once again ONE
+       team-row look across both pages. See the banner in ppmSummaryHtml.) */
+
+    /* The breakdown blocks are grouped by team too, so a reader who
+       expanded "Aura" can see which team they were looking at. */
+    .cmx-bd-group { display: flex; flex-direction: column; gap: 6px; }
+    .cmx-bd-group + .cmx-bd-group { margin-top: 10px; }
+    .cmx-bd-grouphead {
+      font-size: 10.5px; font-weight: 700; letter-spacing: .3px;
+      color: var(--active-text); padding-bottom: 1px;
+    }
+    /* (.cmx-bd-proj-rows styled the "(4 …)" count of collapsed parc-ppm
+       rows on a page-2 project line. The count came off the line on
+       2026-09-19 — a line under an Inactive heading now says Pause or
+       Churn and nothing else — so the rule went with it.) */
+
+    .cmx-bd-projs-flat { grid-column: 1 / -1; margin-top: 0; }
+    .cmx-bd-projs-flat .cmx-bd-proj { flex-wrap: wrap; row-gap: 2px; }
+    .cmx-bd-projs-flat .cmx-bd-proj-name { flex: 1 1 200px; }
+
+    .cmx-empty {
+      font-size: 11.5px; line-height: 1.7; color: var(--charcoal);
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 8px; padding: 14px 14px;
+    }
+
+    /* ─── CONTENT ─────────────────────────────────────── */
+    .content {
+      flex: 1;
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* ─── HERO STRIP ──────────────────────────────────── */
+    .hero-strip {
+      background: linear-gradient(135deg, var(--charcoal) 0%, #1a1919 100%);
+      border-radius: 12px;
+      padding: 20px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero-strip::before {
+      content: '';
+      position: absolute;
+      right: -60px; top: -60px;
+      width: 200px; height: 200px;
+      background: conic-gradient(from 30deg, var(--orange-deep), var(--orange-gold), transparent 60%);
+      opacity: .3;
+      border-radius: 50%;
+    }
+
+    .hero-text h2 { font-size: 18px; font-weight: 600; color: #fff; }
+    .hero-text p  { font-size: 13px; color: rgba(255,255,255,.5); font-weight: 300; margin-top: 4px; }
+
+    /* Period toggle ("This Quarter" / "This Year") — same pill-group
+       shape/spacing/active-state pattern as index.html's date-range
+       .period-pills/.period-pill (rounded container, 3px padding,
+       active pill gets a raised background + shadow), recolored for
+       this hero strip's dark gradient background instead of a light
+       card. */
+    .hero-period-toggle {
+      display: flex;
+      flex-wrap: wrap;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 7px;
+      padding: 3px;
+      gap: 2px;
+      margin-top: 12px;
+      width: fit-content;
+      max-width: 100%;
+    }
+    .hero-period-toggle .period-pill {
+      padding: 5px 14px;
+      font-size: 12px;
+      font-weight: 500;
+      border-radius: 5px;
+      cursor: pointer;
+      color: rgba(255,255,255,.55);
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      white-space: nowrap;
+      transition: background .15s, color .15s;
+    }
+    .hero-period-toggle .period-pill.active {
+      background: rgba(255,255,255,0.95);
+      color: var(--charcoal);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    }
+
+    /* Custom date-range picker — revealed by the "กำหนดเอง" pill.
+       Same input/apply-button shape as index.html's .dr-input/.dr-apply
+       (see date-range-bar there), recolored for this hero strip's dark
+       gradient background the same way .hero-period-toggle recolors
+       .period-pill. flex-wrap so it never forces the hero strip wider
+       than the viewport — this page has no horizontal scroll by design. */
+    .hero-custom-range {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+      width: fit-content;
+      max-width: 100%;
+    }
+    .hero-dr-input {
+      font-family: inherit;
+      font-size: 12px;
+      padding: 5px 10px;
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 6px;
+      background: rgba(255,255,255,0.08);
+      color: #fff;
+      outline: none;
+      color-scheme: dark;
+    }
+    .hero-dr-input:focus { border-color: var(--orange-gold); }
+    .hero-custom-range .hero-dr-sep { color: rgba(255,255,255,.5); font-size: 12px; }
+    .hero-dr-apply {
+      padding: 5px 14px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      border: none;
+      border-radius: 6px;
+      background: linear-gradient(90deg, var(--orange-deep), var(--orange-gold));
+      color: #fff;
+      cursor: pointer;
+      transition: opacity .15s;
+    }
+    .hero-dr-apply:hover { opacity: .88; }
+    .hero-custom-range-error {
+      display: none;
+      font-size: 11px;
+      color: #ffb4a8;
+    }
+
+    /* Custom-range note (Department/Team header, in place of the
+       progress bar + hero number) and its matching detail-panel chip. */
+    .perf-custom-note {
+      flex: 0 0 auto;
+      font-size: 11px;
+      font-style: italic;
+      color: var(--text-sub);
+      white-space: nowrap;
+    }
+    .stat-chip.custom-note-chip { font-style: italic; }
+
+    /* ─── CARD ────────────────────────────────────────── */
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .card-title    { font-size: 14px; font-weight: 600; color: var(--charcoal); }
+    .card-subtitle { font-size: 12px; color: var(--text-sub); font-weight: 300; margin-top: 2px; }
+    .card-body     { padding: 20px; }
+
+    /* ─── PERF LIST / CARDS (collapsed-row + expand design) ──── */
+    .perf-list { display: flex; flex-direction: column; gap: 8px; padding: 16px 20px 20px; }
+    .perf-empty { padding: 32px 20px; text-align: center; color: var(--text-sub); font-size: 13px; }
+
+    .perf-section-label {
+      font-size: 11px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase;
+      color: var(--text-sub); padding: 14px 2px 2px;
+    }
+    .perf-section-label:first-child { padding-top: 2px; }
+    /* A section label NESTED under a team header (the no-target aside —
+       see rule (3) above renderIndividualPerformance). Borrows the
+       aside-head treatment .cmx-bd-head already uses inside the Account
+       Status blocks — one step down in size and letter-spacing, same
+       --text-sub ink — so it reads as subordinate to "X's Team" rather
+       than as another team section. Deliberately NO colour, background,
+       border or badge: the block is descriptive, not a warning.
+       text-transform is cleared because this label is Thai prose, not a
+       micro-cap English tag. */
+    .perf-section-label.perf-section-sub {
+      font-size: 10.5px; letter-spacing: .3px; text-transform: none;
+      font-weight: 500; padding: 10px 2px 2px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+    .badge.lead-badge { background: rgba(255,88,45,0.14); color: var(--active-text); }
+
+    .perf-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      min-width: 0;
+    }
+    .perf-card.lead-card { border-color: #ffd9c2; }
+
+    .perf-card-header {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      padding: 14px 18px;
+      cursor: pointer;
+      transition: background .12s;
+      min-width: 0;
+    }
+    .perf-card-header:hover { background: #fdf6f3; }
+    .perf-card.open .perf-card-header { background: #fdf6f3; }
+    .perf-card.lead-card .perf-card-header { background: #fff8f2; }
+    .perf-card.lead-card.open .perf-card-header,
+    .perf-card.lead-card .perf-card-header:hover { background: #fff4ec; }
+
+    .perf-name {
+      flex: 0 0 200px; min-width: 0;
+      display: flex; align-items: center; gap: 8px;
+      font-size: 13.5px; font-weight: 600; color: var(--charcoal);
+    }
+    .perf-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .perf-progress { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+    /* Two-layer progress bar: .perf-bar-proj is the faint Run Rate
+       PROJECTION drawn behind .perf-bar-fill (the solid actual-to-date
+       fill), so the projection only ever reads as an extension past
+       the solid fill. Both layers are absolutely positioned from the
+       same left edge inside a relative track — see progressBarHtml. */
+    .perf-bar-track {
+      position: relative; height: 8px; border-radius: 5px;
+      background: var(--border); overflow: hidden;
+    }
+    .perf-bar-proj,
+    .perf-bar-fill {
+      position: absolute; left: 0; top: 0; height: 100%;
+      border-radius: 5px; transition: width .3s ease;
+    }
+    .perf-bar-proj { opacity: .3; }
+    .perf-bar-fill { z-index: 1; }
+    .perf-bar-meta { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-sub); }
+    .perf-bar-pct { font-weight: 600; color: var(--charcoal); margin-left: auto; }
+    /* The run-rate half of the readout — same line, de-emphasized to
+       match its faint bar layer. */
+    .perf-bar-pct-proj { font-weight: 500; color: var(--text-sub); }
+
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 9px; border-radius: 20px; font-size: 10.5px; font-weight: 600;
+      white-space: nowrap;
+    }
+    .status-ok   { background: var(--status-ok-bg);   color: var(--status-ok-text); }
+    .status-warn { background: var(--status-warn-bg); color: var(--status-warn-text); }
+    .status-crit { background: var(--churn-bg);       color: var(--churn-text); }
+    /* ── THE FIVE PROGRESS TREATMENTS (CEO, 2026-10-01, 2nd pass) ─────
+       The bands are now keyed off %ACTUAL, not %Run Rate, and there are
+       five of them. `Godlike` keeps .status-ok above. The other four are
+       below, and NONE IS AN ALARM RED — statusFor() still never emits
+       .status-crit (see its banner in js/am-core-perf.js for why red had
+       to leave). .status-crit is left defined because other things on
+       this page still reach for the same TOKENS.
+
+       THE RAMP, bottom to top:
+         Inactive (=0)     .status-idle  no hue, quietest
+         Progressing (<50) .status-prog  no hue
+         Almost There(<70) .status-near  warm gold
+         Challenging (<95) .status-chal  brand orange
+         Godlike   (>=95)  .status-ok    green
+
+       `Almost There` — the one new hue, and it is a token this page
+       already owned and was not using for a pill: --status-warn-bg/-text.
+       The previous pass's banner named these as the vocabulary a fourth
+       band should reach for, and this is that band. IT IS NOT A WARNING
+       HERE. Gold's job is to sit between colourless and orange so the
+       three coloured bands read as a ramp; it is nowhere near
+       --churn-text and must not be swapped toward it. */
+    .status-near { background: var(--status-warn-bg); color: var(--status-warn-text); }
+    /* `Challenging` — the page's brand orange, the same
+       --active-bg/--active-text pair the Active treatment and the
+       selected view-selector entry already use. Positive and energetic,
+       one step calmer than the green above it. Renamed from
+       .status-push, which was named after `Let's push the limit`, a
+       label that no longer exists. */
+    .status-chal { background: var(--active-bg);      color: var(--active-text); }
+    /* ⚠️ THREE COLOURLESS TREATMENTS, NO TWO OF WHICH MAY COLLAPSE ─────
+       .status-prog  = "measured, and on the way"      (%Actual 0–50)
+       .status-idle  = "measured, and at zero"         (%Actual exactly 0)
+       .status-none  = no measurable RATE behind the row
+
+       ⚠️ .status-idle AND .status-none BOTH READ `Inactive` SINCE
+       2026-10-01 (Peach's wording for the no-goal rows). Same word, two
+       chips, and THE CHIP IS NOW THE ONLY THING THAT SEPARATES THEM:
+       white+ring = at zero against a real target; grey+no ring = has no
+       target in this period. Weakening either treatment makes the two
+       indistinguishable, and the word can no longer rescue it. — either no goal
+                       in the period at all (`Inactive`) or a real
+                       goal with no closed month yet (`Progressing`, per
+                       Peach 2026-10-01). ⚠️ SO THIS CLASS NOW CARRIES THE
+                       WORD `Progressing` TOO, in a treatment deliberately
+                       unlike .status-prog's. Keeping them apart is what
+                       lets a reader tell Momay's `Progressing` (no closed
+                       month, bare % readout) from Dream's (measured, with
+                       a `· run rate NN%` readout). Do not converge them.
+       Hue cannot separate them, so every pair differs on at least two
+       NON-HUE axes — ground lightness, outline, and text colour:
+
+         .status-prog  faint outline  · white ground (--card) · --charcoal
+         .status-idle  stronger outline · white ground (--card) · --text-sub
+         .status-none  NO outline     · grey ground (--bg)      · --text-sub
+
+       THE OUTLINE IS THIS PAGE'S MARKER FOR "WE ARE MEASURING YOU" and
+       .status-none is the only one of the three without it. Removing the
+       outline from .status-idle is the single edit that would make a
+       measured person read as unmeasured — the exact failure the
+       previous pass guarded against, now with one more chip to keep
+       apart. Likewise, giving .status-idle --charcoal text would bring
+       it within noticing distance of .status-prog.
+
+       Both outlines are inset box-shadows rather than borders so each
+       pill keeps .status-pill's exact 2px/9px padding box and cannot
+       shift by a pixel against its neighbours. */
+    .status-prog {
+      background: var(--card); color: var(--charcoal);
+      box-shadow: inset 0 0 0 1px var(--border);
+    }
+    /* `Inactive` — %Actual is exactly 0 against a real Goal. Peach's
+       word, and deliberately the most muted of the five: a quiet
+       reading, not an accusation. Muted text + a visibly stronger ring
+       than .status-prog's, so "measured at zero" never reads as either
+       "measured and moving" or "not measured at all". */
+    .status-idle {
+      background: var(--card); color: var(--text-sub);
+      box-shadow: inset 0 0 0 1px rgba(122, 122, 133, .45);
+    }
+    /* Neutral, non-verdict pill for a row with no goal in the selected
+       period (a new hire whose counting hasn't started) or no complete
+       month to measure — see progressBarHtml's two early branches. */
+    .status-none { background: var(--bg);             color: var(--text-sub); }
+    .perf-bar-fill.status-ok,   .perf-bar-proj.status-ok   { background: var(--status-ok-text); }
+    .perf-bar-fill.status-warn, .perf-bar-proj.status-warn { background: var(--status-warn-text); }
+    .perf-bar-fill.status-crit, .perf-bar-proj.status-crit { background: var(--churn-text); }
+    .perf-bar-fill.status-chal, .perf-bar-proj.status-chal { background: var(--active-text); }
+    .perf-bar-fill.status-near, .perf-bar-proj.status-near { background: var(--status-warn-text); }
+    /* The two colourless bars: --charcoal, the page's own text colour.
+       Dark enough to read as a definite, factual measurement and NOT as
+       the muted --text-sub of the unmeasured .status-none bar directly
+       below — the same "these two must stay apart" rule as the pills.
+       `Inactive` shares it because it is a measurement too; its SOLID
+       layer is 0-wide by definition, so in practice only the faint
+       run-rate projection paints. */
+    .perf-bar-fill.status-prog, .perf-bar-proj.status-prog,
+    .perf-bar-fill.status-idle, .perf-bar-proj.status-idle { background: var(--charcoal); }
+    /* Actual-to-date fill with NO pace verdict attached — a row whose
+       goal-eligible months haven't closed yet (progressBarHtml's
+       runRateApplicable === false branch). Grey, so the bar reports the
+       banked amount without implying on/off pace. */
+    .perf-bar-fill.status-none { background: var(--text-sub); }
+
+    /* Plain labeled stat row, shared by every card-header variant on
+       this page: Department/Team (Goal/Actual/Target Upselling, or
+       Actual/#Project/AOV in custom-range mode), and Individual
+       (#Project/Actual, or Actual/#Project/AOV in custom-range mode). */
+    .perf-individual-stats { flex: 1 1 auto; display: flex; align-items: center; justify-content: flex-end; gap: 28px; margin-left: auto; min-width: 0; }
+    .mini-stat { text-align: right; min-width: 0; }
+    .mini-stat-label { font-size: 10.5px; color: var(--text-sub); text-transform: uppercase; letter-spacing: .4px; margin-bottom: 2px; }
+    .mini-stat-value { font-size: 14px; font-weight: 700; color: var(--charcoal); white-space: nowrap; }
+    /* Target Upselling <= 0 (pace already meets/exceeds goal) — same
+       green already used elsewhere on this page for "on pace". */
+    .mini-stat-value.stat-positive, .stat-chip strong.stat-positive { color: var(--status-ok-text); }
+
+    .perf-chevron {
+      width: 16px; height: 16px; color: var(--text-sub); flex-shrink: 0;
+      transition: transform .2s;
+    }
+    .perf-card.open .perf-chevron { transform: rotate(90deg); }
+
+    /* ─── DETAIL PANEL (expand) ──────────────────────────────── */
+    .perf-detail { display: none; border-top: 1px solid var(--border); background: var(--bg); }
+    .perf-card.open .perf-detail { display: block; }
+    .perf-detail-inner { padding: 16px 18px 18px; min-width: 0; }
+
+    /* Chip row at the top of an expanded card. NOTE: this element has a
+       14px bottom margin that does NOT collapse away when the row holds
+       no chips (an empty flex container is still a box), which used to
+       leave a phantom gap above .perf-completed-row on every individual
+       card whose detail row was empty. Fixed at the source instead of
+       here: individualCardHtml() now renders the container only when it
+       actually has content — do not rely on this rule collapsing. */
+    .perf-detail-stats {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;
+    }
+    .stat-chip {
+      background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 12px; font-size: 11.5px; color: var(--text-sub);
+    }
+    .stat-chip strong { color: var(--charcoal); font-weight: 600; margin-left: 4px; }
+
+    .perf-month-grid {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
+      margin-bottom: 14px;
+    }
+    .month-block {
+      background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; min-width: 0;
+    }
+    .month-block-label {
+      font-size: 11px; font-weight: 600; color: var(--charcoal); margin-bottom: 6px;
+    }
+    .month-block-row {
+      display: flex; justify-content: space-between; gap: 8px;
+      font-size: 11.5px; color: var(--text-sub); padding: 2px 0;
+    }
+    .month-block-row strong { color: var(--charcoal); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+
+    /* ─── INDIVIDUAL PERFORMANCE: CLIENT-ORGANIZED DRILL-DOWN ────
+       One row per client, columns = last 3 months of the selected
+       period (always — see clientDrilldownHtml). CSS grid, not a
+       <table>, consistent with the rest of this page. `.client-row`
+       uses display:contents so its cells participate directly in the
+       parent grid while staying grouped in markup.
+
+       Minimal redesign: no per-row bordered card / background fill —
+       just a thin horizontal rule between rows (a plain border-bottom
+       on each cell) so the table reads as one clean block rather than
+       a stack of chips. Rows sort by latest-month value (see JS), so
+       status is communicated per row via a small text label plus a
+       thin colored left-border accent on the name cell — restrained
+       enough to hold up even when many rows are flagged at once. */
+    /* Part 5 (global fix) — no border-top here anymore. It used to sit
+       directly above the "PROJECT NAME | month | month | month" header
+       row on every table using this component (client, team member,
+       and now the Part 3c service table) — removed at the source so
+       it's gone everywhere at once rather than patched per table. The
+       header row's own border-bottom (below) already separates it from
+       the body, so nothing replaces this visually. */
+    /* row-gap adds visible air BETWEEN rows (distinct from a row's own
+       cell padding below) — column-gap stays 0 so it doesn't touch the
+       horizontal alignment between the name column and month columns.
+       Applies to every table through this shared grid (client/member/
+       service), per Peach's "make it look more spacious" ask; a table
+       with only a couple of rows (e.g. Service Category Summary) just
+       reads as intentionally airy rather than sparse. */
+    .client-drilldown { display: grid; row-gap: 8px; column-gap: 0; margin-bottom: 14px; align-items: stretch; }
+    /* Part 2c — heading rendered above a drilldown table (distinct from
+       the name COLUMN header inside the grid itself), e.g. "Project
+       Performance Summary" / "Team Member Performance" / "Service
+       Category Summary". */
+    .drilldown-title { font-size: 12.5px; font-weight: 600; color: var(--charcoal); margin-bottom: 8px; }
+    .client-row { display: contents; }
+    .client-row-head .client-cell {
+      background: none; border: none; padding: 0 10px 7px; font-size: 10.5px; font-weight: 600;
+      color: var(--text-sub); text-transform: uppercase; letter-spacing: .3px;
+      border-bottom: 1px solid var(--border);
+    }
+    .client-cell {
+      /* Padding: 9px -> 15px -> 22px. Peach asked for significantly
+         more whitespace than the 15px pass still gave; combined with
+         .client-drilldown's row-gap above, rows now read as clearly
+         separated, airy blocks rather than a dense stack. */
+      background: none; border: none; border-bottom: 1px solid var(--border);
+      padding: 22px 10px; min-width: 0; display: flex; flex-direction: column; justify-content: center;
+    }
+    .client-cell-name {
+      /* Border replaces 3px of the cell's own left padding (10px total,
+         same as every other cell) so the accent sits at the column's
+         true left edge without shifting the name text or needing a
+         negative-margin hack. Gap (name → status-box row below it):
+         3px -> 6px -> 11px — Peach flagged the first column as still
+         reading cramped between the project name and its status tags. */
+      gap: 11px; border-left: 3px solid transparent; padding-left: 7px;
+    }
+    .client-cell-name-text { font-size: 11.5px; font-weight: 600; line-height: 1.45; color: var(--charcoal); word-break: break-word; }
+    .client-cell-amount { text-align: center; align-items: center; }
+    .client-cell-total {
+      display: flex; align-items: baseline; justify-content: center; gap: 4px;
+      font-size: 11.5px; font-weight: 600; color: var(--charcoal); white-space: nowrap;
+    }
+    .client-cell-total-amount { white-space: nowrap; }
+    /* Per-cell % change vs. the month immediately before it (change 1) —
+       green for an increase, red for a decrease, reusing the exact
+       text colors already established on this page rather than new
+       hex values (--status-ok-text = the "on pace"/stat-positive
+       green, --churn-text = the same red .status-crit's text uses). */
+    .client-cell-pct { font-size: 10px; font-weight: 600; white-space: nowrap; }
+    .client-cell-pct-positive { color: var(--status-ok-text); }
+    .client-cell-pct-negative { color: var(--churn-text); }
+    .client-cell-installment-note { font-size: 10px; color: var(--text-sub); font-style: italic; white-space: nowrap; }
+    .client-drilldown-empty { font-style: italic; color: var(--text-sub); margin-bottom: 14px; }
+    /* Month header labels (change 4) center-align to match the now-
+       centered .client-cell-amount content beneath them — the
+       name-column header stays left-aligned (it labels left-aligned
+       name text), so this only targets the month headers. */
+    .client-cell-head-month { text-align: center; }
+    /* Change 3 — click-to-sort on a month header. Subtle affordance:
+       pointer cursor + a hover tint only, no border/box; the active
+       sort column gets a bold weight, the page's charcoal ink (instead
+       of the muted header gray), and a small ▲/▼ arrow appended in
+       the header cell's own text (see JS) rather than a separate icon
+       element. */
+    .client-cell-head-sortable { cursor: pointer; user-select: none; }
+    .client-cell-head-sortable:hover { color: var(--charcoal); }
+    .client-cell-head-sort-active { color: var(--charcoal); font-weight: 700; }
+    /* Left-border accent, keyed off the row-level status class (Part
+       2b) — Inactive/Declining use --churn-text, Rising uses
+       --status-ok-text. (Named by token, not by "the same red as the
+       pace pill": pace has had no red band since 2026-10-01 — see
+       statusFor. Client status never shared a RULE with pace, only a
+       token, so nothing here moved with it.) A merely-active,
+       flat/new row stays unaccented (transparent border already set
+       above on .client-cell-name). */
+    .client-row-status-inactive .client-cell-name,
+    .client-row-status-declining .client-cell-name { border-left-color: var(--churn-text); }
+    .client-row-status-rising .client-cell-name { border-left-color: var(--status-ok-text); }
+    /* Part 2b — three separate small indicators (Active/Inactive,
+       Declining/Rising when applicable) laid out inline below
+       the name, small text labels rather than solid-fill pills — with
+       many clients realistically landing in Inactive/Declining on any
+       given AM's book, a page full of solid red pills would read as
+       noise. */
+    .client-status-boxes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .status-box { font-size: 10.5px; font-weight: 600; white-space: nowrap; }
+    .status-box-active    { color: var(--status-ok-text); }
+    .status-box-inactive  { color: var(--churn-text); }
+    .status-box-declining { color: var(--churn-text); }
+    .status-box-rising    { color: var(--status-ok-text); }
+    /* Total row (change 5) — top border + bold to visually separate it
+       from the regular entity rows above; no status accent (never
+       gets a client-row-status-* class). */
+    .client-row-total .client-cell { border-top: 2px solid var(--charcoal); }
+    .client-row-total .client-cell-name-text,
+    .client-row-total .client-cell-total-amount { font-weight: 700; }
+    /* GP% footer row — a RATIO, not baht, so it reads differently from
+       the two baht totals above it without introducing any new color:
+       the muted --text-sub already used for secondary figures on this
+       page, a hairline (not the 2px charcoal) top rule so the three
+       footer rows group as one block, and tabular figures so the
+       percentages line up column to column. */
+    .client-row-total-sub .client-cell,
+    .client-row-gp .client-cell { border-top: 1px solid var(--border); }
+    .client-row-gp .client-cell-name-text { font-weight: 600; color: var(--text-sub); }
+    .client-cell-gp-value {
+      font-size: 11.5px; font-weight: 700; color: var(--text-sub);
+      white-space: nowrap; font-variant-numeric: tabular-nums;
+    }
+
+    /* ─── SERVICE CATEGORY TIMESERIES CHARTS (Part 2d / 3b) ──────
+       Chart.js line chart — one per Individual row (own history) and
+       one per Department group (whole-department aggregate). Fixed
+       height so Chart.js's responsive sizing has a real box to measure
+       at construction time (see ensureChartRendered — charts are built
+       lazily on first expand for exactly this reason). */
+    .perf-chart-title { font-size: 12.5px; font-weight: 600; color: var(--charcoal); margin-bottom: 8px; }
+    .perf-chart-wrap {
+      /* History: 220px read as "too flat/squished" (Peach) -> bumped to
+         420px -> that overshot ("almost the whole screen", not
+         horizontally-proportioned). Settled here at a compact,
+         horizontal box — noticeably shorter than 420px but still
+         taller than the original 220px. maintainAspectRatio:false in
+         the Chart.js config (see ensureChartRendered) is what lets the
+         canvas actually fill this height instead of staying locked to
+         a fixed aspect ratio; the Y-axis tick/legend font sizes in
+         that config were never scaled up for the 420px box in the
+         first place (they were sized against the original 220px), so
+         they still fit fine here without adjustment. */
+      position: relative; height: 260px; margin-bottom: 14px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px 14px 6px;
+    }
+    .perf-chart-empty {
+      font-style: italic; color: var(--text-sub); font-size: 12px;
+      margin-bottom: 14px; padding: 16px; text-align: center;
+      background: var(--card); border: 1px dashed var(--border); border-radius: 8px;
+    }
+
+    /* ─── DRILLDOWN BLOCK (chart-above-table spacing) ────────────
+       Peach: "the table below the graph doesn't have a padding which
+       make it feel tight." Wraps every drilldown table (client /
+       team-member / service-category — see drilldownTableHtml), so
+       Individual and Department expand panels are fixed by one rule.
+
+       Vertical: the table used to start 14px under the chart card (the
+       chart wrap's own margin-bottom) — not enough air between two
+       dense blocks. NOTE these are adjacent siblings, so the two
+       vertical margins COLLAPSE to the larger of the pair — the gap is
+       32px, not 14+32; setting this to 18px (the first attempt) yielded
+       only 18px total, which is why it's stated as the full target
+       figure here. 32px is roughly double the panel's own 16/18px edge
+       padding, enough to read the chart and the table as two separate
+       blocks. The margin only applies AFTER a chart, so the Team panel
+       (table only, no chart) keeps its existing flush-to-top layout.
+
+       Horizontal: deliberately NONE. The table's row rules already
+       align exactly with the chart card's left/right border (both sit
+       on .perf-detail-inner's 18px padding edge) and the table's own
+       .client-cell padding insets its text a further 10px, so it never
+       runs to the panel edge — adding padding here would knock the
+       table out of alignment with the chart above it. */
+    .perf-chart-wrap  + .drilldown-block,
+    .perf-chart-empty + .drilldown-block { margin-top: 32px; }
+    /* The chart now sits inside .perf-completed-row (Part 2 put the
+       Completed Month panel to its left), so .drilldown-block is a
+       sibling of the ROW, not of the chart wrap — the adjacency rule
+       above no longer reaches it. Same 32px target, and margins still
+       collapse with the chart wrap's own 14px bottom, so the gap is 32px
+       total here too.
+       NOTE: this no longer applies to the Team card — its Completed
+       Month panel (and the `.perf-completed-row` that held it) was
+       removed on the CEO's call, so its member table is
+       `.perf-detail-inner`'s only child and takes that container's own
+       16px top padding as its whole gap. */
+    .perf-completed-row + .drilldown-block { margin-top: 32px; }
+
+    /* ─── COMPLETED MONTH PANEL (Part 2) ─────────────────────────
+       # Active / # Inactive / Retention Rate for the last BILLING-COMPLETE
+       month, sitting to the LEFT of the service-category chart inside an
+       expanded card. Flex row rather than grid: the panel takes a fixed
+       comfortable column and the chart takes all remaining width, and on
+       the Team card (panel only, no chart) the same row degrades to just
+       the panel with no empty gap to style around. Wraps to stacked on
+       narrow viewports so the chart never gets squeezed below a usable
+       width. */
+    .perf-completed-row {
+      display: flex; flex-wrap: wrap; align-items: stretch;
+      gap: 14px; margin-bottom: 14px; min-width: 0;
+    }
+    /* flex:1 1 420px + min-width:0 is what lets the canvas SHRINK — a
+       flex item defaults to min-width:auto, which would let Chart.js's
+       canvas force the row wider than the card. */
+    .perf-completed-chart { flex: 1 1 420px; min-width: 0; }
+    /* The chart wrap's own 14px bottom margin is redundant inside the
+       row (the row carries the spacing) and would misalign the panel's
+       bottom edge against the chart's. */
+    .perf-completed-chart .perf-chart-wrap,
+    .perf-completed-chart .perf-chart-empty { margin-bottom: 0; }
+
+    .cm-panel {
+      flex: 0 0 248px; min-width: 0;
+      display: flex; flex-direction: column; gap: 10px;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 8px; padding: 14px;
+    }
+    .cm-panel-head { border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    .cm-panel-month { font-size: 17px; font-weight: 700; color: var(--charcoal); line-height: 1.2; }
+    .cm-panel-sub   { font-size: 11px; color: var(--text-sub); margin-top: 2px; }
+
+    /* ── NON-DEFAULT MONTH ON A CARD PANEL ───────────────────────
+       The month <select> in the "สรุป Account Status" dialog is a
+       PAGE-LEVEL selection (CEO, 2026-09-17): these panels follow it.
+       That means a reader who never opened the dialog — or who opened
+       it, picked ก.ค., and closed it again — can be looking at a card
+       whose numbers are not the latest completed month. So when the
+       selection is not the default, the panel head stops looking
+       neutral: tinted ground, an attention-orange rule and month, and a
+       sub-line naming both months (.cm-panel-sub-diverged above).
+       The default state keeps the plain grey head byte-for-byte, so a
+       page nobody has touched looks exactly as it did.
+       Three signals, not one — ground, colour and words — because the
+       whole point is that this must not be missable at a glance. */
+    .cm-panel-head-selected {
+      background: var(--active-bg);
+      border-bottom-color: var(--active-text);
+      border-radius: 6px 6px 0 0;
+      margin: -14px -14px 0; padding: 12px 14px 8px;
+    }
+    .cm-panel-month-selected { color: var(--active-text); }
+
+    .cm-stat {
+      display: flex; flex-direction: column; gap: 1px;
+      text-align: left; font: inherit;
+    }
+    .cm-stat-label { font-size: 11.5px; color: var(--text-sub); }
+    .cm-stat-value { font-size: 20px; font-weight: 700; color: var(--charcoal); line-height: 1.15; }
+    .cm-stat-hint  { font-size: 10.5px; color: var(--text-sub); }
+
+    /* # Inactive is a real <button> (keyboard-focusable, aria-pressed)
+       reset to look like its sibling stat blocks, with only a hover/
+       pressed affordance to mark it as the interactive one. */
+    .cm-stat-clickable {
+      background: transparent; border: 1px solid transparent; border-radius: 6px;
+      margin: -4px -6px; padding: 4px 6px; cursor: pointer;
+      transition: background .12s, border-color .12s;
+    }
+    .cm-stat-clickable:hover { background: var(--churn-bg); border-color: var(--border); }
+    .cm-stat-clickable:focus-visible { outline: 2px solid var(--orange-mid); outline-offset: 1px; }
+    /* Pressed state uses the same churn red (--churn-text /
+       --churn-bg) the Inactive status box uses — never color alone:
+       aria-pressed carries it for assistive tech and the explicit
+       "กรองเฉพาะ Inactive" line below states it in words. */
+    .cm-stat-clickable[aria-pressed="true"] {
+      background: var(--churn-bg); border-color: var(--churn-text);
+    }
+    .cm-stat-clickable[aria-pressed="true"] .cm-stat-value { color: var(--churn-text); }
+
+    /* MUST come before/alongside the display rules below: the UA's
+       `[hidden]{display:none}` is a lower-priority rule than an author
+       class selector, so `.cm-filter-state{display:flex}` would defeat
+       the `hidden` attribute and the clear-filter bar would show in the
+       unfiltered state. */
+    .cm-filter-state[hidden],
+    .cm-inactive-list[hidden] { display: none; }
+    .cm-filter-state {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 11px; color: var(--churn-text);
+      background: var(--churn-bg); border-radius: 6px; padding: 5px 8px;
+    }
+    .cm-filter-clear {
+      background: none; border: none; padding: 0; cursor: pointer;
+      font: inherit; color: var(--churn-text); text-decoration: underline; white-space: nowrap;
+    }
+    /* Team/Department cards have no project-rowed drill-down to filter,
+       so the Inactive click reveals this named list instead — see
+       toggleInactiveFilter. Capped in height so a department with dozens
+       of inactive projects scrolls inside the panel rather than
+       stretching the card. */
+    .cm-inactive-list {
+      display: flex; flex-wrap: wrap; gap: 4px;
+      max-height: 168px; overflow-y: auto;
+    }
+    .cm-inactive-chip {
+      font-size: 10.5px; color: var(--churn-text); background: var(--churn-bg);
+      border-radius: 4px; padding: 2px 6px; white-space: nowrap;
+      max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    /* ─── SCROLLBAR ───────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #d0d0d6; border-radius: 3px; }
+
+    /* ─── EMPTY STATE ─────────────────────────────────── */
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--text-sub);
+      font-size: 13px;
+    }
+    #amCorePerfEmpty {
+      background: var(--card);
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      padding: 48px 24px;
+      text-align: center;
+      color: var(--text-sub);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+    #amCorePerfEmpty strong { color: var(--charcoal); }
+    #amCorePerfEmpty code {
+      background: var(--bg);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 12px;
+    }
+
+    /* ─── NAV BADGE ──────────────────────────────────────── */
+    .nav-badge {
+      margin-left: auto; font-size: 11px; font-weight: 500;
+      background: rgba(255,88,45,0.3); color: var(--orange-deep);
+      border-radius: 10px; padding: 1px 7px; min-width: 20px; text-align: center;
+    }
+
+    /* ─── LOGIN PAGE ──────────────────────────────────────── */
+    #login-page {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(135deg, #2d2b2b 0%, #1a1919 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 9998;
+    }
+    #login-page::before {
+      content: '';
+      position: absolute;
+      right: -120px; top: -120px;
+      width: 500px; height: 500px;
+      background: conic-gradient(from 30deg, var(--orange-deep), var(--orange-gold), transparent 55%);
+      opacity: .15;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    #login-page::after {
+      content: '';
+      position: absolute;
+      left: -80px; bottom: -80px;
+      width: 320px; height: 320px;
+      background: radial-gradient(circle, var(--orange-mid) 0%, transparent 70%);
+      opacity: .08;
+      pointer-events: none;
+    }
+    .login-card {
+      background: #fff;
+      border-radius: 20px;
+      padding: 48px 40px 40px;
+      width: 360px;
+      text-align: center;
+      box-shadow: 0 24px 80px rgba(0,0,0,0.35);
+      position: relative;
+      z-index: 1;
+    }
+    .login-logo {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 6px;
+    }
+    .login-logo-img { height: 44px; width: auto; display: block; }
+    .login-divider {
+      width: 36px; height: 2.5px;
+      background: linear-gradient(90deg, var(--orange-deep), var(--orange-gold));
+      border-radius: 2px;
+      margin: 14px auto 6px;
+    }
+    .login-subtitle {
+      font-size: 13px;
+      color: var(--text-sub);
+      font-weight: 400;
+      margin-bottom: 36px;
+    }
+    #google-signin-btn {
+      display: flex;
+      justify-content: center;
+      min-height: 44px;
+      margin-bottom: 20px;
+    }
+    .login-note {
+      font-size: 11px;
+      color: #aaa;
+      line-height: 1.5;
+    }
+    .login-note strong { color: var(--orange-mid); }
+
+    /* ─── TOPBAR USER CHIP ────────────────────────────────── */
+    .topbar-user-chip {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 3px 10px 3px 3px;
+      border-radius: 20px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      cursor: default;
+    }
+    .topbar-user-name {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--charcoal);
+      white-space: nowrap;
+    }
+
+    /* ─── LOGOUT BUTTON ───────────────────────────────────── */
+    .logout-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      margin-top: 10px;
+      border: none;
+      border-radius: 6px;
+      background: rgba(255,255,255,0.05);
+      color: rgba(255,255,255,0.4);
+      font-size: 13px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background .15s, color .15s;
+    }
+    .logout-btn:hover {
+      background: rgba(255,88,45,0.18);
+      color: rgba(255,255,255,0.85);
+    }
+    .logout-btn svg { flex-shrink: 0; }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════ LOADING OVERLAY ═══════════════════════ -->
+<div id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="loading-text">กำลังโหลดข้อมูลจาก Google Sheets...</div>
+</div>
+
+<!-- ═══════════════════════ ERROR BANNER ═══════════════════════ -->
+<div id="errorBanner" class="hidden">
+  <span id="errorMsg">เกิดข้อผิดพลาดในการโหลดข้อมูล</span>
+  <button onclick="retryFetch()">ลองใหม่</button>
+</div>
+
+<!-- ═══════════════════════ LOGIN PAGE ═══════════════════════ -->
+<div id="login-page" style="display:none">
+  <div class="login-card">
+    <div class="login-logo">
+      <img src="assets/logo-horizontal.png" alt="ForeToday" class="login-logo-img">
+    </div>
+    <div class="login-divider"></div>
+    <div class="login-subtitle">Internal Dashboard</div>
+    <div id="google-signin-btn"></div>
+    <div class="login-note">เฉพาะ <strong>@foretoday.asia</strong> เท่านั้น</div>
+  </div>
+</div>
+
+<!-- ═══════════════════════ APP BODY ═══════════════════════ -->
+<div id="app-body" style="display:none">
+
+<!-- ═══════════════════════ SIDEBAR ═══════════════════════ -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-mark">
+      <img src="assets/logo-horizontal-white.png" alt="ForeToday" class="logo-img">
+    </div>
+  </div>
+
+  <nav class="sidebar-nav">
+    <div class="nav-section-label">Main</div>
+
+    <div class="nav-item nav-parent open" id="nav-dashboard" onclick="toggleDashboardMenu(this)">
+      <svg class="nav-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h7a1 1 0 110 2H4a1 1 0 01-1-1z"/></svg>
+      Dashboard
+      <svg class="nav-chevron" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd"/></svg>
+    </div>
+    <div class="sub-nav open" id="dashboard-submenu">
+      <div class="nav-item nav-sub active">
+        <svg class="nav-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M3 3a1 1 0 000 2h1l1.68 8.39a2 2 0 001.98 1.61h6.68a2 2 0 001.96-1.59L18 7H5.24l-.32-1.6A1 1 0 003.92 4H3zM6 16a1.5 1.5 0 103 0 1.5 1.5 0 00-3 0zm7 0a1.5 1.5 0 103 0 1.5 1.5 0 00-3 0z"/></svg>
+        Core Perf
+      </div>
+    </div>
+
+    <!-- Projects (Peach, 2026-11-09: "มีแค่ project พอ"). The view lives in
+         index.html, whose home is closed; `#projects` is the second of the
+         two deep links its gate lets through (the other is #docerr below).
+         Invoices and People, which were <div>s with no page behind them on
+         this sidebar, were removed the same day. -->
+    <a class="nav-item" id="nav-projects" href="index.html#projects">
+      <svg class="nav-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M7 3a1 1 0 000 2h6a1 1 0 100-2H7zM4 7a1 1 0 011-1h10a1 1 0 110 2H5a1 1 0 01-1-1zM2 11a2 2 0 012-2h12a2 2 0 012 2v4a2 2 0 01-2 2H4a2 2 0 01-2-2v-4z"/></svg>
+      Projects
+    </a>
+
+    <!-- เอกสารผิดพลาด (Peach, 2026-10-03: "ในหน้า AM Core Perf ไม่มี Tab
+         เอกสารผิดพลาด โชว์ขึ้นมา").
+
+         An <a> rather than index.html's <div onclick>, because the view it
+         opens is NOT on this page — it is one of four <div>s inside
+         index.html. Same position as there (between Projects and
+         Invoices), same icon, same label, so the two sidebars read the
+         same way.
+
+         ⚠️ THE #docerr FRAGMENT IS LOAD-BEARING, NOT DECORATION. index.html
+         had no url routing at all before 2026-10-03; the hash is handled by
+         the deep-link block at the foot of that file, and `index.html`
+         WITHOUT the fragment lands on the AM Dashboard. Do not "tidy" it
+         away, and do not point it at a .html file of its own — there isn't
+         one.
+
+         ⚠️ NO BADGE, DELIBERATELY. index.html's copy carries
+         `#nav-badge-docerr`, written by deRender() off data that page has
+         already loaded (and which reuses the ~20 MB ac-invoice rows the
+         dashboard already holds). THIS page loads only auth/shared/
+         departures/am-core-perf — no docerr-core.js, no docerr.js, and no
+         rawRows to piggyback on — so a count here would mean adding those
+         scripts and issuing the whole ac-invoice / ac-quotation /
+         pp-empinfo / ac-services / parc-am / ac-receipts batch COLD, on
+         every load of a page that does not otherwise need any of it. A
+         nav badge is not worth that; the count is one click away. -->
+    <a class="nav-item" href="index.html#docerr">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/><line x1="9.5" y1="12.5" x2="14.5" y2="17.5"/><line x1="14.5" y1="12.5" x2="9.5" y2="17.5"/></svg>
+      เอกสารผิดพลาด
+    </a>
+
+    <div class="nav-section-label commission-nav-label" style="display:none">Commission</div>
+
+    <a class="nav-item commission-nav-item" href="commission-am.html" style="display:none">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+      AM Commission
+    </a>
+
+    <a class="nav-item commission-nav-item" href="commission-sp.html" style="display:none">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+      SP Commission
+    </a>
+
+
+    <a class="nav-item commission-nav-item" href="commission-content.html" style="display:none">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+      Content Commission
+    </a>
+  </nav>
+
+  <div class="sidebar-bottom">
+    <div class="user-card">
+      <div class="user-avatar" id="sidebar-user-avatar">FT</div>
+      <div class="user-info">
+        <div class="user-name" id="sidebar-user-name">ForeToday</div>
+        <div class="user-role" id="sidebar-user-role">Core Perf</div>
+      </div>
+    </div>
+    <button class="logout-btn" onclick="logout()">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/>
+        <polyline points="16 17 21 12 16 7"/>
+        <line x1="21" y1="12" x2="9" y2="12"/>
+      </svg>
+      ออกจากระบบ
+    </button>
+  </div>
+</aside>
+
+<!-- ═══════════════════════ MAIN ═══════════════════════ -->
+<main class="main">
+
+  <!-- TOPBAR -->
+  <div class="topbar">
+    <div class="topbar-title">Core Perf</div>
+    <!-- Page-level Completed Month summary (CEO, 2026-09-16). A real
+         <button> so it is tab-focusable and Enter/Space activate it for
+         free; it stays disabled until completedMonthStatus exists (see
+         refreshCompletedMonthSummaryTrigger in js/am-core-perf.js), so it
+         can never open an empty dialog. -->
+    <button class="summary-btn" id="cmSummaryTrigger" type="button"
+            onclick="openCompletedMonthSummary()"
+            aria-haspopup="dialog" aria-controls="cmSummaryBackdrop" disabled>
+      <svg width="12" height="12" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M3 3h2v14H3V3zm4 8h2v6H7v-6zm4-5h2v11h-2V6zm4 3h2v8h-2V9z"/></svg>
+      สรุป Account Status
+    </button>
+    <button class="refresh-btn" onclick="retryFetch()">
+      <svg width="12" height="12" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd"/></svg>
+      รีเฟรช
+    </button>
+    <div class="topbar-user-chip" id="topbar-user"></div>
+  </div>
+
+  <!-- CONTENT -->
+  <div class="content">
+
+    <!-- Hero Strip -->
+    <div class="hero-strip">
+      <div class="hero-text">
+        <h2>Core Perf</h2>
+        <p id="quarterLabel">กำลังโหลดข้อมูล...</p>
+        <div class="hero-period-toggle" id="periodToggle">
+          <button class="period-pill" data-period="thisMonth" onclick="setPeriod('thisMonth')">This Month</button>
+          <button class="period-pill" data-period="lastMonth" onclick="setPeriod('lastMonth')">Last Month</button>
+          <button class="period-pill active" data-period="thisQuarter" onclick="setPeriod('thisQuarter')">This Quarter</button>
+          <button class="period-pill" data-period="lastQuarter" onclick="setPeriod('lastQuarter')">Last Quarter</button>
+          <button class="period-pill" data-period="thisYear" onclick="setPeriod('thisYear')">This Year</button>
+          <button class="period-pill" data-period="custom" onclick="toggleCustomRangePicker()">กำหนดเอง…</button>
+        </div>
+        <div class="hero-custom-range" id="customRangePicker">
+          <input type="month" class="hero-dr-input" id="customFrom" />
+          <span class="hero-dr-sep">–</span>
+          <input type="month" class="hero-dr-input" id="customTo" />
+          <button class="hero-dr-apply" onclick="applyCustomRange()">Apply</button>
+          <span class="hero-custom-range-error" id="customRangeError">เลือกช่วงเดือนให้ถูกต้อง (จาก ≤ ถึง)</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Empty state — AM roster (js/am-core-perf.js AM_ROSTER) empty -->
+    <div id="amCorePerfEmpty" style="display:none">
+      <strong>ยังไม่มีข้อมูล Team สำหรับ Core Perf</strong><br><br>
+      รายชื่อทีม AM (AM_ROSTER ใน js/am-core-perf.js) ว่างเปล่า
+    </div>
+
+    <!-- Content — hidden until the roster is confirmed present -->
+    <div id="amCorePerfContent" style="display:none">
+
+      <!-- 1. Department Performance -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Department Performance</div>
+            <div class="card-subtitle">ผลงานรวมทั้งแผนก เทียบเป้ารายไตรมาส — คลิกแถวเพื่อดูรายละเอียดรายเดือน</div>
+          </div>
+        </div>
+        <div class="perf-list" id="groupSummaryList">
+          <div class="perf-empty">กำลังโหลด...</div>
+        </div>
+      </div>
+
+      <!-- 2. Team Performance -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Team Performance</div>
+            <div class="card-subtitle">หนึ่งแถวต่อทีม ระบุด้วยชื่อหัวหน้าทีม — ยอดรวมทั้งทีม (รวมของหัวหน้าเองด้วย) เทียบเป้ารายไตรมาส — คลิกแถวเพื่อดูรายละเอียดรายเดือน</div>
+          </div>
+        </div>
+        <div class="perf-list" id="teamPerfList">
+          <div class="perf-empty">กำลังโหลด...</div>
+        </div>
+      </div>
+
+      <!-- 3. Individual Performance -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Individual Performance</div>
+            <div class="card-subtitle">หนึ่งแถวต่อ AM ทุกคน จัดกลุ่มตามทีม — แสดงเฉพาะ #Project และยอด Actual (ไม่มีเป้า/Progress)</div>
+          </div>
+        </div>
+        <div class="perf-list" id="individualList">
+          <div class="perf-empty">กำลังโหลด...</div>
+        </div>
+      </div>
+
+    </div><!-- /#amCorePerfContent -->
+
+  </div><!-- /content -->
+
+  <!-- Completed Month summary dialog (CEO, 2026-09-16). Closes on the X,
+       on a backdrop click and on Escape — see openCompletedMonthSummary /
+       closeCompletedMonthSummary in js/am-core-perf.js. Contents are
+       rendered from the SAME per-month status buckets the in-card
+       panels read — the identical record object for whatever month is
+       selected — never recomputed, so it cannot disagree with them.
+
+       SIX VIEWS, ONE OF THEM THE DEFAULT (CEO, 2026-09-24), ALL SIX ON
+       THE CALENDAR-QUARTER AXIS (Peach, 2026-10-08: "ตอนนี้ V2 โอเคละ
+       ให้เอา ตัว V1 ออกไปได้เลย และเอา V2 ขึ้นมาแทน และตัดชื่อ V2 ทิ้ง").
+         · #cmSummaryOverview — one row per department (AM · PPM · SEO ·
+           CG · Influ). Opens by default. Computes nothing of its own
+           (see the banner on the wrapper below).
+         · #cmSummaryPage6 — the AM view;  #cmSummaryPage7 — PPM;
+           #cmSummaryPage8/9/10 — SEO, CG, Influ.
+       ⚠️ THE ROLLING-3-MONTH PAGES #cmSummaryPage1-5 ARE DELETED, with
+       their navigator (#cmPeriodNav) and its label. For six days the
+       dialog carried both readings — eleven wrappers, each department
+       twice, the quarter entry labelled "… v2" — so the two could be
+       compared. The quarter won; the surviving entries took the freed v1
+       KEYS (`am`, `ppm`, `svc:<scope>`), so no "v2" string is left in the
+       rendered DOM either. The surviving wrappers keep their 6-10
+       numbering as history; the ids are not on screen.
+       All six show the SAME quarter with the same columns, the same
+       Portfolio Retention roll-forward and the same Pause / Churn
+       vocabulary; the only difference between the five department views
+       is what counts as "this month billed" — PPM counts only invoice
+       lines whose Service Type is MKT Fee or Media, and SEO / CG / Influ
+       one Service Type each (see PC_SCOPES, classifyPpmStatuses and
+       serviceSummaryHtml in js/am-core-perf.js). SEO / CG / Influ
+       additionally carry no per-person rows: there is no ownership sheet
+       for those teams, so each is a single summary row plus its per-month
+       Inactive breakdown. Every wrapper stays in the DOM and is toggled
+       with the `hidden` attribute (see cmSummaryGoView), so an expanded
+       breakdown survives navigating away and back. The selector sits in
+       the fixed head, not in the scrolling body, so it is always
+       reachable.
+
+       SELECTING A DEPARTMENT lands on its view — unchanged, every row of
+       it, every team. (Up to 2026-09-24 the selector also carried one
+       entry per TEAM, which additionally opened that team's own breakdown
+       block, scrolled into view; that behaviour is gone with the team
+       entries themselves — see cmSummaryGoView.)
+
+       KEYBOARD: Tab reaches the selector; Enter/Space/↑/↓ open it, ↑/↓
+       move, Home/End jump, Enter picks, Escape closes the panel and
+       leaves the dialog open. ArrowLeft/ArrowRight — freed by the pager's
+       removal — and Shift+ArrowLeft/Right both step the CALENDAR QUARTER,
+       the dialog's one remaining sequential axis. Escape closes the
+       dialog (peeling an open tooltip or selector panel first).
+       If PPM_SUMMARY_PAGE_ENABLED or SERVICE_SUMMARY_PAGES_ENABLED
+       (near AM_ROSTER in js/am-core-perf.js) is ever flipped to false,
+       the wrappers that flag owns are REMOVED from the DOM at load
+       (hideDisabledSummaryPageChrome), their selector entries are not
+       built, and the overview drops their rows — so it can never
+       summarise a department with no view to reach. The markup below is
+       left intact either way. -->
+  <div class="cmx-backdrop" id="cmSummaryBackdrop" hidden
+       onclick="if (event.target === this) closeCompletedMonthSummary()">
+    <div class="cmx-modal" role="dialog" aria-modal="true" aria-labelledby="cmSummaryTitle">
+      <div class="cmx-head">
+        <!-- Both lines are written by renderCmSummaryHead(): the title is
+             the SELECTED CALENDAR QUARTER ("Q3 2026 · ก.ค. – ก.ย.") and
+             the sub-line is amV2HeadSubText() — how many of the three
+             months have closed, which month the quarter's portfolio is
+             read from, and which month the cards behind the dialog are
+             showing. As of 2026-09-18 those cards DO NOT follow this
+             window — they stay on the last completed month — which is why
+             the sub-line names it on every quarter.
+             ⚠️ THE `.cm-panel-sub-diverged` ATTENTION TREATMENT IS GONE
+             FROM THIS LINE (Peach, 2026-10-08). It meant "you are looking
+             at a window that is not the newest one", a state the rolling
+             3-month axis had and a quarter does not — see
+             renderCmSummaryHead. -->
+        <div class="cmx-head-text">
+          <div class="cm-panel-month" id="cmSummaryTitle">—</div>
+          <div class="cm-panel-sub" id="cmSummarySub">ไตรมาสที่เลือก</div>
+        </div>
+        <button type="button" class="cmx-close" id="cmSummaryClose"
+                onclick="closeCompletedMonthSummary()" aria-label="ปิด">&times;</button>
+      </div>
+      <!-- ⚠️ THE SEQUENTIAL PAGER IS GONE (CEO, 2026-09-24). It was
+           ‹ "หน้า N/5" › — #cmSummaryPrev / #cmSummaryPageLabel /
+           #cmSummaryNext, driven by cmSummaryGoPage() — and reaching the
+           Influ view meant pressing "next" four times, which is exactly
+           what the CEO complained about. In its place: a selector that
+           lands on ANY view in one action.
+
+           SIX FLAT ENTRIES (CEO, same day) — ภาพรวม, AM, PPM, SEO,
+           Content, Influ — no grouping, no headings. A first cut of this
+           control listed nine entries (one per AM/PPM team plus the three
+           service departments) grouped under five department headings;
+           the CEO asked for departments only, since a department's view
+           already renders every one of its teams and a team entry landed
+           nowhere a department entry didn't already reach.
+
+           A button + a role="listbox" panel rather than a native
+           <select>+<optgroup>: it has to be reviewable in a screenshot
+           and a native dropdown paints outside the page. The panel is
+           populated and driven by js/am-core-perf.js
+           (renderCmSummaryViewSelector / cmSummaryGoView) — it is empty
+           here because PPM_SUMMARY_PAGE_ENABLED / SERVICE_SUMMARY_PAGES_ENABLED
+           can drop rows from it, so it is rebuilt per render rather than
+           declared once.
+
+           KEYBOARD: Tab reaches the trigger, Enter/Space/↑/↓ open it, ↑/↓
+           move between entries, Home/End jump to the ends, Enter picks,
+           Escape closes without selecting and returns focus to the
+           trigger. Nothing here needs a mouse.
+
+           THE WINDOW NAVIGATION BELOW IS A SEPARATE CONTROL — #cmQuarterNav
+           since 2026-10-08, #cmPeriodNav before it. -->
+      <div class="cmx-pager">
+        <div class="cmx-viewsel">
+          <span class="cmx-viewsel-caption" id="cmViewCaption">มุมมอง</span>
+          <button type="button" class="cmx-viewsel-btn" id="cmViewBtn"
+                  aria-haspopup="listbox" aria-expanded="false" aria-controls="cmViewList">
+            <span class="cmx-viewsel-cur" id="cmViewCur">ภาพรวม</span>
+            <span class="cmx-viewsel-caret" aria-hidden="true">&#9662;</span>
+          </button>
+          <div class="cmx-viewsel-list" id="cmViewList" role="listbox"
+               aria-labelledby="cmViewCaption" hidden></div>
+        </div>
+        <!-- ⚠️ CLIENT SEARCH, COLLAPSED BY DEFAULT (CEO, 2026-10-01:
+             "ช่องค้นหา เพิ่มดูได้ ถ้ามันไม่เกะกะ"). "ไม่เกะกะ" is the
+             ACCEPTANCE CONDITION, so what sits in this row when nothing
+             is being searched is ONE 26px icon button built out of
+             .cmx-pager-btn — the same style the period arrows at the far
+             end already use. No permanent field, no new visual
+             vocabulary: with #cmSearchField hidden this row is identical
+             to the pre-2026-10-01 one apart from that button.
+
+             The field and the result list live INSIDE #cmSearch and are
+             revealed together; the list is position:absolute like the
+             view selector's panel, for the same standing reason — out of
+             flow is what makes it impossible for this control to widen
+             the dialog or push the table down.
+
+             Everything it shows comes from figures already computed for
+             the QUARTER on screen (see the CLIENT SEARCH banner in
+             js/am-core-perf.js). It issues NO request of its own.
+             ⚠️ VISIBLE ON EVERY VIEW since 2026-10-08. It was hidden on
+             the quarter views while its index was keyed by the rolling
+             window; with that window gone it is keyed by the quarter, so
+             there is nothing left to hide it from.
+
+             KEYBOARD: Tab reaches the button, Enter/Space/↓ opens it and
+             lands in the field, ↓ steps into the results and ↑/↓/Home/End
+             move through them, Escape clears a non-empty field and closes
+             an empty one. Nothing here needs a mouse. -->
+        <div class="cmx-search" id="cmSearch">
+          <button type="button" class="cmx-pager-btn cmx-search-btn" id="cmSearchBtn"
+                  aria-haspopup="true" aria-expanded="false" aria-controls="cmSearchField"
+                  aria-label="ค้นหาลูกค้า" title="ค้นหาลูกค้า">
+            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+              <circle cx="6.8" cy="6.8" r="4.3" fill="none" stroke="currentColor" stroke-width="1.6"/>
+              <line x1="10" y1="10" x2="13.6" y2="13.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <div class="cmx-search-field" id="cmSearchField" hidden>
+            <input type="text" class="cmx-search-input" id="cmSearchInput"
+                   autocomplete="off" spellcheck="false"
+                   placeholder="ชื่อลูกค้า เช่น Red Apple"
+                   aria-label="ค้นหาลูกค้าในทุกมุมมอง"
+                   aria-describedby="cmSearchCount">
+            <!-- aria-live, so the number of matches is ANNOUNCED as the
+                 reader types rather than only being visible. -->
+            <span class="cmx-search-count" id="cmSearchCount" aria-live="polite"></span>
+            <div class="cmx-search-panel" id="cmSearchPanel"></div>
+          </div>
+        </div>
+        <!-- ⚠️ THE PERIOD NAVIGATOR IS DELETED (Peach, 2026-10-08:
+             "ตอนนี้ V2 โอเคละ ให้เอา ตัว V1 ออกไปได้เลย และเอา V2 ขึ้นมาแทน
+             และตัดชื่อ V2 ทิ้ง"). #cmPeriodNav sat in this slot with
+             #cmPeriodPrev / #cmSummaryPeriodLabel / #cmPeriodNext and
+             the caption "ช่วง 3 เดือน", driven by cmSummaryStepPeriod();
+             it went with the rolling-3-month views it navigated, along
+             with renderCmSummaryPeriodNav(). The quarter navigator below
+             is the dialog's only window control now and is ALWAYS
+             VISIBLE — it no longer carries `hidden`, and cmSummaryGoView()
+             no longer swaps the two.
+
+             QUARTER navigator — the axis of ALL SIX views (Peach,
+             2026-10-02 for AM; 2026-10-03 for PPM / SEO / CG / Influ;
+             2026-10-08 for ภาพรวม and for removing the alternative).
+             ONE control and ONE state for the six, because the reason
+             there are six is to read them against each other: flipping
+             from CG to AM must land on the same quarter. See
+             renderCmV2Pages() in js/am-core-perf.js.
+             It sits in the pager row, at the far end, because it controls
+             the whole dialog; putting it inside a page's body would read
+             as a per-page filter. Real <button>s so Tab reaches them and
+             Enter/Space activate them for free, with Thai aria-labels;
+             the label between them is written by renderCmV2QuarterNav()
+             and carries aria-live="polite" so pressing an arrow
+             ANNOUNCES the new quarter instead of silently repainting the
+             table. Both buttons render disabled when there is only one
+             quarter in range (Q1, and Q2 before the 8th of เม.ย.), rather
+             than pretending to offer a choice. The page-wide
+             ArrowLeft/ArrowRight handler — and Shift+arrow — drives these
+             same two steps while the dialog is open (see the keydown
+             listener in js/am-core-perf.js), and still stands down inside
+             any form control. -->
+        <div class="cmx-periodnav" id="cmQuarterNav">
+          <span class="cmx-period-caption" title="ลัด: ←/→ หรือ Shift + ←/→ (สลับมุมมองใช้ตัวเลือก “มุมมอง” ด้านซ้าย)">ไตรมาส</span>
+          <button type="button" class="cmx-pager-btn" id="cmQuarterPrev"
+                  onclick="cmV2StepQuarter(-1)" aria-label="ไตรมาสก่อนหน้า">&#8249;</button>
+          <span class="cmx-period-label" id="cmSummaryQuarterLabel" aria-live="polite">—</span>
+          <button type="button" class="cmx-pager-btn" id="cmQuarterNext"
+                  onclick="cmV2StepQuarter(1)" aria-label="ไตรมาสถัดไป">&#8250;</button>
+        </div>
+      </div>
+      <div class="cmx-body" id="cmSummaryBody">
+        <!-- THE DEFAULT VIEW (CEO, 2026-09-24) — one row per department:
+             AM · PPM · SEO · CG · Influ, each carrying that department's
+             three monthly # Active / # Inactive / Active Rate and its
+             Portfolio Retention, in the same .cmx-grid every other view
+             uses. ⚠️ IT COMPUTES NOTHING OF ITS OWN: every row is the AM
+             view's cmSummaryRowFromFig() fed by the SAME figure function
+             that department's own view feeds its total row from
+             (amGroupKeys / ppmDeptContext / svcPeriodFigures) — see the
+             OVERVIEW banner in js/am-core-perf.js. It carries no
+             breakdown and no person rows; those are one selection away,
+             on the department's own view.
+             ⚠️ IT IS A QUARTER VIEW SINCE 2026-10-08, in the same shell
+             as the other five (cmOverviewV2Html) — it was the last page
+             on the rolling-3-month axis. -->
+        <div id="cmSummaryOverview"></div>
+        <!-- ⚠️ #cmSummaryPage1-5 ARE DELETED (Peach, 2026-10-08) — the
+             rolling-3-month readings of AM / PPM / SEO / CG / Influ. They
+             went with the axis they navigated; the quarter readings below
+             replace them and took their selector keys. The surviving
+             wrappers keep their 6-10 numbering as history (nothing on
+             screen names them), so #cmSummaryPage6 is AM and
+             #cmSummaryPage7-10 are PPM / SEO / CG / Influ in
+             SERVICE_PAGE_SCOPES order.
+
+             #cmSummaryPage6 — the AM view, on CALENDAR QUARTERS: all
+             three months of the quarter as columns, the ones that have
+             not closed faded and printing — in all three figures under a
+             ยังไม่สรุปบิล sub-label, and Portfolio Retention seeded from
+             the STATUS of the last month of the PREVIOUS quarter. Its
+             month table IS completedMonthSummaryHtml, handed a quarter's
+             months, so every ruling on that function's banner holds here
+             unchanged. See the quarter-axis banner in
+             js/am-core-perf.js. -->
+        <div id="cmSummaryPage6" hidden></div>
+        <!-- Pages 7-10 (Peach, 2026-10-03: "ทำ V2 ของ Department ที่เหลือให้
+             หน่อย เหมือนของ AM") — PPM, SEO, CG and Influ on the same axis,
+             in that order. Each one IS its department's own renderer
+             (ppmSummaryHtml / serviceSummaryHtml), handed a quarter's
+             three month records — so every ruling on those renderers
+             holds here unchanged, and no renderer was forked to put them
+             on this axis. They differ from AM in exactly two ways, both
+             data and not layout: what counts as billing in a month (PPM
+             reads MKT Fee / Media; SEO / CG / Influ one ac-services
+             Service Type each), and that SEO / CG / Influ carry NO
+             per-person rows — there is no ownership sheet for those
+             teams, so each is a single summary row plus its per-month
+             Inactive breakdown. See cmV2Context / cmV2ShellHtml /
+             renderCmV2Pages in js/am-core-perf.js. -->
+        <div id="cmSummaryPage7" hidden></div>
+        <div id="cmSummaryPage8" hidden></div>
+        <div id="cmSummaryPage9" hidden></div>
+        <div id="cmSummaryPage10" hidden></div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+</div><!-- /#app-body -->
+
+
+
+
+
+
+
+</body>
+</html>

@@ -17,6 +17,7 @@
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
     "jose": "^6.2.18",
+    "linkedom": "^0.18.12",
     "lucide-react": "^1.8.0",
     "next": "16.2.4",
     "postgres": "^4.1.1",

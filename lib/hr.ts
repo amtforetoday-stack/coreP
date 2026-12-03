@@ -138,13 +138,34 @@ export function displayName(e: Pick<HrEmployee, "full_name" | "nickname" | "emai
   return e.nickname ? `${base} (${e.nickname})` : base;
 }
 
-export type AmRevenueRow = { am_email: string; month_key: string; service_fee: number | null; media_billed: number | null };
-
-/** AM service-fee revenue per month, from PEAK data (view corep.am_revenue). */
-export async function amRevenue(fromMonth: string, toMonth: string): Promise<AmRevenueRow[]> {
-  return hrSql()<AmRevenueRow[]>`
-    SELECT am_email, month_key, service_fee::float AS service_fee, media_billed::float AS media_billed
-    FROM corep.am_revenue
-    WHERE am_email IS NOT NULL AND month_key BETWEEN ${fromMonth} AND ${toMonth}
-  `;
+/**
+ * Sheet-shaped PEAK tabs (header row first), as Vichaya's dashboard reads them — for lib/am-engine.
+ * Only the tabs AM Core Perf needs; anything else returns null (the dashboard tolerates missing tabs).
+ */
+export async function amSheetTab(tab: string): Promise<string[][] | null> {
+  const sql = hrSql();
+  const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+  if (tab === "ac-invoice" || tab === "ac-creditnotes") {
+    const [t] = await sql<{ header: string[] }[]>`SELECT header FROM corep.am_sheet_tabs WHERE tab = ${tab}`;
+    const rows = await sql<{ cells: (string | null)[] }[]>`SELECT cells FROM corep.am_sheet_rows WHERE tab = ${tab} ORDER BY ord`;
+    const body = rows.map((r) => (r.cells ?? []).map(str));
+    const header = (t?.header ?? []).map(str);
+    // sheet_rows may already carry the header as its first row
+    return body.length && header.length && body[0].join("\u0001") === header.join("\u0001") ? body : [header, ...body];
+  }
+  const views: Record<string, { view: string; order?: string; drop?: RegExp }> = {
+    "ac-services": { view: "corep.am_sheet_services" },
+    "ac-invoice-installment": { view: "corep.am_sheet_installments", order: "col_sort", drop: /^col_sort$/ },
+    "ac-pause": { view: "corep.am_sheet_pauses" },
+    cdc: { view: "corep.am_sheet_cdc" },
+  };
+  if (tab === "pp-empinfo") {
+    const rows = await sql<{ cells: (string | null)[] }[]>`SELECT cells FROM corep.am_sheet_empinfo`;
+    return [Array.from({ length: 30 }, (_, i) => `col${i}`), ...rows.map((r) => (r.cells ?? []).map(str))];
+  }
+  const v = views[tab];
+  if (!v) return null;
+  const rows = await sql.unsafe<Record<string, unknown>[]>(`SELECT * FROM ${v.view}${v.order ? ` ORDER BY ${v.order}` : ""}`);
+  const cols = rows.length ? Object.keys(rows[0]).filter((c) => !(v.drop?.test(c)) && !c.startsWith("src_")) : [];
+  return [cols, ...rows.map((r) => cols.map((c) => str(r[c])))];
 }

@@ -1,0 +1,149 @@
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import vm from "node:vm";
+import { parseHTML } from "linkedom";
+
+/**
+ * Runs Vichaya's "AM Core Perf" calculation (foretoday-dashboard, js/am-core-perf.js) unchanged,
+ * on the same PEAK-derived rows its /api/sheet serves (Supabase reporting.* via corep.am_sheet_*),
+ * so Core P's AM numbers equal the dashboard's to the baht.
+ *
+ * The scripts are a pinned copy in vendor/am-core-perf (see scripts/update-am-engine.sh);
+ * `engineDrift()` tells when the live dashboard has changed and the copy needs refreshing.
+ */
+
+export const DASHBOARD_URL = "https://foretoday-dashboard.vichaya.workers.dev";
+const VENDOR = path.join(process.cwd(), "vendor", "am-core-perf");
+const FILES = ["staff", "shared", "departures", "am-core-perf"] as const;
+
+export type SheetValues = string[][];
+/** Returns a tab's values (header row first) or null when the tab is not available. */
+export type TabProvider = (tab: string) => Promise<SheetValues | null>;
+
+export type AmEngineResult = {
+  /** am email → month key → service-fee actual (baht). */
+  actual: Map<string, Map<string, number>>;
+  /** am email → roster info → monthly goal via the dashboard's own computeGoal. */
+  roster: { email: string; name: string; team: string | null; goal: (mk: string) => number }[];
+};
+
+async function readVendor() {
+  const src = Object.fromEntries(
+    await Promise.all(FILES.map(async (f) => [f, await readFile(path.join(VENDOR, `${f}.js`), "utf8")] as const)),
+  ) as Record<(typeof FILES)[number], string>;
+  const html = await readFile(path.join(VENDOR, "page.html"), "utf8");
+  return { src, html };
+}
+
+/** sha256 of each vendored script vs the live dashboard's; any `false` means the copy is stale. */
+export async function engineDrift(): Promise<Record<string, boolean>> {
+  const { src } = await readVendor();
+  const out: Record<string, boolean> = {};
+  for (const f of FILES) {
+    try {
+      const live = await (await fetch(`${DASHBOARD_URL}/js/${f}.js`, { cache: "no-store" })).text();
+      const h = (s: string) => createHash("sha256").update(s).digest("hex");
+      out[f] = h(live) === h(src[f]);
+    } catch {
+      out[f] = true; // dashboard unreachable → not evidence of drift
+    }
+  }
+  return out;
+}
+
+export async function runAmEngine(provider: TabProvider): Promise<AmEngineResult> {
+  const { src, html } = await readVendor();
+
+  const patched = src["am-core-perf"]
+    .replace("const perf = {};", "const perf = {}; (window.__perfs = window.__perfs || []).push(perf);")
+    .replace(
+      /window\.retryFetch = loadAmCorePerf;[^\n]*\n\s*loadAmCorePerf\(\);/,
+      "window.__core = { get amOrgMap() { return amOrgMap; }, computeGoal }; window.__load = loadAmCorePerf;",
+    );
+  if (!patched.includes("window.__perfs") || !patched.includes("window.__core")) {
+    throw new Error("AM engine: dashboard script layout changed — hooks not found");
+  }
+
+  const { window, document } = parseHTML(html);
+  const noop = () => {};
+  const loadErrors: string[] = [];
+  const providerErrors: string[] = [];
+  const served = new Map<string, number>();
+  const respond = (values: SheetValues | null, range: string) =>
+    values
+      ? { ok: true, status: 200, json: async () => ({ range, majorDimension: "ROWS", values }), text: async () => JSON.stringify({ values }) }
+      : { ok: false, status: 404, json: async () => ({}), text: async () => "" };
+
+  const fakeFetch = async (url: unknown) => {
+    const u = String(url);
+    if (!u.startsWith("/api/sheet?range=")) return respond(null, "");
+    const range = decodeURIComponent(u.slice("/api/sheet?range=".length));
+    const tab = range.split("!")[0].replace(/'/g, "");
+    try {
+      const values = await provider(tab);
+      if (values) served.set(tab, values.length);
+      return respond(values, range);
+    } catch (e) {
+      providerErrors.push(`${tab}: ${(e as Error).message}`);
+      return respond(null, range);
+    }
+  };
+
+  const ctx: Record<string, unknown> = {
+    document,
+    console: { log: noop, warn: noop, info: noop, debug: noop, table: noop, group: noop, groupCollapsed: noop, groupEnd: noop,
+      error: (...a: unknown[]) => loadErrors.push(a.map(String).join(" ")) },
+    fetch: fakeFetch, setTimeout, clearTimeout, setInterval: () => 0, clearInterval: noop,
+    requestAnimationFrame: (f: () => void) => setTimeout(f, 0),
+    localStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+    sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+    Chart: function () { return { destroy: noop, update: noop }; },
+    navigator: { userAgent: "corep-engine" },
+    location: { href: DASHBOARD_URL, search: "", hash: "", pathname: "/am-core-perf" },
+    URL, URLSearchParams, Intl,
+    HTMLElement: window.HTMLElement, Node: window.Node, Event: window.Event, CustomEvent: window.CustomEvent,
+    getComputedStyle: () => ({}), matchMedia: () => ({ matches: false, addEventListener: noop }),
+    addEventListener: (...a: Parameters<typeof window.addEventListener>) => window.addEventListener(...a),
+    removeEventListener: noop,
+    sheetUrl: (r: string) => "/api/sheet?range=" + encodeURIComponent(r),
+    sheetBatchUrl: (rs: string[]) => "/api/sheet/batch?" + rs.map((r) => "ranges=" + encodeURIComponent(r)).join("&"),
+    SHEET_ID: "supabase",
+    API_KEY: "",
+  };
+  ctx.window = ctx;
+  ctx.self = ctx;
+  vm.createContext(ctx);
+  ctx.globalThis = ctx;
+
+  for (const f of FILES) {
+    vm.runInContext(f === "am-core-perf" ? patched : src[f], ctx, { filename: `${f}.js`, timeout: 60_000 });
+  }
+  await (ctx.__load as () => Promise<void>)();
+
+  // Never write numbers from a partial data set: any source failure or an empty invoice tab aborts the run.
+  if (providerErrors.length) throw new Error(`AM engine: data source failed — ${providerErrors.join("; ")}`);
+  if ((served.get("ac-invoice") ?? 0) < 100) throw new Error("AM engine: ac-invoice looks empty — not syncing");
+
+  const perfs = (ctx.__perfs as Record<string, { name: string; months: Record<string, { actual: number }> }>[]) ?? [];
+  if (!perfs.length) throw new Error(`AM engine: no result (${loadErrors[0] ?? "dashboard load failed"})`);
+  const perf = perfs.reduce((a, b) => (Object.keys(b).length > Object.keys(a).length ? b : a));
+
+  const actual = new Map<string, Map<string, number>>();
+  for (const [key, rec] of Object.entries(perf)) {
+    if (!key.includes("@")) continue; // "name:ไม่ระบุ" etc.
+    actual.set(key.toLowerCase(), new Map(Object.entries(rec.months).map(([mk, m]) => [mk, Number(m.actual) || 0])));
+  }
+
+  const core = ctx.__core as {
+    amOrgMap: Record<string, { rawName?: string; team?: string }>;
+    computeGoal: (months: string[], info: unknown) => number;
+  };
+  const roster = Object.entries(core.amOrgMap ?? {}).map(([email, info]) => ({
+    email: email.toLowerCase(),
+    name: info?.rawName ?? email,
+    team: info?.team ?? null,
+    goal: (mk: string) => Number(core.computeGoal([mk], info)) || 0,
+  }));
+  return { actual, roster };
+}

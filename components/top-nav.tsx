@@ -69,6 +69,7 @@ const NAV: NavItem[] = [
           { href: "/input", label: "Input KPI รายสัปดาห์", icon: PencilLine },
           { href: "/employees", label: "พนักงาน", icon: UserCog },
           { href: "/targets", label: "เป้าหมาย (Targets)", icon: Target },
+          { href: "/kpi-quarter", label: "ปรับ KPI รายไตรมาส", icon: Target },
         ],
       },
     ],
@@ -79,6 +80,7 @@ const NAV: NavItem[] = [
 const SUB_ROLES: Record<string, Role[]> = {
   "/employees": ["admin", "executive"],
   "/targets": ["admin", "executive"],
+  "/kpi-quarter": ["admin", "executive"],
 };
 
 function isActive(item: NavItem, pathname: string) {

@@ -1,14 +1,14 @@
 import { getSql } from "./pg";
-import { amRevenue } from "./hr";
+import { amSheetTab } from "./hr";
 import { bangkokToday } from "./attendance-score";
+import { runAmEngine, type TabProvider } from "./am-engine";
 
 /**
- * AM Core Performance — same rules as "AM Core Perf" on the ForeToday dashboard
- * (ForeToday/foretoday-dashboard, js/am-core-perf.js):
- *   actual = service-fee revenue per AM per month (PEAK, excl. Media / Outsource / Promotion)
- *   goal   = 1,170,000/quarter through 2026-09, 1,200,000/quarter from 2026-10,
- *            only inside each person's goal window; from 2026-10 a lead's own goal
- *            drops 10% per goal-carrying team member.
+ * AM Core Performance = the numbers on Vichaya's "AM Core Perf" dashboard
+ * (foretoday-dashboard.vichaya.workers.dev/am-core-perf), computed by its own code
+ * (lib/am-engine) on the same PEAK data in Supabase.
+ *   actual = service-fee revenue per AM per month
+ *   goal   = the dashboard's computeGoal for that month (roster windows, lead deduction, …)
  * Stored in Core P as topic "management_fee" (kpi_actuals / kpi_targets).
  */
 
@@ -17,70 +17,54 @@ export const AM_TOPIC = "management_fee";
 /** Jan–Mar 2026 were entered by hand from the old sheet (different definition) — never overwritten. */
 export const AM_SYNC_FROM = "2026-04";
 
-type RosterEntry = { email: string; nick: string; team: string; lead?: boolean; from?: string; to?: string };
-
-/** Mirrors AM_ROSTER + FT_DEPARTURES (former AMs with noGoal are left out). */
-export const AM_ROSTER: RosterEntry[] = [
-  { nick: "Tang", email: "kasidet.p@foretoday.asia", team: "Tang", lead: true },
-  { nick: "Raemi", email: "chayaporn.p@foretoday.asia", team: "Tang", to: "2026-08" },
-  { nick: "New", email: "tianrat.l@foretoday.asia", team: "Tang", from: "2026-08" },
-  { nick: "Boat", email: "natthapong.s@foretoday.asia", team: "Tang", from: "2026-10" },
-  { nick: "Pangpond", email: "chayut.c@foretoday.asia", team: "Pangpond", lead: true },
-  { nick: "Peet", email: "vasin.s@foretoday.asia", team: "Pangpond" },
-  { nick: "Peak", email: "natchanon.s@foretoday.asia", team: "Pangpond" },
-  { nick: "Mine", email: "chayaphat.c@foretoday.asia", team: "Mine", lead: true },
-  { nick: "Dream", email: "kanyanat.a@foretoday.asia", team: "Mine" },
-  { nick: "Zelo", email: "jakkarin.j@foretoday.asia", team: "Mine", to: "2026-09" },
-  { nick: "Momay", email: "wisa.w@foretoday.asia", team: "Mine", from: "2026-10" },
-];
-
-const inWindow = (e: RosterEntry, mk: string) => (!e.from || mk >= e.from) && (!e.to || mk <= e.to);
-
-/** Monthly goal for one AM, 0 when outside their goal window. */
-export function amMonthlyGoal(e: RosterEntry, mk: string): number {
-  if (!inWindow(e, mk)) return 0;
-  const base = mk >= "2026-10" ? 1_200_000 / 3 : 1_170_000 / 3;
-  if (!e.lead || mk < "2026-10") return Math.ceil(base);
-  const members = AM_ROSTER.filter((m) => m !== e && m.team === e.team && !m.lead && inWindow(m, mk)).length;
-  return Math.ceil(base * Math.max(0, 10 - members) / 10);
-}
-
 function monthsOf(year: number, lastMonth: number): string[] {
   return Array.from({ length: lastMonth }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
 }
 
+export type AmSyncResult = { rows: number; months: string[]; ams: number; skipped: string[] };
+
 /**
- * Pull closed months (up to last month) from PEAK and write actual + goal for every
- * roster AM that exists in Core P. Returns how many month rows were written.
+ * Write actual + goal for closed months (up to last month) for every AM on the dashboard roster
+ * who exists in Core P. Months where the dashboard gives no goal (before joining / after leaving)
+ * are not written.
  */
-export async function syncAmCorePerformance(year?: number): Promise<{ rows: number; months: string[] }> {
+export async function syncAmCorePerformance(opts: { year?: number; provider?: TabProvider } = {}): Promise<AmSyncResult> {
   const today = bangkokToday();
   const [ty, tm] = today.split("-").map(Number);
-  const y = year ?? ty;
+  const y = opts.year ?? ty;
   const lastMonth = y < ty ? 12 : tm - 1;
-  if (lastMonth < 1) return { rows: 0, months: [] };
-  const months = monthsOf(y, lastMonth);
+  if (lastMonth < 1) return { rows: 0, months: [], ams: 0, skipped: [] };
+  const months = monthsOf(y, lastMonth).filter((mk) => mk >= AM_SYNC_FROM);
+
+  const { actual, roster } = await runAmEngine(opts.provider ?? amSheetTab);
 
   const sql = getSql();
-  const emps = await sql<{ id: number; email: string }[]>`
-    SELECT id, lower(email) AS email FROM employees
-    WHERE lower(email) IN ${sql(AM_ROSTER.map((e) => e.email))}
-  `;
+  const emails = roster.map((r) => r.email);
+  const emps = emails.length
+    ? await sql<{ id: number; email: string }[]>`SELECT id, lower(email) AS email FROM employees WHERE lower(email) IN ${sql(emails)}`
+    : [];
   const empId = new Map(emps.map((e) => [e.email, Number(e.id)]));
 
-  const rev = await amRevenue(months[0], months[months.length - 1]);
-  const fee = new Map(rev.map((r) => [`${r.am_email}|${r.month_key}`, r.service_fee ?? 0]));
-
   let rows = 0;
-  for (const e of AM_ROSTER) {
-    const id = empId.get(e.email);
-    if (!id) continue;
-    for (const mk of months) {
-      if (!inWindow(e, mk) || mk < AM_SYNC_FROM) continue;
-      const actual = Math.round(fee.get(`${e.email}|${mk}`) ?? 0);
-      const goal = amMonthlyGoal(e, mk);
+  const skipped: string[] = [];
+  for (const am of roster) {
+    const id = empId.get(am.email);
+    const all = months.map((mk) => [mk, am.goal(mk)] as const);
+    const goals = all.filter(([, g]) => g > 0);
+    if (id) {
+      // months the dashboard does not count for this person → no Core P row either
+      const off = all.filter(([, g]) => g <= 0).map(([mk]) => mk);
+      if (off.length) {
+        await sql`DELETE FROM kpi_actuals WHERE employee_id = ${id} AND topic = ${AM_TOPIC} AND month_key IN ${sql(off)}`;
+        await sql`DELETE FROM kpi_targets WHERE employee_id = ${id} AND topic = ${AM_TOPIC} AND month_key IN ${sql(off)}`;
+      }
+    }
+    if (!goals.length) continue;
+    if (!id) { skipped.push(am.email); continue; }
+    for (const [mk, goal] of goals) {
+      const value = Math.round(actual.get(am.email)?.get(mk) ?? 0);
       await sql`
-        INSERT INTO kpi_actuals (employee_id, topic, month_key, value) VALUES (${id}, ${AM_TOPIC}, ${mk}, ${actual})
+        INSERT INTO kpi_actuals (employee_id, topic, month_key, value) VALUES (${id}, ${AM_TOPIC}, ${mk}, ${value})
         ON CONFLICT (employee_id, topic, month_key) DO UPDATE SET value = EXCLUDED.value,
           updated_at = to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')`;
       await sql`
@@ -90,5 +74,5 @@ export async function syncAmCorePerformance(year?: number): Promise<{ rows: numb
       rows++;
     }
   }
-  return { rows, months };
+  return { rows, months, ams: roster.length, skipped };
 }

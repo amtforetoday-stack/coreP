@@ -135,6 +135,15 @@ export async function saveTargetAction(
   month_key: string,
   raw: string
 ): Promise<{ ok: true }> {
+  // Same rules as /kpi-quarter: login, no PEAK-auto topics, no edits after the quarter lock
+  // (mid-quarter changes go through /kpi-quarter, which asks for a reason and logs it).
+  const { getSession } = await import("./auth");
+  const { AUTO_TOPICS, isQuarterLocked, quarterOfMonthKey } = await import("./kpi-quarter-rules");
+  const s = await getSession();
+  if (!s || (s.role !== "admin" && s.role !== "executive")) throw new Error("เฉพาะ Admin / ผู้บริหารแก้เป้าได้");
+  if (AUTO_TOPICS[topic]) throw new Error("Topic นี้ดึงจาก PEAK อัตโนมัติ");
+  const { year, q } = quarterOfMonthKey(month_key);
+  if (isQuarterLocked(year, q)) throw new Error("ไตรมาสนี้ล็อกแล้ว — แก้ที่หน้า ปรับ KPI รายไตรมาส พร้อมเหตุผล");
   await upsertTarget(employee_id, topic, month_key, parseNumericCell(raw));
   revalidatePath("/targets");
   revalidatePath("/input");
@@ -193,4 +202,49 @@ export async function addAttendanceAction(formData: FormData): Promise<void> {
   await addAttendanceRecord({ employee_id, type, record_date, notes });
   revalidatePath("/attendance");
   revalidatePath("/my-performance");
+}
+
+/* ───────────── Quarterly KPI targets (lock: day 10 18:30 of the quarter's 1st month) ───────────── */
+
+export async function saveQuarterTargetAction(input: {
+  employee_id: number;
+  topic: KpiTopic;
+  month_key: string;
+  raw: string;
+  reason?: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { getSession } = await import("./auth");
+  const { AUTO_TOPICS, isQuarterLocked, quarterOfMonthKey } = await import("./kpi-quarter-rules");
+  const { ensureTargetChangeLog } = await import("./kpi-quarter");
+  const { getSql } = await import("./pg");
+
+  const s = await getSession();
+  if (!s) return { ok: false, error: "ต้อง Login ก่อน" };
+  if (s.role !== "admin" && s.role !== "executive") return { ok: false, error: "เฉพาะ Admin / ผู้บริหารแก้ KPI ได้" };
+  if (AUTO_TOPICS[input.topic]) return { ok: false, error: "Topic นี้ดึงจาก PEAK อัตโนมัติ แก้ที่นี่ไม่ได้" };
+  if (!/^\d{4}-\d{2}$/.test(input.month_key)) return { ok: false, error: "เดือนไม่ถูกต้อง" };
+
+  const { year, q } = quarterOfMonthKey(input.month_key);
+  const locked = isQuarterLocked(year, q);
+  const reason = (input.reason ?? "").trim();
+  if (locked && reason.length < 5) {
+    return { ok: false, error: "เลยกำหนดแก้ KPI ของไตรมาสนี้แล้ว — เปลี่ยนกลางไตรมาสต้องใส่เหตุผล" };
+  }
+
+  const next = parseNumericCell(input.raw);
+  const sql = getSql();
+  await ensureTargetChangeLog();
+  const [old] = await sql<{ value: number }[]>`
+    SELECT value FROM kpi_targets WHERE employee_id = ${input.employee_id} AND topic = ${input.topic} AND month_key = ${input.month_key}`;
+  const oldValue = old ? Number(old.value) : null;
+  if (oldValue === next) return { ok: true };
+
+  await upsertTarget(input.employee_id, input.topic, input.month_key, next);
+  await sql`
+    INSERT INTO kpi_target_changes (employee_id, topic, month_key, old_value, new_value, changed_by, reason, after_lock)
+    VALUES (${input.employee_id}, ${input.topic}, ${input.month_key}, ${oldValue}, ${next}, ${s.email}, ${reason || null}, ${locked})`;
+  revalidatePath("/kpi-quarter");
+  revalidatePath("/core-performance");
+  revalidatePath("/");
+  return { ok: true };
 }
