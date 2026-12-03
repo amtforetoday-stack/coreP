@@ -1,5 +1,5 @@
 import { getSql } from "./pg";
-import { hrSql } from "./hr";
+import { hrSql, isIntern } from "./hr";
 import { bangkokToday } from "./attendance-score";
 import { AM_SYNC_FROM, employeeIds, monthsOf, upsertKpi } from "./am";
 
@@ -25,11 +25,12 @@ type SpRow = {
   lead_this_period: number; get_brief: number;
 };
 type MkRow = { month_key: string; leads: number; get_brief: number; lead_goal: string | null; get_brief_goal: string | null };
-type HrRow = { email: string; hire_date: string | null; employment_status: string | null; department: string | null };
+type HrRow = { email: string; hire_date: string | null; employment_status: string | null; department: string | null; job_title: string | null; org_level: string | null };
 
 const MARKETING_DEPARTMENTS = ["marketing executive"];
 
 function counts(hr: HrRow | undefined, mk: string, hasActivity: boolean): boolean {
+  if (hr && isIntern(hr)) return false; // interns are not part of Core Performance
   if (!hr?.hire_date) return hasActivity;
   if (mk <= hr.hire_date.slice(0, 7)) return false; // join month itself is not counted
   const left = hr.employment_status && !["probation", "permanent"].includes(hr.employment_status);
@@ -53,7 +54,7 @@ export async function syncWeenioKpis(opts: { year?: number } = {}): Promise<Ween
                 FROM corep.weenio_sp_monthly WHERE month_key IN ${hs(months)}`,
     hs<MkRow[]>`SELECT month_key, leads, get_brief, lead_goal::text, get_brief_goal::text
                 FROM corep.weenio_marketing_monthly WHERE month_key IN ${hs(months)}`,
-    hs<HrRow[]>`SELECT lower(email) AS email, hire_date::text AS hire_date, employment_status, department FROM corep.employees`,
+    hs<HrRow[]>`SELECT lower(email) AS email, hire_date::text AS hire_date, employment_status, department, job_title, org_level FROM corep.employees`,
   ]);
   const hr = new Map(hrAll.map((h) => [h.email, h]));
   const sql = getSql();

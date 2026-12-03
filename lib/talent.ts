@@ -1,5 +1,5 @@
 import { getSql } from "./pg";
-import { hrSql } from "./hr";
+import { hrSql, isIntern } from "./hr";
 import { bangkokToday } from "./attendance-score";
 import { AM_SYNC_FROM, employeeIds, monthsOf, upsertKpi } from "./am";
 import { actuals } from "./talent-kpi.vendor";
@@ -69,9 +69,9 @@ export async function syncTalentKpis(opts: { year?: number } = {}): Promise<Tale
   if (!months.length) return { rows: 0, people: [], added: [], months: [] };
 
   const figures = await talentMonths(months);
-  const members = (await hrSql()<{ email: string; hire_date: string | null; employment_status: string | null; department: string | null }[]>`
-    SELECT lower(email) AS email, hire_date::text AS hire_date, employment_status, department FROM corep.employees`)
-    .filter((m) => PEOPLE_DEPARTMENTS.includes((m.department ?? "").trim().toLowerCase()));
+  const members = (await hrSql()<{ email: string; hire_date: string | null; employment_status: string | null; department: string | null; job_title: string | null; org_level: string | null }[]>`
+    SELECT lower(email) AS email, hire_date::text AS hire_date, employment_status, department, job_title, org_level FROM corep.employees`)
+    .filter((m) => PEOPLE_DEPARTMENTS.includes((m.department ?? "").trim().toLowerCase()) && !isIntern(m));
   const sql = getSql();
   const { ids, added } = await employeeIds(sql, members.map((m) => m.email), "hr");
 

@@ -1,5 +1,5 @@
 import { getSql } from "./pg";
-import { hrSql } from "./hr";
+import { hrSql, isIntern } from "./hr";
 import { dashboardTab } from "./dashboard-tabs";
 import { bangkokToday } from "./attendance-score";
 import { defaultTopicsForTeam } from "./kpi";
@@ -45,7 +45,7 @@ export async function upsertKpi(sql: Sql, table: "kpi_actuals" | "kpi_targets", 
 /**
  * Core P employee ids for these emails. Anyone missing is added from HR (People) into `team`,
  * so dashboard numbers show up without anyone typing names in; leavers are added inactive.
- * Emails HR does not know are left out.
+ * Emails HR does not know, and interns (HR level), are left out.
  */
 export async function employeeIds(sql: Sql, emails: string[], team: string): Promise<{ ids: Map<string, number>; added: string[] }> {
   const all = await sql<{ id: number; email: string }[]>`SELECT id, lower(email) AS email FROM employees`;
@@ -53,11 +53,12 @@ export async function employeeIds(sql: Sql, emails: string[], team: string): Pro
   const missing = [...new Set(emails)].filter((e) => !ids.has(e));
   const added: string[] = [];
   if (!missing.length) return { ids, added };
-  const hr = await hrSql()<{ email: string; full_name: string; nickname: string | null; employment_status: string | null; mgr: string | null }[]>`
-    SELECT lower(e.email) AS email, e.full_name, e.nickname, e.employment_status, lower(m.email) AS mgr
+  const hr = await hrSql()<{ email: string; full_name: string; nickname: string | null; employment_status: string | null; job_title: string | null; org_level: string | null; mgr: string | null }[]>`
+    SELECT lower(e.email) AS email, e.full_name, e.nickname, e.employment_status, e.job_title, e.org_level, lower(m.email) AS mgr
     FROM corep.employees e LEFT JOIN corep.employees m ON m.id = e.manager_id
     WHERE lower(e.email) IN ${hrSql()(missing)}`;
   for (const h of hr) {
+    if (isIntern(h)) continue; // interns are not part of Core Performance
     const active = !h.employment_status || ["probation", "permanent"].includes(h.employment_status) ? 1 : 0;
     const name = h.nickname ? `${h.full_name} (${h.nickname})` : h.full_name;
     const [row] = await sql<{ id: number }[]>`

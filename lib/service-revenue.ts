@@ -103,8 +103,8 @@ async function syncTeam(engine: AmEngineResult, months: string[], parc: ParcRow[
   // project (same as its invoice's own lines), so it lands in `outside`
   const figures = teamRevenue(engine, months, t.serviceTypes, projects);
 
-  const hr = await hrSql()<{ email: string; hire_date: string | null; employment_status: string | null; department: string | null; job_title: string | null }[]>`
-    SELECT lower(email) AS email, hire_date::text AS hire_date, employment_status, department, job_title FROM corep.employees`;
+  const hr = await hrSql()<{ email: string; hire_date: string | null; employment_status: string | null; department: string | null; job_title: string | null; org_level: string | null }[]>`
+    SELECT lower(email) AS email, hire_date::text AS hire_date, employment_status, department, job_title, org_level FROM corep.employees`;
   const members = hr.filter((m) =>
     (t.departments as readonly string[]).includes((m.department ?? "").trim().toLowerCase()) && !isIntern(m) &&
     (!m.employment_status || ["probation", "permanent"].includes(m.employment_status)));

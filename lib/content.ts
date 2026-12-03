@@ -25,8 +25,8 @@ export async function syncContentRevenue(opts: { year?: number } = {}): Promise<
   const h = hrSql();
   const [rev, hr] = await Promise.all([
     h<{ month_key: string; revenue: string }[]>`SELECT month_key, revenue::text FROM corep.content_revenue_monthly WHERE month_key IN ${h(months)}`,
-    h<{ email: string; hire_date: string | null; employment_status: string | null; department: string | null; job_title: string | null }[]>`
-      SELECT lower(email) AS email, hire_date::text AS hire_date, employment_status, department, job_title FROM corep.employees`,
+    h<{ email: string; hire_date: string | null; employment_status: string | null; department: string | null; job_title: string | null; org_level: string | null }[]>`
+      SELECT lower(email) AS email, hire_date::text AS hire_date, employment_status, department, job_title, org_level FROM corep.employees`,
   ]);
   const byMonth = new Map(rev.map((r) => [r.month_key, Math.round(Number(r.revenue))]));
   const figures = months.map((mk) => ({ mk, revenue: byMonth.get(mk) ?? 0 }));

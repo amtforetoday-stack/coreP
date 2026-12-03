@@ -41,6 +41,8 @@ export type HrEmployee = {
   hire_date: string | null;
   employment_status: string | null;
   required_office_days: number;
+  /** HR level: intern / specialist / supervisor … */
+  org_level?: string | null;
 };
 
 export type HrWarning = {
@@ -68,15 +70,15 @@ function isActive(e: HrEmployee) {
   return !e.employment_status || ACTIVE.includes(e.employment_status);
 }
 
-/** Interns are not part of Core Performance (job title contains "Intern"). */
-export function isIntern(e: Pick<HrEmployee, "job_title">): boolean {
-  return /\bintern\b/i.test(e.job_title ?? "");
+/** Interns are not part of Core Performance: HR level "intern" (or, as a fallback, a job title with "Intern"). */
+export function isIntern(e: { job_title: string | null; org_level?: string | null }): boolean {
+  return (e.org_level ?? "").toLowerCase() === "intern" || /\bintern\b/i.test(e.job_title ?? "");
 }
 
 export async function getHrEmployeeByEmail(email: string): Promise<HrEmployee | null> {
   const rows = await hrSql()<HrEmployee[]>`
     SELECT id, email, full_name, nickname, department, job_title, manager_id,
-           hire_date::text AS hire_date, employment_status, required_office_days
+           hire_date::text AS hire_date, employment_status, required_office_days, org_level
     FROM corep.employees WHERE email = ${email.toLowerCase()} LIMIT 1
   `;
   const e = rows[0] ?? null;
@@ -86,7 +88,7 @@ export async function getHrEmployeeByEmail(email: string): Promise<HrEmployee | 
 export async function listHrEmployees(): Promise<HrEmployee[]> {
   const rows = await hrSql()<HrEmployee[]>`
     SELECT id, email, full_name, nickname, department, job_title, manager_id,
-           hire_date::text AS hire_date, employment_status, required_office_days
+           hire_date::text AS hire_date, employment_status, required_office_days, org_level
     FROM corep.employees ORDER BY department NULLS LAST, full_name
   `;
   return rows.filter((e) => isActive(e) && !isIntern(e));

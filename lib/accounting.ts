@@ -31,8 +31,8 @@ export async function syncAccountingKpis(opts: { year?: number } = {}): Promise<
   const [acc, hr] = await Promise.all([
     h<{ month_key: string; overdue: string; revenue_ytd: string; tax_penalty: string }[]>`
       SELECT month_key, overdue::text, revenue_ytd::text, tax_penalty::text FROM corep.accounting_monthly WHERE month_key IN ${h(months)}`,
-    h<{ email: string; hire_date: string | null; employment_status: string | null; department: string | null; job_title: string | null }[]>`
-      SELECT lower(email) AS email, hire_date::text AS hire_date, employment_status, department, job_title FROM corep.employees`,
+    h<{ email: string; hire_date: string | null; employment_status: string | null; department: string | null; job_title: string | null; org_level: string | null }[]>`
+      SELECT lower(email) AS email, hire_date::text AS hire_date, employment_status, department, job_title, org_level FROM corep.employees`,
   ]);
   const byMonth = new Map(acc.map((r) => [r.month_key, r]));
   const figures = months.flatMap((mk) => {
