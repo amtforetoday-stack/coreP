@@ -676,8 +676,7 @@ const TEAM_ORDER = [
   "analytics",
   "accounting",
   "hr",
-  "pm",
-  "onboarding",
+  // "pm", "onboarding": no such teams at ForeToday (owner 2026-12-04) — definitions kept, not shown
 ];
 
 export const TEAMS: Team[] = TEAM_ORDER.map((id) => {
