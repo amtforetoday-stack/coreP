@@ -35,7 +35,7 @@ export type AmEngineResult = {
   /** Every service-fee line (after the dashboard's spreading) with its project. */
   serviceLines: { st: string; projKey: string | null; projName: string | null; mk: string; amount: number }[];
   /** Credit notes the dashboard deducted, with the invoice they refer to. */
-  serviceCredits: { st: string; refInv: string | null; mk: string; amount: number }[];
+  serviceCredits: { st: string; refInv: string | null; projKey: string | null; mk: string; amount: number }[];
 };
 
 export type PpmMonth = {
@@ -87,7 +87,8 @@ export async function runAmEngine(provider: TabProvider): Promise<AmEngineResult
     .replace(
       "addCreditNote(am.amKey, dedupeDisplayName(am.amName), cn.mk, cn.amount, cn.serviceType);",
       "addCreditNote(am.amKey, dedupeDisplayName(am.amName), cn.mk, cn.amount, cn.serviceType);" +
-        " (window.__svcCredits = window.__svcCredits || []).push({ perf, st: cn.serviceType || 'Unspecified', refInv: cn.refInv, mk: cn.mk, amount: cn.amount });",
+        " (window.__svcCredits = window.__svcCredits || []).push({ perf, st: cn.serviceType || 'Unspecified', refInv: cn.refInv, mk: cn.mk, amount: cn.amount," +
+        " projKey: (extractProject(invoiceDescMap[cn.refInv] || '') || {}).key || invoiceCustNameMap[cn.refInv] || null });",
     )
     .replace(
       /window\.retryFetch = loadAmCorePerf;[^\n]*\n\s*loadAmCorePerf\(\);/,
@@ -181,7 +182,7 @@ export async function runAmEngine(provider: TabProvider): Promise<AmEngineResult
     .map(({ st, projKey, projName, mk, amount }) => ({ st, projKey: projKey ?? null, projName: projName ?? null, mk, amount: Number(amount) }));
   const serviceCredits = ((ctx.__svcCredits as (Hooked & AmEngineResult["serviceCredits"][number])[]) ?? [])
     .filter((l) => l.perf === perf)
-    .map(({ st, refInv, mk, amount }) => ({ st, refInv: refInv ?? null, mk, amount: Number(amount) }));
+    .map(({ st, refInv, projKey, mk, amount }) => ({ st, refInv: refInv ?? null, projKey: projKey ?? null, mk, amount: Number(amount) }));
 
   const actual = new Map<string, Map<string, number>>();
   for (const [key, rec] of Object.entries(perf)) {

@@ -4,7 +4,7 @@ import { dashboardTab } from "./dashboard-tabs";
 import { bangkokToday } from "./attendance-score";
 import { defaultTopicsForTeam } from "./kpi";
 import { runAmEngine, type AmEngineResult, type TabProvider } from "./am-engine";
-import { syncSeoRevenue, type SeoSyncResult } from "./seo";
+import { syncServiceRevenue, type ParcRow, type ServiceTeamKey, type TeamRevenueResult } from "./service-revenue";
 
 /**
  * Core P numbers that come from Vichaya's "AM Core Perf" dashboard
@@ -123,8 +123,8 @@ async function syncPpm(engine: AmEngineResult, months: string[]): Promise<PpmSyn
 }
 
 /** Run the dashboard engine once and write AM + PPM numbers for closed months of `year`. */
-export async function syncDashboardKpis(opts: { year?: number; provider?: TabProvider; parcSeo?: Set<string> } = {}): Promise<{
-  am: AmSyncResult; ppm: PpmSyncResult; seo: ({ ok: true } & SeoSyncResult) | { ok: false; error: string };
+export async function syncDashboardKpis(opts: { year?: number; provider?: TabProvider; parc?: ParcRow[] } = {}): Promise<{
+  am: AmSyncResult; ppm: PpmSyncResult; services: Record<ServiceTeamKey, TeamRevenueResult>;
 }> {
   const today = bangkokToday();
   const [ty, tm] = today.split("-").map(Number);
@@ -137,10 +137,7 @@ export async function syncDashboardKpis(opts: { year?: number; provider?: TabPro
   // PPM months must also be closed on the dashboard (billing summarised), not just past
   const ppmMonths = months.filter((mk) => !!engine.lastClosedMonth && mk <= engine.lastClosedMonth);
   const ppm = await syncPpm(engine, ppmMonths);
-  // SEO revenue uses the same engine run; a PARC read failure must not undo AM/PPM
-  const seo = await syncSeoRevenue(engine, months, opts.parcSeo).then(
-    (r) => ({ ok: true as const, ...r }),
-    (e) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) }),
-  );
-  return { am, ppm, seo };
+  // SEO / Influencer revenue use the same engine run; a PARC read failure must not undo AM/PPM
+  const services = await syncServiceRevenue(engine, months, opts.parc);
+  return { am, ppm, services };
 }

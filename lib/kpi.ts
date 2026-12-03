@@ -78,7 +78,7 @@ export const TOPICS: TopicDef[] = [
   // — SEO —
   { id: "revenue_seo_250k", label: "Revenue (SEO) 250k / month", kind: "currency", defaultGoal: 250000, direction: "up_good", accent: "mid", note: "PEAK: บิล SEO เฉลี่ยตามเดือนบริการแบบ dashboard AM · เฉพาะโปรเจกต์ที่มีแถว SEO ใน PARC 2026 · ยอดทีม · ดึงอัตโนมัติ · Q target 750k" },
   // — Influencer —
-  { id: "revenue_influencer_200k", label: "Revenue (Influencer) 200k / month", kind: "currency", defaultGoal: 200000, direction: "up_good", accent: "light" },
+  { id: "revenue_influencer_200k", label: "Revenue (Influencer) 200k / month", kind: "currency", defaultGoal: 200000, direction: "up_good", accent: "light", note: "PEAK: บิลประเภท Influ (รวม Wannabe) เฉลี่ยตามเดือนบริการแบบ dashboard AM · เฉพาะโปรเจกต์ที่มีแถว Influ/Wannabe ใน PARC 2026 · ยอดทีม · ดึงอัตโนมัติ" },
   { id: "campaign_per_quarter_30", label: "Campaigns per Quarter", kind: "number", defaultGoal: 30, direction: "up_good", accent: "mid" },
   // — HR —
   { id: "recruiting_rate", label: "Recruiting Rate ((Observe+Recruited) / Request)", shortLabel: "Recruiting Rate", kind: "percent", defaultGoal: 80, direction: "up_good", accent: "deep" },
