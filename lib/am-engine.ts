@@ -30,6 +30,12 @@ export type AmEngineResult = {
   ppm: PpmMonth[];
   /** Last month the dashboard counts as closed (billing summarised). */
   lastClosedMonth: string | null;
+  /** Service type (SEO, Content, Influ, MKT Fee, …) → month → revenue, by the dashboard's rules, all people. */
+  byService: Map<string, Map<string, number>>;
+  /** Every service-fee line (after the dashboard's spreading) with its project. */
+  serviceLines: { st: string; projKey: string | null; projName: string | null; mk: string; amount: number }[];
+  /** Credit notes the dashboard deducted, with the invoice they refer to. */
+  serviceCredits: { st: string; refInv: string | null; mk: string; amount: number }[];
 };
 
 export type PpmMonth = {
@@ -72,13 +78,24 @@ export async function runAmEngine(provider: TabProvider): Promise<AmEngineResult
 
   const patched = src["am-core-perf"]
     .replace("const perf = {};", "const perf = {}; (window.__perfs = window.__perfs || []).push(perf);")
+    // every service-fee line with its project, so a team's revenue can be limited to the projects it serves
+    .replace(
+      "function addLine(key, name, mk, amount, projKey, projName, isInstallment, serviceType) {",
+      "function addLine(key, name, mk, amount, projKey, projName, isInstallment, serviceType) {" +
+        " if (key && amount && mk) (window.__svcLines = window.__svcLines || []).push({ perf, st: serviceType || 'Unspecified', projKey, projName, mk, amount });",
+    )
+    .replace(
+      "addCreditNote(am.amKey, dedupeDisplayName(am.amName), cn.mk, cn.amount, cn.serviceType);",
+      "addCreditNote(am.amKey, dedupeDisplayName(am.amName), cn.mk, cn.amount, cn.serviceType);" +
+        " (window.__svcCredits = window.__svcCredits || []).push({ perf, st: cn.serviceType || 'Unspecified', refInv: cn.refInv, mk: cn.mk, amount: cn.amount });",
+    )
     .replace(
       /window\.retryFetch = loadAmCorePerf;[^\n]*\n\s*loadAmCorePerf\(\);/,
       "window.__core = { get amOrgMap() { return amOrgMap; }, computeGoal }; window.__load = loadAmCorePerf;" +
         " window.__cm = { cmQuarterRecords, ppmEntityPeriodFigures, ppmDeptContext, get PPM_TEAMS() { return PPM_TEAMS; }," +
         " get lastCompleteMonthKey() { return lastCompleteMonthKey; } };",
     );
-  if (!patched.includes("window.__perfs") || !patched.includes("window.__core")) {
+  if (!patched.includes("window.__perfs") || !patched.includes("window.__core") || !patched.includes("window.__svcLines") || !patched.includes("window.__svcCredits")) {
     throw new Error("AM engine: dashboard script layout changed — hooks not found");
   }
 
@@ -146,6 +163,26 @@ export async function runAmEngine(provider: TabProvider): Promise<AmEngineResult
   if (!perfs.length) throw new Error(`AM engine: no result (${loadErrors[0] ?? "dashboard load failed"})`);
   const perf = perfs.reduce((a, b) => (Object.keys(b).length > Object.keys(a).length ? b : a));
 
+  // service type → month → amount, summed over everyone the dashboard attributes revenue to
+  const byService = new Map<string, Map<string, number>>();
+  for (const rec of Object.values(perf) as { months: Record<string, { serviceDetail?: Map<string, number> }> }[]) {
+    for (const [mk, m] of Object.entries(rec.months ?? {})) {
+      for (const [st, amt] of m.serviceDetail ?? new Map()) {
+        const per = byService.get(st) ?? new Map<string, number>();
+        per.set(mk, (per.get(mk) ?? 0) + Number(amt));
+        byService.set(st, per);
+      }
+    }
+  }
+
+  type Hooked = { perf: unknown };
+  const serviceLines = ((ctx.__svcLines as (Hooked & AmEngineResult["serviceLines"][number])[]) ?? [])
+    .filter((l) => l.perf === perf)
+    .map(({ st, projKey, projName, mk, amount }) => ({ st, projKey: projKey ?? null, projName: projName ?? null, mk, amount: Number(amount) }));
+  const serviceCredits = ((ctx.__svcCredits as (Hooked & AmEngineResult["serviceCredits"][number])[]) ?? [])
+    .filter((l) => l.perf === perf)
+    .map(({ st, refInv, mk, amount }) => ({ st, refInv: refInv ?? null, mk, amount: Number(amount) }));
+
   const actual = new Map<string, Map<string, number>>();
   for (const [key, rec] of Object.entries(perf)) {
     if (!key.includes("@")) continue; // "name:ไม่ระบุ" etc.
@@ -196,5 +233,5 @@ export async function runAmEngine(provider: TabProvider): Promise<AmEngineResult
     }
   }
 
-  return { actual, roster, ppm, lastClosedMonth: last };
+  return { actual, roster, ppm, lastClosedMonth: last, byService, serviceLines, serviceCredits };
 }

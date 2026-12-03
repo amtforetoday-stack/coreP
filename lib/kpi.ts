@@ -76,7 +76,7 @@ export const TOPICS: TopicDef[] = [
   { id: "marketing_leads", label: "Leads (ทุกช่องทาง)", shortLabel: "Leads", kind: "number", defaultGoal: 0, direction: "up_good", accent: "mid", note: "จาก Weenio · Lead ที่สร้างในเดือน · ดึงอัตโนมัติ" },
   { id: "marketing_get_brief", label: "Get Brief (จาก Lead ของเดือน)", shortLabel: "Get Brief", kind: "number", defaultGoal: 0, direction: "up_good", accent: "deep", note: "จาก Weenio · Lead ที่สร้างในเดือนและไปถึง Get Brief · ดึงอัตโนมัติ" },
   // — SEO —
-  { id: "revenue_seo_250k", label: "Revenue (SEO) 250k / month", kind: "currency", defaultGoal: 250000, direction: "up_good", accent: "mid", note: "Q target 750k" },
+  { id: "revenue_seo_250k", label: "Revenue (SEO) 250k / month", kind: "currency", defaultGoal: 250000, direction: "up_good", accent: "mid", note: "PEAK: บิล SEO เฉลี่ยตามเดือนบริการแบบ dashboard AM · เฉพาะโปรเจกต์ที่มีแถว SEO ใน PARC 2026 · ยอดทีม · ดึงอัตโนมัติ · Q target 750k" },
   // — Influencer —
   { id: "revenue_influencer_200k", label: "Revenue (Influencer) 200k / month", kind: "currency", defaultGoal: 200000, direction: "up_good", accent: "light" },
   { id: "campaign_per_quarter_30", label: "Campaigns per Quarter", kind: "number", defaultGoal: 30, direction: "up_good", accent: "mid" },

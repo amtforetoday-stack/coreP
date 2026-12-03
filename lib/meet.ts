@@ -20,6 +20,8 @@ const canonical = (email: string) => EMAIL_ALIASES[email.toLowerCase()] ?? email
 
 const INTERNAL_DOMAIN = "@foretoday.asia";
 const REPORTS_SCOPE = "https://www.googleapis.com/auth/admin.reports.audit.readonly";
+/** Also read-only Sheets, so the daily sync can read private sheets the connecting admin can open (PARC 2026). */
+export const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly";
 const TOKEN_KEY = "meet_refresh_token";
 const CONNECTED_BY_KEY = "meet_connected_by";
 const LAST_SYNC_KEY = "meet_last_sync";
@@ -63,7 +65,7 @@ export async function saveMeetToken(refreshToken: string, connectedBy: string) {
 }
 
 export function meetOAuthScope() {
-  return `openid email ${REPORTS_SCOPE}`;
+  return `openid email ${REPORTS_SCOPE} ${SHEETS_SCOPE}`;
 }
 
 export type MeetStatus = {
@@ -132,7 +134,7 @@ type Activity = {
   events: { name: string; parameters?: Param[] }[];
 };
 
-async function accessToken(): Promise<string> {
+export async function accessToken(): Promise<string> {
   const blob = await getSetting(TOKEN_KEY);
   if (!blob) throw new Error("ยังไม่ได้เชื่อม Google Meet");
   const res = await fetch("https://oauth2.googleapis.com/token", {
