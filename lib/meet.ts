@@ -179,11 +179,12 @@ function toEventRow(a: Activity): EventRow | null {
   const conference = param(p, "conference_id");
   if (!conference) return null;
   const duration = Number(param(p, "duration_seconds") ?? 0);
-  const video = Number(param(p, "video_send_seconds_duration") ?? 0);
+  const video = Number(param(p, "video_send_seconds") ?? param(p, "video_send_seconds_duration") ?? 0);
   const identifier = (param(p, "identifier") ?? a.actor?.email ?? "").toLowerCase();
   const internal = identifier.endsWith(INTERNAL_DOMAIN);
   const ended = new Date(a.id.time);
-  const started = new Date(ended.getTime() - duration * 1000);
+  const startTs = Number(param(p, "start_timestamp_seconds") ?? 0);
+  const started = startTs > 0 ? new Date(startTs * 1000) : new Date(ended.getTime() - duration * 1000);
   return {
     id: `${a.id.time}#${a.id.uniqueQualifier}`,
     conference_id: conference,
@@ -295,7 +296,10 @@ export async function syncMeet(): Promise<{ events: number; conferences: number;
 
     const events = await fetchActivities(token, from.toISOString(), to.toISOString());
     for (let i = 0; i < events.length; i += 1000) {
-      await sql`INSERT INTO meet_events ${sql(events.slice(i, i + 1000))} ON CONFLICT (id) DO NOTHING`;
+      await sql`
+        INSERT INTO meet_events ${sql(events.slice(i, i + 1000))}
+        ON CONFLICT (id) DO UPDATE SET video_send_s = EXCLUDED.video_send_s, started_at = EXCLUDED.started_at,
+          duration_s = EXCLUDED.duration_s`;
     }
     const confs = [...new Set(events.map((e) => e.conference_id))];
     await rebuildSessions(confs);

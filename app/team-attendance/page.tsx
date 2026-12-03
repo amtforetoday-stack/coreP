@@ -4,7 +4,7 @@ import { getSession } from "@/lib/auth";
 import { hrConfigured, getHrEmployeeByEmail, displayName } from "@/lib/hr";
 import { getAttendanceRows, type AttendanceRow } from "@/lib/performance";
 import { meetStatus, type MeetStatus, CAMERA_PASS_RATIO, MIN_MEETING_SECONDS } from "@/lib/meet";
-import { CAMERA_POINTS, OFFICE_POINTS, WARNING_DEDUCTION, WEEKS_PER_YEAR } from "@/lib/attendance-score";
+import { CAMERA_POINTS, OFFICE_POINTS, WARNING_DEDUCTION } from "@/lib/attendance-score";
 import { PageHeader, Notice, YearPicker, Bar, parseYear, MANAGER_ROLES } from "@/components/perf-ui";
 
 export const dynamic = "force-dynamic";
@@ -75,29 +75,35 @@ const MEET_FLASH: Record<string, { tone: "info" | "warn"; text: string }> = {
 const thDate = (d: string | null) =>
   d ? new Date(d + (d.length === 10 ? "T00:00:00+07:00" : "")).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit", timeZone: "Asia/Bangkok" }) : "—";
 
+function shortSyncError(msg: string) {
+  if (/Admin SDK API/i.test(msg)) return "ยังไม่ได้เปิด Admin SDK API";
+  if (/ต่ออายุสิทธิ์|invalid_grant/i.test(msg)) return "สิทธิ์ Google หมดอายุ กด “เชื่อมใหม่”";
+  if (/403|permission|forbidden/i.test(msg)) return "บัญชีนี้ไม่มีสิทธิ์ดู Audit log";
+  return "ดึงข้อมูลไม่สำเร็จ";
+}
+
 function MeetPanel({ status }: { status: MeetStatus }) {
   const last = status.lastSync;
+  const when = last ? new Date(last.at).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : null;
   return (
-    <div className="ft-card mb-6 flex flex-wrap items-center gap-4 p-5">
-      <div className="flex-1 min-w-[260px]">
-        <div className="flex items-center gap-2 text-sm font-medium"><Video className="h-4 w-4 text-[#ff582d]" />ข้อมูลกล้องจาก Google Meet (เฉพาะผู้ดูแล)</div>
-        <p className="mt-1 text-xs text-muted">
-          {status.connected ? `เชื่อมแล้วโดย ${status.connectedBy ?? "—"} · ดึงอัตโนมัติทุกวัน 03:00` : "ยังไม่ได้เชื่อม — ตอนนี้ใช้ข้อมูลจาก Sheet TATD2026 เท่านั้น"}
-          {last && (
-            <span style={{ color: last.ok ? undefined : "#c8321b" }}>
-              {" "}· ดึงล่าสุด {new Date(last.at).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "short", timeStyle: "short" })}: {last.message}
-            </span>
-          )}
-        </p>
-      </div>
-      <div className="flex items-center gap-2">
-        <a href="/api/meet/connect" className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-4 py-2 text-sm hover:border-border-strong">
-          <Link2 className="h-3.5 w-3.5" /> {status.connected ? "เชื่อมใหม่" : "เชื่อม Google Meet"}
+    <div className="ft-card mb-5 flex flex-wrap items-center gap-3 px-5 py-3">
+      <Video className="h-4 w-4 text-[#ff582d]" />
+      <span className="text-sm font-medium">Google Meet</span>
+      {!status.connected ? (
+        <span className="text-sm text-muted">ยังไม่ได้เชื่อม</span>
+      ) : last && !last.ok ? (
+        <span className="text-sm" style={{ color: "#c8321b" }} title={last.message}>⚠ {shortSyncError(last.message)} · {when}</span>
+      ) : (
+        <span className="text-sm text-muted">✓ เชื่อมแล้ว{when ? ` · ดึงล่าสุด ${when}` : ""}</span>
+      )}
+      <div className="ml-auto flex items-center gap-2">
+        <a href="/api/meet/connect" className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-3 py-1.5 text-xs hover:border-border-strong">
+          <Link2 className="h-3.5 w-3.5" /> {status.connected ? "เชื่อมใหม่" : "เชื่อม"}
         </a>
         {status.connected && (
           <form action="/api/cron/meet-sync" method="post">
-            <button className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm text-white" style={{ background: "#ff582d" }}>
-              <RefreshCw className="h-3.5 w-3.5" /> ดึงข้อมูลตอนนี้
+            <button className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-white" style={{ background: "#ff582d" }}>
+              <RefreshCw className="h-3.5 w-3.5" /> ดึงตอนนี้
             </button>
           </form>
         )}
@@ -164,9 +170,11 @@ export default async function TeamAttendancePage({ searchParams }: { searchParam
       {flash && <Notice tone={flash.tone}>{flash.text}</Notice>}
       {session.role === "admin" && meet && <MeetPanel status={meet} />}
       <Notice>
-        การเข้าออฟฟิศนับเฉพาะวันที่เช็กอินและเช็กเอาต์ในรัศมีออฟฟิศทั้งสองครั้ง (จากระบบ HR) · วันที่ต้องเข้า = จำนวนวันต่อสัปดาห์ × {WEEKS_PER_YEAR} สัปดาห์
-        นับตั้งแต่วันที่ระบบเช็กอิน HR เริ่มมีข้อมูล หรือวันเริ่มงาน (ถ้าเริ่มทีหลัง) ตามจำนวนสัปดาห์ที่ผ่านไปแล้ว · กล้อง: meeting ผ่านเมื่อเปิดกล้องเกิน {Math.round(CAMERA_PASS_RATIO * 100)}% ของเวลาที่อยู่ในห้อง ไม่นับ meeting ที่อยู่คนเดียวหรือสั้นกว่า {MIN_MEETING_SECONDS / 60} นาที
-        {meet?.coverageFrom && <> · ข้อมูลกล้องมีตั้งแต่ {thDate(meet.coverageFrom)} ถึง {thDate(meet.coverageTo)}</>}
+        <ul className="space-y-0.5">
+          <li><b>ออฟฟิศ</b> นับวันที่เช็กอิน-เอาต์ในออฟฟิศ เทียบกับจำนวนวัน/สัปดาห์ที่กำหนด</li>
+          <li><b>กล้อง</b> meeting ผ่านเมื่อเปิดกล้องเกิน {Math.round(CAMERA_PASS_RATIO * 100)}% (ไม่นับประชุมคนเดียว หรือสั้นกว่า {MIN_MEETING_SECONDS / 60} นาที)</li>
+          {meet?.coverageFrom && <li><b>ข้อมูลกล้อง</b> {thDate(meet.coverageFrom)} – {thDate(meet.coverageTo)}</li>}
+        </ul>
       </Notice>
 
       {me ? <MyCard row={me} year={year} /> : !error && <Notice tone="warn">ไม่พบอีเมล {session.email} ในระบบ HR</Notice>}
