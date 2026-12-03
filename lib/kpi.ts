@@ -68,7 +68,7 @@ export const TOPICS: TopicDef[] = [
   // — Analytics —
   { id: "website_performance", label: "All Customer Website Performance", kind: "percent", defaultGoal: 90, direction: "up_good", accent: "light" },
   // — Creative / Content —
-  { id: "revenue_content_1_5m", label: "Revenue (Content) 1.5M / Q", kind: "currency", defaultGoal: 500000, direction: "up_good", accent: "mid", note: "Target รายไตรมาส 1.5M → รายเดือน 500k" },
+  { id: "revenue_content_1_5m", label: "Revenue (Content) 1.5M / Q", kind: "currency", defaultGoal: 500000, direction: "up_good", accent: "mid", note: "PEAK: ใบแจ้งหนี้ประเภท Content ก่อน VAT ตามเดือนที่ออก หักใบลดหนี้ · ยอดทีม · ดึงอัตโนมัติ · Target 1.5M/Q → 500k/เดือน" },
   // — Sales / Strategic Planner —
   { id: "non_media_quotation", label: "Non-media in Quotation (THB)", kind: "currency", defaultGoal: 200000, direction: "up_good", accent: "light" },
   { id: "total_quotation", label: "Total Quotation value (THB)", kind: "currency", defaultGoal: 1000000, direction: "up_good", accent: "mid" },
