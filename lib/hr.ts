@@ -16,7 +16,7 @@ export function hrConfigured(): boolean {
   return Boolean(process.env.HR_DATABASE_URL);
 }
 
-function hrSql() {
+export function hrSql() {
   if (!globalThis.__ft_hr_sql__) {
     const url = process.env.HR_DATABASE_URL;
     if (!url) throw new Error("HR_DATABASE_URL not set");

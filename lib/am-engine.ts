@@ -26,6 +26,21 @@ export type AmEngineResult = {
   actual: Map<string, Map<string, number>>;
   /** am email → roster info → monthly goal via the dashboard's own computeGoal. */
   roster: { email: string; name: string; team: string | null; goal: (mk: string) => number }[];
+  /** PPM "Active Rate" per person per closed month (the dashboard's สรุป Account Status → PPM page). */
+  ppm: PpmMonth[];
+  /** Last month the dashboard counts as closed (billing summarised). */
+  lastClosedMonth: string | null;
+};
+
+export type PpmMonth = {
+  nick: string;
+  email: string | null;
+  team: string;
+  mk: string;
+  active: number;
+  inactive: number;
+  /** active / (active + inactive) × 100 */
+  rate: number | null;
 };
 
 async function readVendor() {
@@ -59,7 +74,9 @@ export async function runAmEngine(provider: TabProvider): Promise<AmEngineResult
     .replace("const perf = {};", "const perf = {}; (window.__perfs = window.__perfs || []).push(perf);")
     .replace(
       /window\.retryFetch = loadAmCorePerf;[^\n]*\n\s*loadAmCorePerf\(\);/,
-      "window.__core = { get amOrgMap() { return amOrgMap; }, computeGoal }; window.__load = loadAmCorePerf;",
+      "window.__core = { get amOrgMap() { return amOrgMap; }, computeGoal }; window.__load = loadAmCorePerf;" +
+        " window.__cm = { cmQuarterRecords, ppmEntityPeriodFigures, ppmDeptContext, get PPM_TEAMS() { return PPM_TEAMS; }," +
+        " get lastCompleteMonthKey() { return lastCompleteMonthKey; } };",
     );
   if (!patched.includes("window.__perfs") || !patched.includes("window.__core")) {
     throw new Error("AM engine: dashboard script layout changed — hooks not found");
@@ -145,5 +162,39 @@ export async function runAmEngine(provider: TabProvider): Promise<AmEngineResult
     team: info?.team ?? null,
     goal: (mk: string) => Number(core.computeGoal([mk], info)) || 0,
   }));
-  return { actual, roster };
+  // ── PPM: per person, per closed month, exactly as the quarter view computes it ──
+  type Fig = { perMonth: { mk: string; active: Set<string>; total: number; rate: number | null; provisional?: boolean }[] };
+  const cm = ctx.__cm as {
+    cmQuarterRecords: (qk: string) => unknown[];
+    ppmEntityPeriodFigures: (nicks: string[], recs: unknown[]) => Fig;
+    ppmDeptContext: (recs: unknown[]) => { inTeam: Record<string, string[]> };
+    lastCompleteMonthKey: string | null;
+  };
+  // shared.js: nickEmailMap[lower-cased nickname] = pp-empinfo row with .email
+  const nickEmail = (vm.runInContext("typeof nickEmailMap === 'object' ? nickEmailMap : {}", ctx) ?? {}) as Record<string, { email?: string }>;
+  const emailOfNick = (n: string) => {
+    const e = nickEmail[n.toLowerCase()]?.email;
+    return e ? String(e).trim().toLowerCase() : null;
+  };
+  const ppm: PpmMonth[] = [];
+  const last = cm.lastCompleteMonthKey ?? null;
+  if (last) {
+    const ly = Number(last.slice(0, 4));
+    for (const y of [ly - 1, ly]) for (const q of [1, 2, 3, 4]) {
+      const recs = cm.cmQuarterRecords(`${y}-Q${q}`);
+      const ctxQ = cm.ppmDeptContext(recs);
+      for (const [team, nicks] of Object.entries(ctxQ.inTeam)) {
+        for (const nick of nicks) {
+          const fig = cm.ppmEntityPeriodFigures([nick], recs);
+          for (const m of fig.perMonth) {
+            if (m.provisional) continue;
+            ppm.push({ nick, email: emailOfNick(nick), team, mk: m.mk, active: m.active.size,
+              inactive: m.total - m.active.size, rate: typeof m.rate === "number" ? m.rate : null });
+          }
+        }
+      }
+    }
+  }
+
+  return { actual, roster, ppm, lastClosedMonth: last };
 }

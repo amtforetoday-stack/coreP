@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { syncAmCorePerformance } from "@/lib/am";
+import { syncDashboardKpis } from "@/lib/am";
 import { engineDrift } from "@/lib/am-engine";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-/** Admin: re-run the AM Core Perf engine now and write Service Fee actual/goal into Core P. */
+/** Admin: re-run the AM Core Perf engine now and write AM Service Fee + PPM churn into Core P. */
 export async function POST(req: Request) {
   const s = await getSession();
   if (!s || (s.role !== "admin" && s.role !== "executive")) {
@@ -14,9 +14,9 @@ export async function POST(req: Request) {
   }
   const year = Number(new URL(req.url).searchParams.get("year")) || undefined;
   try {
-    const [am, drift] = await Promise.all([syncAmCorePerformance({ year }), engineDrift()]);
+    const [res, drift] = await Promise.all([syncDashboardKpis({ year }), engineDrift()]);
     const stale = Object.entries(drift).filter(([, same]) => !same).map(([f]) => f);
-    return NextResponse.json({ ok: true, am, engineStale: stale });
+    return NextResponse.json({ ok: true, ...res, engineStale: stale });
   } catch (e) {
     return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });
   }
