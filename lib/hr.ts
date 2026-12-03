@@ -68,13 +68,19 @@ function isActive(e: HrEmployee) {
   return !e.employment_status || ACTIVE.includes(e.employment_status);
 }
 
+/** Interns are not part of Core Performance (job title contains "Intern"). */
+export function isIntern(e: Pick<HrEmployee, "job_title">): boolean {
+  return /\bintern\b/i.test(e.job_title ?? "");
+}
+
 export async function getHrEmployeeByEmail(email: string): Promise<HrEmployee | null> {
   const rows = await hrSql()<HrEmployee[]>`
     SELECT id, email, full_name, nickname, department, job_title, manager_id,
            hire_date::text AS hire_date, employment_status, required_office_days
     FROM corep.employees WHERE email = ${email.toLowerCase()} LIMIT 1
   `;
-  return rows[0] ?? null;
+  const e = rows[0] ?? null;
+  return e && !isIntern(e) ? e : null;
 }
 
 export async function listHrEmployees(): Promise<HrEmployee[]> {
@@ -83,7 +89,7 @@ export async function listHrEmployees(): Promise<HrEmployee[]> {
            hire_date::text AS hire_date, employment_status, required_office_days
     FROM corep.employees ORDER BY department NULLS LAST, full_name
   `;
-  return rows.filter(isActive);
+  return rows.filter((e) => isActive(e) && !isIntern(e));
 }
 
 /** Office-day counts per employee between two dates (inclusive). */
