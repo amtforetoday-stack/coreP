@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  LayoutDashboard,
   TrendingUp,
   Users,
   CalendarCheck,
@@ -46,12 +45,11 @@ const NAV: NavItem[] = [
     label: "ทีม",
     icon: Building2,
     roles: ["admin", "executive", "supervisor"],
-    match: ["/", "/teams"],
+    match: ["/teams"],
     menu: [
       {
         title: `ทีมทั้งหมด (${TEAMS.length})`,
         items: [
-          { href: "/", label: "Dashboard (CLVL)", icon: LayoutDashboard },
           { href: "/teams", label: "ภาพรวมทุกทีม", icon: LayoutGrid },
           ...TEAMS.map((t) => ({ href: `/teams/${t.id}`, label: t.name })),
         ],
