@@ -58,7 +58,7 @@ export const TOPICS: TopicDef[] = [
   // — Account / Performance shared —
   { id: "churn_rate", label: "Churn Rate", kind: "percent", defaultGoal: 10, direction: "down_good", accent: "deep", note: "ไม่เกิน 10%" },
   { id: "media_spending", label: "Media Spending", kind: "currency", defaultGoal: 700000, direction: "up_good", accent: "mid", note: "มาตรฐาน 700k (ECPPM 750k · LGPPM 900k)" },
-  { id: "management_fee", label: "Management Fee", kind: "currency", defaultGoal: 320000, direction: "up_good", accent: "light" },
+  { id: "management_fee", label: "Service Fee (AM)", shortLabel: "Service Fee", kind: "currency", defaultGoal: 400000, direction: "up_good", accent: "light", note: "ค่าบริการจาก PEAK ไม่รวม Media/Outsource/Promotion · ดึงอัตโนมัติ" },
   { id: "content_fee", label: "Content Fee", kind: "currency", defaultGoal: 500000, direction: "up_good", accent: "mid" },
   { id: "qcs", label: "Quarterly Customer Satisfaction", shortLabel: "QCS", kind: "percent", defaultGoal: 100, direction: "up_good", accent: "deep" },
   { id: "kpi_hit_100", label: "KPI Hit 100% of Team Accounts", shortLabel: "KPI Hit %", kind: "percent", defaultGoal: 100, direction: "up_good", accent: "mid" },

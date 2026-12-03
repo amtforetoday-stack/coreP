@@ -38,7 +38,7 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
       />
 
       <Notice>
-        ตัวเลขชุดนี้มาจากข้อมูล KPI ในระบบ Core Performance · การดึงคะแนนจาก Google Sheet &quot;Core Performance 2026&quot; อัตโนมัติจะทำในขั้นถัดไป
+        ทีม AM: Service Fee ดึงจาก PEAK อัตโนมัติทุกคืน (ตั้งแต่ เม.ย. 2026 · สูตรเดียวกับ AM Core Perf) · หัวข้ออื่นยังมาจากข้อมูลที่กรอกในระบบ
       </Notice>
 
       {!core || core.rows.length === 0 ? (

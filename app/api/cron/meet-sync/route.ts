@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { syncMeet } from "@/lib/meet";
+import { syncAmCorePerformance } from "@/lib/am";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -11,11 +12,11 @@ export async function GET(req: NextRequest) {
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  try {
-    return NextResponse.json({ ok: true, ...(await syncMeet()) });
-  } catch (e) {
-    return NextResponse.json({ ok: false, error: e instanceof Error ? e.message : String(e) }, { status: 500 });
-  }
+  const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+  const meet = await syncMeet().then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: msg(e) }));
+  // AM Core Performance (PEAK service fee) rides on the same daily cron.
+  const am = await syncAmCorePerformance().then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: msg(e) }));
+  return NextResponse.json({ ok: meet.ok && am.ok, meet, am }, { status: meet.ok && am.ok ? 200 : 500 });
 }
 
 /** "Sync now" button (admin session). */

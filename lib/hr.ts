@@ -137,3 +137,14 @@ export function displayName(e: Pick<HrEmployee, "full_name" | "nickname" | "emai
   const base = e.full_name || e.email;
   return e.nickname ? `${base} (${e.nickname})` : base;
 }
+
+export type AmRevenueRow = { am_email: string; month_key: string; service_fee: number | null; media_billed: number | null };
+
+/** AM service-fee revenue per month, from PEAK data (view corep.am_revenue). */
+export async function amRevenue(fromMonth: string, toMonth: string): Promise<AmRevenueRow[]> {
+  return hrSql()<AmRevenueRow[]>`
+    SELECT am_email, month_key, service_fee::float AS service_fee, media_billed::float AS media_billed
+    FROM corep.am_revenue
+    WHERE am_email IS NOT NULL AND month_key BETWEEN ${fromMonth} AND ${toMonth}
+  `;
+}
