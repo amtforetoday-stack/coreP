@@ -8,10 +8,16 @@ import { TeamBars } from "@/components/charts";
 import * as Icons from "lucide-react";
 import { AlertCircle, AlertTriangle, ArrowUpRight, Clock, Shield } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { redirect } from "next/navigation";
+import { getSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
+  // The CLVL dashboard is for managers; everyone else starts at My Performance.
+  const session = await getSession();
+  if (!session || session.role === "employee") redirect("/my-performance");
+
   const latest = await getAllLatestReports();
   const alerts = deriveAlerts(latest);
   const currentWeek = isoMonday();

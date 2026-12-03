@@ -14,6 +14,7 @@ import {
   LogOut,
   ChevronDown,
   Settings2,
+  Award,
   LayoutGrid,
 } from "lucide-react";
 import { logoutAction } from "@/lib/auth-actions";
@@ -36,19 +37,21 @@ type NavItem = {
 };
 
 const NAV: NavItem[] = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/my-performance", label: "My Performance", icon: TrendingUp },
-  { href: "/review", label: "360 Review", icon: Users },
-  { href: "/attendance", label: "Attendance", icon: CalendarCheck },
+  { href: "/core-performance", label: "Core Performance", icon: Award },
+  { href: "/performance-360", label: "Performance 360", icon: Users },
+  { href: "/team-attendance", label: "Team Attendance", icon: CalendarCheck },
   {
     href: "/teams",
     label: "ทีม",
     icon: Building2,
     roles: ["admin", "executive", "supervisor"],
+    match: ["/", "/teams"],
     menu: [
       {
         title: `ทีมทั้งหมด (${TEAMS.length})`,
         items: [
+          { href: "/", label: "Dashboard (CLVL)", icon: LayoutDashboard },
           { href: "/teams", label: "ภาพรวมทุกทีม", icon: LayoutGrid },
           ...TEAMS.map((t) => ({ href: `/teams/${t.id}`, label: t.name })),
         ],
@@ -81,9 +84,8 @@ const SUB_ROLES: Record<string, Role[]> = {
 };
 
 function isActive(item: NavItem, pathname: string) {
-  if (item.href === "/") return pathname === "/";
   const prefixes = item.match ?? [item.href];
-  return prefixes.some((p) => pathname === p || pathname.startsWith(p + "/"));
+  return prefixes.some((p) => (p === "/" ? pathname === "/" : pathname === p || pathname.startsWith(p + "/")));
 }
 
 function LeafMark() {
@@ -153,7 +155,7 @@ export function TopNav({ session }: { session: SessionPayload | null }) {
     <header className="cp-top">
       <div className="cp-band">
         <div className="cp-in">
-          <Link href="/" className="cp-brand" title="Core Performance by ForeToday">
+          <Link href="/my-performance" className="cp-brand" title="Core Performance by ForeToday">
             <LeafMark />
             <div>
               <b>Core Performance</b>
