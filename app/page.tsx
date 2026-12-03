@@ -37,7 +37,7 @@ export default async function DashboardPage() {
                 CLVL · Command View
               </p>
               <h1 className="mt-2 text-3xl md:text-4xl font-medium tracking-tight">
-                Performance across <span className="ft-gradient-text font-semibold">9 teams</span>, one glance.
+                Performance across <span className="ft-gradient-text font-semibold">{TEAMS.length} teams</span>, one glance.
               </h1>
               <p className="mt-2 max-w-2xl text-sm md:text-base text-muted">
                 สรุปตัวเลขรายสัปดาห์ทุกทีม พร้อม Red Flag และคำถามที่ CLVL ควรถามในมีตติ้ง —

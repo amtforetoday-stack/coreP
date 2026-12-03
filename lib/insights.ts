@@ -146,6 +146,42 @@ export function deriveAlerts(latest: Record<string, { weekStart: string; data: R
         }
         break;
       }
+      case "creative_marketer": {
+        const overdue = numeric(d["contents_overdue"]);
+        if (overdue !== null && overdue > 0) {
+          alerts.push({
+            teamId: team.id,
+            teamName: team.name,
+            level: overdue >= 5 ? "danger" : "warning",
+            title: `คอนเทนต์ Overdue ${overdue} ชิ้น`,
+          });
+        }
+        break;
+      }
+      case "analytics": {
+        const issues = numeric(d["tracking_issues_open"]);
+        if (issues !== null && issues > 0) {
+          alerts.push({
+            teamId: team.id,
+            teamName: team.name,
+            level: issues >= 3 ? "danger" : "warning",
+            title: `Tracking ค้าง ${issues} เคส`,
+          });
+        }
+        break;
+      }
+      case "pm": {
+        const delayed = numeric(d["projects_delayed"]);
+        if (delayed !== null && delayed > 0) {
+          alerts.push({
+            teamId: team.id,
+            teamName: team.name,
+            level: delayed >= 3 ? "danger" : "warning",
+            title: `${delayed} โปรเจกต์หลุดไทม์ไลน์`,
+          });
+        }
+        break;
+      }
     }
   }
   return alerts.sort((a, b) => score(b.level) - score(a.level));

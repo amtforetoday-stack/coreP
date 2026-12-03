@@ -1,4 +1,5 @@
 import { Users, Clock, CheckCircle, TrendingUp } from "lucide-react";
+import { TEAMS } from "@/lib/teams";
 import type { ReviewPeriod } from "@/lib/db";
 
 type EmpRow = {
@@ -20,16 +21,7 @@ type Employee = {
   active: boolean;
 };
 
-const TEAM_LABELS: Record<string, string> = {
-  account: "Account",
-  accounting: "Accounting",
-  ad: "Ad Optimization",
-  creative: "Creative",
-  hr: "HR",
-  influencer: "Influencer",
-  sales: "Sales",
-  seo: "SEO",
-};
+const TEAM_LABELS: Record<string, string> = Object.fromEntries(TEAMS.map((t) => [t.id, t.name]));
 
 const ROLE_COLOR: Record<string, string> = {
   executive: "#fe6d00",

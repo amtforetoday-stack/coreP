@@ -41,11 +41,11 @@ export type Team = {
   agendas: Agenda[];
 };
 
-export const TEAMS: Team[] = [
+const TEAM_DEFS: Team[] = [
   {
     id: "sales",
-    name: "Sales & Strategic Planner",
-    thaiName: "ทีมเซลส์และวางกลยุทธ์",
+    name: "Strategy Consultant",
+    thaiName: "ทีมที่ปรึกษากลยุทธ์ (Sales & Strategic Planner)",
     tagline: "Pipeline health, deal strategy, kickoffs",
     icon: "Target",
     accent: "deep",
@@ -154,8 +154,8 @@ export const TEAMS: Team[] = [
   },
   {
     id: "ad",
-    name: "Ad Optimization",
-    thaiName: "ทีมดูแลโฆษณา",
+    name: "Performance Marketer",
+    thaiName: "ทีม Performance Marketing (ดูแลโฆษณา)",
     tagline: "Performance, budget pacing, analytics",
     icon: "TrendingUp",
     accent: "deep",
@@ -199,9 +199,9 @@ export const TEAMS: Team[] = [
   },
   {
     id: "creative",
-    name: "Graphic & Content",
-    thaiName: "ทีมกราฟิกและคอนเทนต์",
-    tagline: "SLA, capacity, creative performance",
+    name: "Graphic Designer",
+    thaiName: "ทีมกราฟิกดีไซน์",
+    tagline: "SLA, revisions, capacity",
     icon: "Sparkles",
     accent: "light",
     agendas: [
@@ -243,7 +243,7 @@ export const TEAMS: Team[] = [
   },
   {
     id: "accounting",
-    name: "Accounting",
+    name: "Accounting & Financial",
     thaiName: "ทีมบัญชีและการเงิน",
     tagline: "Cash runway, AR aging, pre-paid compliance",
     icon: "Wallet",
@@ -297,7 +297,7 @@ export const TEAMS: Team[] = [
   },
   {
     id: "hr",
-    name: "HR",
+    name: "People / HR",
     thaiName: "ทรัพยากรบุคคล",
     tagline: "Recruitment speed, churn risk, culture",
     icon: "Users",
@@ -342,7 +342,7 @@ export const TEAMS: Team[] = [
   },
   {
     id: "influencer",
-    name: "Influencer",
+    name: "Influencer Marketing",
     thaiName: "ทีมอินฟลูเอนเซอร์",
     tagline: "Campaign SLA, cost control, seeding ops",
     icon: "Megaphone",
@@ -501,7 +501,163 @@ export const TEAMS: Team[] = [
       },
     ],
   },
+  {
+    id: "creative_marketer",
+    name: "Creative Marketer",
+    thaiName: "ทีมครีเอทีฟและคอนเทนต์มาร์เก็ตติ้ง",
+    tagline: "Content pipeline, ideas, content performance",
+    icon: "Lightbulb",
+    accent: "mid",
+    agendas: [
+      {
+        id: "content_pipeline",
+        label: "Content Pipeline",
+        hint: "จำนวนคอนเทนต์/แคปชัน/สคริปต์ที่ส่งลูกค้าสัปดาห์นี้ และงานที่เลยกำหนด",
+        question: "คอนเทนต์ชิ้นไหนค้างรอลูกค้า Approve เกิน 3 วัน? AM ตามให้หรือยัง?",
+        metrics: [
+          { id: "contents_delivered", label: "Contents delivered", kind: "number", direction: "up_good", hero: true },
+          { id: "contents_overdue", label: "Contents overdue", kind: "number", direction: "down_good" },
+        ],
+      },
+      {
+        id: "ideas",
+        label: "Big Ideas & Pitch",
+        hint: "ไอเดีย/แคมเปญที่เสนอลูกค้า และที่ลูกค้าอนุมัติ",
+        question: "สัปดาห์นี้มีไอเดียไหนที่ต่อยอดเป็นแพ็กเกจขายลูกค้ารายอื่นได้?",
+        metrics: [
+          { id: "ideas_pitched", label: "Ideas pitched", kind: "number", direction: "up_good" },
+          { id: "ideas_approved", label: "Ideas approved", kind: "number", direction: "up_good" },
+        ],
+      },
+      {
+        id: "content_perf",
+        label: "Content Performance",
+        hint: "Engagement rate เฉลี่ย และคอนเทนต์ที่ทำผลงานดีที่สุด",
+        question: "คอนเทนต์แนวไหนเวิร์คที่สุด? ทีม Performance เอาไปทำ Ads ต่อหรือยัง?",
+        metrics: [
+          { id: "avg_engagement_pct", label: "Avg engagement %", kind: "percent", direction: "up_good", hero: true },
+        ],
+      },
+      {
+        id: "cm_notes",
+        label: "Creative notes",
+        question: "ต้องการ resource หรือการตัดสินใจอะไรจาก CLVL?",
+        metrics: [{ id: "notes", label: "Notes", kind: "text" }],
+      },
+    ],
+  },
+  {
+    id: "analytics",
+    name: "Analytics & Martech",
+    thaiName: "ทีม Analytics และ Martech",
+    tagline: "Tracking, dashboards, automation",
+    icon: "BarChart3",
+    accent: "deep",
+    agendas: [
+      {
+        id: "tracking_setup",
+        label: "Tracking Setup",
+        hint: "งานติด GA4 / GTM / Pixel / Conversion API ที่เสร็จ และที่ยังค้าง",
+        question: "ลูกค้าเจ้าไหน Tracking ยังไม่สมบูรณ์จนทีม Ads วัดผลไม่ได้? ติดที่ใคร?",
+        metrics: [
+          { id: "tracking_setups_done", label: "Setups completed", kind: "number", direction: "up_good", hero: true },
+          { id: "tracking_issues_open", label: "Open tracking issues", kind: "number", direction: "down_good", hero: true },
+        ],
+      },
+      {
+        id: "reporting",
+        label: "Dashboards & Reports",
+        hint: "Dashboard/Report ที่ส่งลูกค้า และที่ส่งช้า",
+        question: "รายงานของลูกค้าเจ้าไหนส่งช้า? ทำ Automation แทนการทำมือได้ไหม?",
+        metrics: [
+          { id: "dashboards_delivered", label: "Dashboards delivered", kind: "number", direction: "up_good" },
+          { id: "reports_late", label: "Reports late", kind: "number", direction: "down_good" },
+        ],
+      },
+      {
+        id: "martech",
+        label: "Martech & Automation",
+        hint: "Automation / Integration ที่ขึ้นระบบใช้งานจริง",
+        question: "Automation ตัวไหนช่วยลดชั่วโมงทำงานของทีมได้มากที่สุดสัปดาห์นี้?",
+        metrics: [
+          { id: "automations_live", label: "Automations live", kind: "number", direction: "up_good" },
+        ],
+      },
+      {
+        id: "analytics_notes",
+        label: "Data notes",
+        question: "มีข้อมูล Insight อะไรที่ CLVL ควรรู้ก่อนคุยลูกค้า?",
+        metrics: [{ id: "notes", label: "Notes", kind: "text" }],
+      },
+    ],
+  },
+  {
+    id: "pm",
+    name: "Project Manager / PPM",
+    thaiName: "ทีมบริหารโปรเจกต์",
+    tagline: "Delivery on time, delays, scope",
+    icon: "ClipboardList",
+    accent: "light",
+    agendas: [
+      {
+        id: "delivery",
+        label: "Project Delivery",
+        hint: "โปรเจกต์ที่กำลังดำเนินการ และ % ที่ตรงตามไทม์ไลน์",
+        question: "โปรเจกต์ไหนกำลังจะหลุดไทม์ไลน์? ต้องให้ CLVL คุยลูกค้าไหม?",
+        metrics: [
+          { id: "active_projects", label: "Active projects", kind: "number", direction: "neutral", hero: true },
+          { id: "on_track_pct", label: "On track %", kind: "percent", direction: "up_good", hero: true },
+        ],
+      },
+      {
+        id: "delays",
+        label: "Delays & Blockers",
+        hint: "โปรเจกต์ที่เลยกำหนด และสาเหตุ (Internal / Client)",
+        question: "ที่ช้า ติดที่ทีมเราหรือลูกค้า? มีแผนเร่งยังไง?",
+        metrics: [
+          { id: "projects_delayed", label: "Projects delayed", kind: "number", direction: "down_good" },
+        ],
+      },
+      {
+        id: "scope",
+        label: "Scope & Budget",
+        hint: "โปรเจกต์ที่งานงอก (Scope creep) หรือใช้ชั่วโมงเกินงบ",
+        question: "ลูกค้าเจ้าไหนขอเพิ่มงานนอกสัญญา? เราคิดเงินเพิ่มหรือยัง?",
+        metrics: [
+          { id: "scope_creep_projects", label: "Scope creep projects", kind: "number", direction: "down_good" },
+        ],
+      },
+      {
+        id: "pm_notes",
+        label: "Project notes",
+        question: "ต้องการให้ CLVL ช่วยตัดสินใจเรื่องโปรเจกต์ไหน?",
+        metrics: [{ id: "notes", label: "Notes", kind: "text" }],
+      },
+    ],
+  },
 ];
+
+/** Display order — mirrors the departments in the HR system (hr.foretoday.asia). */
+const TEAM_ORDER = [
+  "ad",
+  "account",
+  "sales",
+  "creative_marketer",
+  "creative",
+  "seo",
+  "influencer",
+  "analytics",
+  "accounting",
+  "hr",
+  "pm",
+  "onboarding",
+];
+
+export const TEAMS: Team[] = TEAM_ORDER.map((id) => {
+  const t = TEAM_DEFS.find((d) => d.id === id);
+  if (!t) throw new Error(`Unknown team id in TEAM_ORDER: ${id}`);
+  return t;
+});
 
 export function getTeam(id: string): Team | undefined {
   return TEAMS.find((t) => t.id === id);

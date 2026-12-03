@@ -140,6 +140,12 @@ export function defaultTopicsForTeam(teamId: string): KpiTopic[] {
       return ["recruiting_rate", "lead_acquisition_resume", "retention_rate"];
     case "onboarding":
       return ["website_performance", "qcs", "kpi_hit_100"];
+    case "creative_marketer":
+      return ["revenue_content_1_5m", "qcs", "kpi_hit_100"];
+    case "analytics":
+      return ["website_performance", "kpi_hit_100", "qcs"];
+    case "pm":
+      return ["kpi_hit_100", "qcs", "churn_rate"];
     default:
       return ["churn_rate"];
   }

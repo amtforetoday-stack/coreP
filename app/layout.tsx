@@ -4,7 +4,7 @@ import { SidebarLayout } from "@/components/sidebar-layout";
 import { getSession } from "@/lib/auth";
 
 export const metadata: Metadata = {
-  title: "Jetray — Better Performance, Start Today",
+  title: "Core Performance — Better Performance, Start Today",
   description: "Better Performance, Start Today — ระบบประเมินผลการทำงาน โดย ForeToday",
 };
 
