@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { syncDashboardKpis } from "@/lib/am";
 import { syncWeenioKpis } from "@/lib/weenio";
+import { syncTalentKpis } from "@/lib/talent";
 import { engineDrift } from "@/lib/am-engine";
 
 export const dynamic = "force-dynamic";
@@ -15,9 +16,9 @@ export async function POST(req: Request) {
   }
   const year = Number(new URL(req.url).searchParams.get("year")) || undefined;
   try {
-    const [res, weenio, drift] = await Promise.all([syncDashboardKpis({ year }), syncWeenioKpis({ year }), engineDrift()]);
+    const [res, weenio, talent, drift] = await Promise.all([syncDashboardKpis({ year }), syncWeenioKpis({ year }), syncTalentKpis({ year }), engineDrift()]);
     const stale = Object.entries(drift).filter(([, same]) => !same).map(([f]) => f);
-    return NextResponse.json({ ok: true, ...res, weenio, engineStale: stale });
+    return NextResponse.json({ ok: true, ...res, weenio, talent, engineStale: stale });
   } catch (e) {
     return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });
   }
