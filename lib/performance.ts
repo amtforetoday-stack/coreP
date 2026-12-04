@@ -13,6 +13,8 @@ import {
   type HrReviewScore,
 } from "./hr";
 import { scoreAttendance, bangkokToday, type AttendanceResult } from "./attendance-score";
+import { parseScoring, stepPct, type Scoring } from "./quarter-score";
+import { closedQuarterSet, frozenQuarters } from "./quarter-store";
 
 /** Overall weights for My Performance (must add up to 1). */
 export const WEIGHTS = { core: 0.6, review: 0.3, attendance: 0.1 } as const;
@@ -39,7 +41,14 @@ export type CoreQuarter = {
   /** 0..1 — month topics: average of the monthly %, each capped at 100%. Quarter topics: quarter figure vs goal. */
   pct: number | null;
   months: CoreMonth[];
+  /** Step-table scoring set for this quarter (KPI รายไตรมาส), shown as the rule. */
+  steps?: { at: number; pct: number }[];
+  /** Frozen when the quarter closed (10th of the following month). */
+  closed?: boolean;
 };
+
+/** Per quarter, from the team's approved KPI set: goal (per month for monthly KPI, per quarter otherwise) + scoring. */
+export type QuarterPlan = Map<number, { target: number | null; scoring: Scoring }>;
 
 export type CoreRow = {
   topic: TopicDef;
@@ -50,7 +59,13 @@ export type CoreRow = {
   avgPct: number | null;
 };
 
-export type CoreResult = { rows: CoreRow[]; score: number | null };
+export type CoreResult = {
+  rows: CoreRow[];
+  /** Year score 0..100 = average of the closed quarters' scores (until a quarter closes: of the quarters so far). */
+  score: number | null;
+  /** Quarter score 0..100 = simple average of that quarter's KPI % (user 2026-12-04). */
+  quarters: { q: 1 | 2 | 3 | 4; score: number | null; closed: boolean }[];
+};
 
 /** Achievement 0..1 — capped at 100% (owner 2026-12-04: over-achieving a month does not lift other months). */
 export function achievement(topic: TopicDef, actual: number | null, target: number | null): number | null {
@@ -73,6 +88,7 @@ export function buildCoreRow(
   year: number,
   /** Months that count for this person (inclusive): an empty one is scored as 0. */
   span?: { from: string; to: string },
+  plan?: QuarterPlan,
 ): CoreRow {
   const rule = TOPIC_RULES[topic.id];
   const byMonth = new Map(raw.map((r) => [r.month, r]));
@@ -96,8 +112,10 @@ export function buildCoreRow(
     const missing = counts && (r?.actual ?? null) === null && (rule.period === "month" || (!quarterHasNumber && lastCountedOfQuarter));
     const actual = missing ? 0 : r?.actual ?? null;
     if (actual === null && own === null) continue;
-    const target = own ?? (actual !== null ? lastTarget ?? firstTarget : null);
-    months.push({ month: mk, actual, target, targetCarried: own === null && target !== null, missing, pct: achievement(topic, actual, target) });
+    // the person's own goal, else the quarter's KPI goal (monthly KPI), else the latest earlier goal
+    const planTarget = rule.period === "month" ? plan?.get(Math.ceil(m / 3))?.target ?? null : null;
+    const target = own ?? planTarget ?? (actual !== null ? lastTarget ?? firstTarget : null);
+    months.push({ month: mk, actual, target, targetCarried: own === null && planTarget === null && target !== null, missing, pct: achievement(topic, actual, target) });
   }
 
   const last = (xs: number[]) => xs[xs.length - 1];
@@ -109,7 +127,18 @@ export function buildCoreRow(
     const targets = qm.map((m) => m.target).filter((t): t is number => t !== null);
     let target: number | null;
     let pct: number | null;
-    if (rule.period === "quarter") {
+    const p = plan?.get(q);
+    if (p?.scoring.kind === "steps") {
+      // step table on the quarter figure; the goal shown is the 100% point
+      const full = p.scoring.steps.filter((x) => x.pct >= 100).map((x) => x.at);
+      target = p.target ?? (full.length ? (topic.direction === "down_good" ? Math.max(...full) : Math.min(...full)) : null);
+      pct = actual === null ? null : stepPct(actual, p.scoring.steps);
+      return [{ q, actual, target, targetCarried: false, pct, months: qm, steps: p.scoring.steps }];
+    }
+    if (rule.period === "quarter" && p?.target != null) {
+      target = p.target;
+      pct = achievement(topic, actual, target);
+    } else if (rule.period === "quarter") {
       // The quarter goal is stored on every month of the quarter (e.g. 30 campaigns, 3,000 baht cap).
       target = targets.length ? (rule.agg === "avg" ? avg(targets) : targets[targets.length - 1]) : null;
       pct = achievement(topic, actual, target);
@@ -142,7 +171,7 @@ export function countedSpan(year: number, hireDate: string | null, today = bangk
   return from <= to && to.startsWith(String(year)) ? { from, to } : undefined;
 }
 
-export async function getCorePerformance(employeeId: number, year: number): Promise<CoreResult> {
+export async function getCorePerformance(employeeId: number, year: number, opts: { live?: boolean } = {}): Promise<CoreResult> {
   const sql = getSql();
   const like = `${year}-%`;
   const rows = await sql<{ topic: string; month_key: string; actual: number | null; target: number | null }[]>`
@@ -170,11 +199,56 @@ export async function getCorePerformance(employeeId: number, year: number): Prom
   if (!assigned.length && emp) assigned = defaultTopicsForTeam(emp.team_id);
   const hr = emp && hrConfigured() ? await getHrEmployeeByEmail(emp.email).catch(() => null) : null;
   const span = countedSpan(year, hr?.hire_date ?? null);
+  const plans = emp ? await quarterPlans(emp.team_id, year) : new Map<string, QuarterPlan>();
   // Keep the KPI sheet's topic order.
-  const out = TOPICS.filter((t) => raw.has(t.id) || assigned.includes(t.id)).map((t) => buildCoreRow(t, raw.get(t.id) ?? [], year, span));
-  const all = out.map((r) => r.avgPct).filter((p): p is number => p !== null);
-  const score = all.length ? Math.min(100, (all.reduce((s, p) => s + p, 0) / all.length) * 100) : null;
-  return { rows: out, score };
+  const out = TOPICS.filter((t) => raw.has(t.id) || assigned.includes(t.id))
+    .map((t) => buildCoreRow(t, raw.get(t.id) ?? [], year, span, plans.get(t.id)));
+
+  // Closed quarters show the numbers frozen at closing (quarter-close.ts).
+  const closedQs = new Set<number>();
+  if (!opts.live) {
+    const frozen = await frozenQuarters(employeeId, year);
+    for (const f of frozen) {
+      closedQs.add(f.quarter);
+      let row = out.find((r) => r.topic.id === f.topic);
+      if (!row) {
+        const td = TOPIC_MAP[f.topic as KpiTopic];
+        if (!td) continue;
+        row = buildCoreRow(td, [], year);
+        out.push(row);
+      }
+      row.quarters = [...row.quarters.filter((x) => x.q !== f.quarter), { ...(f.data as CoreQuarter), closed: true }].sort((a, b) => a.q - b.q);
+      row.avgPct = avg(row.quarters.map((x) => x.pct).filter((p): p is number => p !== null));
+    }
+    for (const q of await closedQuarterSet(year)) closedQs.add(q);
+    // a closed quarter shows only what was frozen
+    for (const row of out) row.quarters = row.quarters.filter((x) => !closedQs.has(x.q) || x.closed);
+  }
+  out.sort((a, b) => TOPICS.indexOf(a.topic) - TOPICS.indexOf(b.topic));
+
+  const quarters = ([1, 2, 3, 4] as const).map((q) => {
+    const ps = out.map((r) => r.quarters.find((x) => x.q === q)?.pct).filter((p): p is number => typeof p === "number");
+    return { q, score: ps.length ? Math.min(100, (ps.reduce((a, b) => a + b, 0) / ps.length) * 100) : null, closed: closedQs.has(q) };
+  });
+  const closedScores = quarters.filter((x) => x.closed && x.score !== null).map((x) => x.score as number);
+  const anyScores = quarters.filter((x) => x.score !== null).map((x) => x.score as number);
+  const pick = closedScores.length ? closedScores : anyScores;
+  const score = pick.length ? pick.reduce((a, b) => a + b, 0) / pick.length : null;
+  return { rows: out, score, quarters };
+}
+
+/** Approved KPI set of a team for the year → topic → quarter → goal + scoring. */
+export async function quarterPlans(teamId: string, year: number): Promise<Map<string, QuarterPlan>> {
+  const out = new Map<string, QuarterPlan>();
+  const rows = await getSql()<{ topic: string; quarter: number; target: number | null; scoring: unknown }[]>`
+    SELECT topic, quarter, target::float AS target, scoring FROM kpi_setup
+    WHERE team_id = ${teamId} AND year = ${year} AND status = 'approved' AND topic IS NOT NULL`.catch(() => []);
+  for (const r of rows) {
+    const m = out.get(r.topic) ?? new Map();
+    m.set(r.quarter, { target: r.target, scoring: parseScoring(r.scoring) });
+    out.set(r.topic, m);
+  }
+  return out;
 }
 
 /* ─── Performance 360 (from HR) ─────────────────────────────────────────── */

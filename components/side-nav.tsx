@@ -31,7 +31,7 @@ type NavItem = {
 const NAV: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/my-performance", label: "My Performance", icon: TrendingUp },
-  { href: "/kpi-setup", label: "ตั้ง KPI", icon: ClipboardCheck },
+  { href: "/kpi-setup", label: "KPI รายไตรมาส", icon: ClipboardCheck },
   { href: "/kpi-entry", label: "บันทึก KPI", icon: Paperclip },
   { href: "/review", label: "360 Review", icon: Users },
   { href: "/attendance", label: "Attendance", icon: CalendarCheck },

@@ -44,7 +44,8 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
         <b>วิธีคิดคะแนน</b> · ทุกหัวข้อแสดงเป็นรายไตรมาส ·
         หัวข้อรายเดือน: % ของแต่ละเดือน = ยอดจริง ÷ เป้า (ยิ่งต่ำยิ่งดี: เป้า ÷ ยอดจริง) <b>ไม่เกิน 100%</b> แล้วเฉลี่ย 3 เดือนเป็น % ของไตรมาส ·
         หัวข้อรายไตรมาส: รวม/เฉลี่ยทั้งไตรมาสแล้วเทียบเป้าไตรมาส ·
-        คะแนนหัวข้อ = เฉลี่ยทุกไตรมาสที่มีข้อมูล · Core Performance = เฉลี่ยทุกหัวข้อ (สูงสุด 100) ·
+        หัวข้อแบบเป็นขั้น (เช่น ค่าเบี้ยปรับ): ยอดทั้งไตรมาสเทียบขั้น ระหว่างขั้นคิดตามสัดส่วน ·
+        คะแนนไตรมาส = เฉลี่ย % ทุก KPI · คะแนนปี = เฉลี่ยไตรมาสที่ปิดแล้ว (ปิดอัตโนมัติวันที่ 10 ของเดือนถัดจากไตรมาส ตัวเลขแช่แข็ง) ·
         เดือนที่ยังไม่ได้ตั้งเป้าใช้เป้าล่าสุดก่อนหน้า (มี *) ·
         <b>เดือนที่ควรมีตัวเลขแต่ว่าง นับเป็น 0</b> (ตั้งแต่เดือนถัดจากเดือนเริ่มงาน ถึงเดือนล่าสุดที่ปิดยอด · ปิดยอดวันที่ 10 ของเดือนถัดไป)
       </Notice>
@@ -57,7 +58,7 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
             <ScoreRing score={core.score} size={120} />
             <div>
               <p className="text-sm text-muted">คะแนน Core Performance ทั้งปี</p>
-              <p className="text-xs text-muted mt-1">เฉลี่ย % ของทุกหัวข้อ · แต่ละหัวข้อ = เฉลี่ย % รายไตรมาส · ไม่เกิน 100</p>
+              <p className="text-xs text-muted mt-1">คะแนนปี = เฉลี่ยคะแนนไตรมาสที่ปิดแล้ว · คะแนนไตรมาส = เฉลี่ย % ของทุก KPI ในไตรมาสนั้น · ไม่เกิน 100</p>
             </div>
             <Link href="/kpi-entry" className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-4 py-2 text-sm hover:border-border-strong">
               <Paperclip className="h-3.5 w-3.5" /> บันทึกตัวเลข + หลักฐาน
@@ -75,7 +76,10 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
                   <tr className="text-left text-xs text-muted">
                     <th className="px-5 py-3 font-normal">หัวข้อ · สูตร · ที่มา</th>
                     {QUARTERS.map((q) => (
-                      <th key={q} className="px-3 py-3 text-right font-normal">Q{q} <span className="text-[10px]">({QUARTER_MONTHS[q - 1]})</span></th>
+                      <th key={q} className="px-3 py-3 text-right font-normal">
+                        Q{q} <span className="text-[10px]">({QUARTER_MONTHS[q - 1]})</span>
+                        {core.quarters.find((x) => x.q === q)?.closed && <span className="ml-1 rounded bg-slate-100 px-1 text-[10px]">ปิดแล้ว</span>}
+                      </th>
                     ))}
                     <th className="px-5 py-3 text-right font-normal min-w-[120px]">เฉลี่ย</th>
                   </tr>
@@ -107,6 +111,9 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
                             {c.target !== null && (
                               <div className="text-[10px] text-muted">เป้า {formatValue(c.target, row.topic.kind)}{c.targetCarried ? "*" : ""}</div>
                             )}
+                            {c.steps && (
+                              <div className="text-[10px] text-muted">ขั้น: {c.steps.map((x) => `${formatValue(x.at, row.topic.kind)}→${x.pct}%`).join(" · ")}</div>
+                            )}
                             <div className="mt-1 text-[10px] leading-snug text-muted" title="ยอดรายเดือน (% ของเดือน)">
                               {c.months.map((m) => (
                                 <div key={m.month} className={m.missing ? "text-red-500" : undefined}>
@@ -123,6 +130,18 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
                       </td>
                     </tr>
                   ))}
+                  <tr className="border-t-2 border-border-strong bg-surface-muted/40">
+                    <td className="px-5 py-3 font-medium">คะแนนไตรมาส <span className="text-[11px] font-normal text-muted">· เฉลี่ย % ทุก KPI</span></td>
+                    {QUARTERS.map((q) => {
+                      const x = core.quarters.find((y) => y.q === q);
+                      return (
+                        <td key={q} className="px-3 py-3 text-right font-semibold" style={{ color: x?.score != null ? scoreColor(x.score) : undefined }}>
+                          {x?.score != null ? Math.round(x.score) : "—"}
+                        </td>
+                      );
+                    })}
+                    <td className="px-5 py-3 text-right font-semibold">{core.score !== null ? Math.round(core.score) : "—"}</td>
+                  </tr>
                 </tbody>
               </table>
             </div>

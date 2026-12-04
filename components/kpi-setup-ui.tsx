@@ -2,11 +2,18 @@
 
 import { useState, useTransition } from "react";
 import { Check, Lock, LockOpen, Pencil, Plus, Save, Send, Trash2, Undo2, X } from "lucide-react";
-import { saveSetupAction, setupStatusAction } from "@/lib/kpi-setup-actions";
+import { recalcQuarterAction, saveSetupAction, setupStatusAction } from "@/lib/kpi-setup-actions";
 import type { SetupAction } from "@/lib/kpi-setup-rules";
 
 export type TopicOption = { id: string; name: string; measure: string; formula: string; source: string };
-export type SetupDraft = { id?: number; team_id: string; topic: string | null; name: string; measure: string; formula: string };
+export type SetupDraft = {
+  id?: number; team_id: string; topic: string | null; name: string; measure: string; formula: string;
+  /** goal this quarter: per month for monthly KPI, per quarter otherwise ("" = use each person's own goal) */
+  target: string;
+  scoring_kind: "ratio" | "steps";
+  /** "3000=100, 4000=50, 5000=0" */
+  steps: string;
+};
 
 const field = "ft-focus w-full rounded-lg border border-border bg-white px-3 py-2 text-sm";
 
@@ -24,7 +31,7 @@ export function SetupForm({ year, quarter, teams, topics, initial, onDone }: {
   initial?: SetupDraft;
   onDone?: () => void;
 }) {
-  const blank: SetupDraft = { team_id: teams[0]?.id ?? "", topic: null, name: "", measure: "", formula: "" };
+  const blank: SetupDraft = { team_id: teams[0]?.id ?? "", topic: null, name: "", measure: "", formula: "", target: "", scoring_kind: "ratio", steps: "" };
   const [d, setD] = useState<SetupDraft>(initial ?? blank);
   const [r, setR] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
@@ -46,6 +53,9 @@ export function SetupForm({ year, quarter, teams, topics, initial, onDone }: {
     fd.set("name", d.name);
     fd.set("measure", d.measure);
     fd.set("formula", d.formula);
+    fd.set("target", d.target);
+    fd.set("scoring_kind", d.scoring_kind);
+    fd.set("steps", d.steps);
     start(async () => {
       const res = await saveSetupAction(fd);
       setR(res.ok ? { ok: true, text: res.message } : { ok: false, text: res.error });
@@ -83,6 +93,22 @@ export function SetupForm({ year, quarter, teams, topics, initial, onDone }: {
       <label className="block text-xs text-muted">สูตรการคำนวณ {linked && <span className="text-muted/70">· มาจากระบบคำนวณคะแนน ({linked.source}) แก้ไม่ได้</span>}
         <textarea className={`${field} mt-1 ${linked ? "bg-surface-muted" : ""}`} rows={2} value={d.formula} readOnly={!!linked} onChange={(e) => setD({ ...d, formula: e.target.value })} required maxLength={2000} />
       </label>
+      <div className="grid gap-3 md:grid-cols-3">
+        <label className="text-xs text-muted">เป้าไตรมาสนี้ <span className="text-muted/70">(KPI รายเดือน = เป้าต่อเดือน · ว่าง = ใช้เป้าของแต่ละคน)</span>
+          <input className={`${field} mt-1`} inputMode="decimal" value={d.target} onChange={(e) => setD({ ...d, target: e.target.value })} placeholder="เช่น 700000" />
+        </label>
+        <label className="text-xs text-muted">คิดเป็น % แบบ
+          <select className={`${field} mt-1`} value={d.scoring_kind} onChange={(e) => setD({ ...d, scoring_kind: e.target.value as SetupDraft["scoring_kind"] })}>
+            <option value="ratio">ยอดจริง ÷ เป้า (ยิ่งน้อยยิ่งดี: เป้า ÷ ยอดจริง) · ไม่เกิน 100%</option>
+            <option value="steps">เป็นขั้น (ยอดทั้งไตรมาส → %) · ระหว่างขั้นคิดตามสัดส่วน</option>
+          </select>
+        </label>
+        {d.scoring_kind === "steps" && (
+          <label className="text-xs text-muted">ขั้นคะแนน <span className="text-muted/70">(ยอด=%, …)</span>
+            <input className={`${field} mt-1`} value={d.steps} onChange={(e) => setD({ ...d, steps: e.target.value })} placeholder="3000=100, 4000=50, 5000=0" required />
+          </label>
+        )}
+      </div>
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={pending} className="inline-flex items-center gap-1.5 rounded-lg bg-[#ff582d] px-4 py-2 text-sm font-medium text-white disabled:opacity-60">
           {d.id ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {d.id ? "บันทึกการแก้ไข" : "เพิ่ม KPI"}
@@ -148,4 +174,26 @@ export function StatusButton({ action, label, id, teamId, year, quarter, tone = 
 
 export function LockedMark() {
   return <Lock className="inline h-3.5 w-3.5 text-muted" aria-label="ล็อก" />;
+}
+
+/** Admin: re-freeze a closed quarter with today's numbers (asks for a reason). */
+export function RecalcButton({ year, quarter, label }: { year: number; quarter: number; label: string }) {
+  const [pending, start] = useTransition();
+  const [r, setR] = useState<{ ok: boolean; text: string } | null>(null);
+  function go() {
+    const note = window.prompt("เหตุผลที่คำนวณไตรมาสนี้ใหม่ (บันทึกไว้) — ตัวเลขทุกคนจะถูกแช่แข็งใหม่ตามข้อมูลวันนี้");
+    if (!note?.trim()) return;
+    start(async () => {
+      const res = await recalcQuarterAction({ year, quarter, note });
+      setR(res.ok ? { ok: true, text: res.message } : { ok: false, text: res.error });
+    });
+  }
+  return (
+    <span className="inline-flex items-center gap-2">
+      <button type="button" onClick={go} disabled={pending} className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs font-medium hover:bg-surface-muted disabled:opacity-60">
+        <Undo2 className="h-3.5 w-3.5" /> {pending ? "กำลังคำนวณ…" : label}
+      </button>
+      <Msg r={r} />
+    </span>
+  );
 }

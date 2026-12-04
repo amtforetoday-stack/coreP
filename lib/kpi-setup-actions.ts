@@ -7,6 +7,7 @@ import { TOPIC_MAP, type KpiTopic } from "./kpi";
 import { getTeam } from "./teams";
 import { ensureSetupTables } from "./kpi-setup";
 import { can, nextStatus, topicPreset, type SetupAction, type SetupStatus } from "./kpi-setup-rules";
+import { parseSteps, RATIO, type Scoring } from "./quarter-score";
 
 export type SetupResult = { ok: true; message: string } | { ok: false; error: string };
 
@@ -38,6 +39,16 @@ export async function saveSetupAction(form: FormData): Promise<SetupResult> {
     formula = p.formula;
     name ||= p.name;
   }
+  // goal for this quarter (per month for monthly KPI, per quarter otherwise) + how it turns into %
+  const targetRaw = clip(form.get("target"), 40).replace(/[,\s฿%]/g, "");
+  const target = targetRaw === "" ? null : Number(targetRaw);
+  if (target !== null && !Number.isFinite(target)) return { ok: false, error: "เป้าต้องเป็นตัวเลข" };
+  let scoring: Scoring = RATIO;
+  if (clip(form.get("scoring_kind"), 10) === "steps") {
+    const steps = parseSteps(clip(form.get("steps"), 500));
+    if (!steps) return { ok: false, error: "ขั้นคะแนนต้องเป็นแบบ 3000=100, 4000=50, 5000=0 (อย่างน้อย 2 ขั้น · % อยู่ระหว่าง 0–100)" };
+    scoring = { kind: "steps", steps };
+  }
   if (!name) return { ok: false, error: "ใส่ชื่อ KPI" };
   if (!measure) return { ok: false, error: "ใส่การวัด KPI (หน่วย / เป้า / ยิ่งมากหรือน้อยยิ่งดี)" };
   if (!formula) return { ok: false, error: "ใส่สูตรการคำนวณ" };
@@ -50,6 +61,7 @@ export async function saveSetupAction(form: FormData): Promise<SetupResult> {
       await sql.begin(async (tx) => {
         const [after] = await tx`
           UPDATE kpi_setup SET team_id = ${teamId}, topic = ${topic}, name = ${name}, measure = ${measure}, formula = ${formula},
+                 target = ${target}, scoring = ${tx.json(scoring)},
                  updated_by = ${s.email}, updated_at = now()
           WHERE id = ${id} AND status = 'draft' RETURNING *`;
         await tx`INSERT INTO kpi_setup_log (setup_id, action, by_email, before, after) VALUES (${id}, 'edit', ${s.email}, ${tx.json(cur)}, ${tx.json(after)})`;
@@ -57,8 +69,8 @@ export async function saveSetupAction(form: FormData): Promise<SetupResult> {
     } else {
       await sql.begin(async (tx) => {
         const [row] = await tx`
-          INSERT INTO kpi_setup (year, quarter, team_id, topic, name, measure, formula, created_by, updated_by)
-          VALUES (${year}, ${quarter}, ${teamId}, ${topic}, ${name}, ${measure}, ${formula}, ${s.email}, ${s.email}) RETURNING *`;
+          INSERT INTO kpi_setup (year, quarter, team_id, topic, name, measure, formula, target, scoring, created_by, updated_by)
+          VALUES (${year}, ${quarter}, ${teamId}, ${topic}, ${name}, ${measure}, ${formula}, ${target}, ${tx.json(scoring)}, ${s.email}, ${s.email}) RETURNING *`;
         await tx`INSERT INTO kpi_setup_log (setup_id, action, by_email, after) VALUES (${row.id}, 'create', ${s.email}, ${tx.json(row)})`;
       });
     }
@@ -67,6 +79,7 @@ export async function saveSetupAction(form: FormData): Promise<SetupResult> {
     throw e;
   }
   revalidatePath("/kpi-setup");
+  revalidatePath("/core-performance");
   return { ok: true, message: id ? "บันทึกการแก้ไขแล้ว" : "เพิ่ม KPI แล้ว (สถานะร่าง)" };
 }
 
@@ -116,6 +129,7 @@ export async function setupStatusAction(input: {
     }
   });
   revalidatePath("/kpi-setup");
+  revalidatePath("/core-performance");
   const msg: Record<typeof action, string> = {
     delete: "ลบแล้ว",
     submit: "ส่งขออนุมัติแล้ว — แก้ไม่ได้จนกว่า Admin จะส่งกลับ",
@@ -124,4 +138,17 @@ export async function setupStatusAction(input: {
     unlock: "ปลดล็อกแล้ว — กลับเป็นร่าง",
   };
   return { ok: true, message: `${msg[action]} (${targets.length} รายการ)` };
+}
+
+/** Admin: freeze the quarter again with today's numbers (after late entries / fixes). Logged. */
+export async function recalcQuarterAction(input: { year: number; quarter: number; note: string }): Promise<SetupResult> {
+  const s = await getSession();
+  if (!s || s.role !== "admin") return { ok: false, error: "เฉพาะ Admin" };
+  const note = (input.note ?? "").trim().slice(0, 1000);
+  if (!note) return { ok: false, error: "ต้องใส่เหตุผล" };
+  const { closeQuarter } = await import("./quarter-close");
+  const r = await closeQuarter(input.year, input.quarter, s.email, note);
+  revalidatePath("/kpi-setup");
+  revalidatePath("/core-performance");
+  return { ok: true, message: `ปิดไตรมาสใหม่แล้ว · ${r.people} คน · ${r.cells} ช่อง` };
 }

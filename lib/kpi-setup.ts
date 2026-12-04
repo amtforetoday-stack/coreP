@@ -12,6 +12,8 @@ export type SetupRow = {
   name: string;
   measure: string;
   formula: string;
+  target: number | null;
+  scoring: unknown;
   status: SetupStatus;
   created_by: string;
   updated_by: string;
@@ -49,6 +51,9 @@ export async function ensureSetupTables() {
       approved_at TIMESTAMPTZ,
       return_note TEXT
     )`;
+  // per-quarter goal + how the KPI turns into % (quarter-score.ts)
+  await sql`ALTER TABLE kpi_setup ADD COLUMN IF NOT EXISTS target NUMERIC`;
+  await sql`ALTER TABLE kpi_setup ADD COLUMN IF NOT EXISTS scoring JSONB`;
   await sql`CREATE UNIQUE INDEX IF NOT EXISTS kpi_setup_topic_uq ON kpi_setup (year, quarter, team_id, topic) WHERE topic IS NOT NULL`;
   await sql`CREATE INDEX IF NOT EXISTS kpi_setup_yq ON kpi_setup (year, quarter)`;
   await sql`
@@ -79,7 +84,7 @@ export async function listSetup(year: number, quarter: number, scope: { all: boo
   const sql = getSql();
   if (!scope.all && !scope.teamId) return [];
   const rows = await sql<SetupRow[]>`
-    SELECT id::int, year, quarter, team_id, topic, name, measure, formula, status, created_by, updated_by,
+    SELECT id::int, year, quarter, team_id, topic, name, measure, formula, target::float AS target, scoring, status, created_by, updated_by,
            ${sql.unsafe(BKK("updated_at"))} AS updated_at, submitted_by, approved_by,
            ${sql.unsafe(BKK("approved_at"))} AS approved_at, return_note
     FROM kpi_setup

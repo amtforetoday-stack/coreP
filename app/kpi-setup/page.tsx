@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronLeft, ChevronRight, ClipboardCheck, History, Plus } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, ClipboardCheck, History, Lock, Plus } from "lucide-react";
 import { getViewer } from "@/lib/demo";
 import { TOPICS, type KpiTopic } from "@/lib/kpi";
 import { TEAMS, getTeam } from "@/lib/teams";
@@ -9,7 +9,14 @@ import { listSetup, listSetupLog, setupScope, type SetupRow } from "@/lib/kpi-se
 import { STATUS_LABEL, can, topicPreset } from "@/lib/kpi-setup-rules";
 import { DemoNotice, Notice, PageHeader } from "@/components/perf-ui";
 import { Badge } from "@/components/ui";
-import { EditRow, LockedMark, SetupForm, StatusButton, type TopicOption } from "@/components/kpi-setup-ui";
+import { EditRow, LockedMark, RecalcButton, SetupForm, StatusButton, type TopicOption } from "@/components/kpi-setup-ui";
+import { formatValue, TOPIC_MAP } from "@/lib/kpi";
+import { formatSteps, parseScoring, quarterCloseAt } from "@/lib/quarter-score";
+import { closeInfo } from "@/lib/quarter-store";
+import { quarterOverview } from "@/lib/quarter-overview";
+
+const pctText = (p: number | null) => (p === null ? "—" : `${Math.round(p * 100)}%`);
+const pctColor = (p: number | null) => (p === null ? "text-muted" : p >= 0.8 ? "text-emerald-700" : p >= 0.5 ? "text-amber-700" : "text-rose-700");
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +36,19 @@ export default async function KpiSetupPage({ searchParams }: { searchParams: Pro
   const next = q === 4 ? { year: year + 1, q: 1 } : { year, q: q + 1 };
 
   const scope = await setupScope(v);
-  const [rows, log] = await Promise.all([listSetup(year, q, scope), scope.all ? listSetupLog(year, q) : Promise.resolve([])]);
+  const [rows, log, closed, people] = await Promise.all([
+    listSetup(year, q, scope),
+    scope.all ? listSetupLog(year, q) : Promise.resolve([]),
+    closeInfo(year, q),
+    // C-Level / Admin see everyone (or the picked team); others only themselves
+    quarterOverview(year, q, scope.all ? { teamId: sp.team && getTeam(sp.team) ? sp.team : null } : { employeeId: v.employeeId ?? null }),
+  ]);
+  const closeAt = quarterCloseAt(year, q);
+  const closeDate = closeAt.toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", year: "numeric" });
+  const teamsWithKpi = new Set(rows.map((r) => r.team_id));
+  const teamsApproved = [...teamsWithKpi].filter((t) => rows.filter((r) => r.team_id === t).every((r) => r.status === "approved"));
+  const emptyCells = people.reduce((s2, p) => s2 + p.empty, 0);
+  const peopleWithEmpty = people.filter((p) => p.empty > 0).length;
   const canSet = can(v.role, "edit", "draft");
   const isAdmin = v.role === "admin";
 
@@ -50,9 +69,9 @@ export default async function KpiSetupPage({ searchParams }: { searchParams: Pro
     <div className="mx-auto max-w-[1400px] px-6 py-8">
       <DemoNotice demoOf={v.demoOf} email={v.email} />
       <PageHeader
-        eyebrow="ตั้ง KPI · C-Level ตั้ง · Admin อนุมัติ"
-        title={`ตั้ง KPI รายทีม Q${q} / ${year}`}
-        subtitle="ทีม · Quarter · ชื่อ KPI · การวัด KPI · สูตรการคำนวณ"
+        eyebrow="KPI รายไตรมาส · จบทีละไตรมาส"
+        title={`Q${q} / ${year}`}
+        subtitle="1 ตั้ง KPI + เป้า + วิธีคิด % → 2 เก็บตัวเลข → 3 ปิดไตรมาส (อัตโนมัติวันที่ 10 ของเดือนถัดไป) · คะแนนไตรมาส = เฉลี่ย % ของทุก KPI · คะแนนปี = เฉลี่ยไตรมาสที่ปิดแล้ว"
         right={
           <div className="flex items-center gap-2 text-sm">
             <Link href={href(prev)} className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-3 py-1.5"><ChevronLeft className="h-4 w-4" /> Q{prev.q}/{prev.year}</Link>
@@ -60,6 +79,36 @@ export default async function KpiSetupPage({ searchParams }: { searchParams: Pro
           </div>
         }
       />
+
+      <div className="mb-6 grid gap-3 md:grid-cols-3">
+        {[
+          {
+            n: 1, title: "ตั้ง KPI", done: teamsWithKpi.size > 0 && teamsApproved.length === teamsWithKpi.size,
+            text: teamsWithKpi.size ? `อนุมัติแล้ว ${teamsApproved.length}/${teamsWithKpi.size} ทีม` : "ยังไม่ได้ตั้ง",
+            sub: "C-Level ตั้ง KPI · เป้า · วิธีคิด % → Admin อนุมัติ → ล็อก",
+          },
+          {
+            n: 2, title: "เก็บตัวเลข", done: emptyCells === 0 && people.length > 0,
+            text: people.length ? (emptyCells ? `ยังว่าง ${emptyCells} ช่อง · ${peopleWithEmpty} คน (นับเป็น 0)` : "ครบทุกช่อง") : "ยังไม่มีตัวเลข",
+            sub: "ดึงอัตโนมัติจากระบบ + กรอกเองพร้อมหลักฐานที่ /kpi-entry",
+          },
+          {
+            n: 3, title: "ปิดไตรมาส", done: !!closed,
+            text: closed ? `ปิดแล้ว ${closed.closed_at} · ${closed.closed_by === "auto" ? "อัตโนมัติ" : closed.closed_by.split("@")[0]}` : `ปิดอัตโนมัติ ${closeDate}`,
+            sub: closed ? "ตัวเลขถูกแช่แข็ง · คะแนนไม่เปลี่ยนแล้ว" : "วันนั้นระบบแช่แข็งตัวเลข ช่องที่ยังว่าง = 0",
+          },
+        ].map((st) => (
+          <div key={st.n} className={`ft-card p-4 ${st.done ? "border-emerald-200" : ""}`}>
+            <div className="flex items-center gap-2 text-sm font-medium">
+              {st.done ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : st.n === 3 ? <Lock className="h-4 w-4 text-muted" /> : <CircleDashed className="h-4 w-4 text-muted" />}
+              {st.n}. {st.title}
+            </div>
+            <p className={`mt-1 text-sm ${st.done ? "text-emerald-700" : ""}`}>{st.text}</p>
+            <p className="mt-1 text-[11px] text-muted">{st.sub}</p>
+            {st.n === 3 && closed && isAdmin && <div className="mt-2"><RecalcButton year={year} quarter={q} label="คำนวณไตรมาสนี้ใหม่" /></div>}
+          </div>
+        ))}
+      </div>
 
       <Notice>
         C-Level ตั้ง KPI ของแต่ละทีม แล้วกด &ldquo;ส่งขออนุมัติ&rdquo; → Admin อนุมัติ → <b>ล็อก</b> C-Level แก้เองไม่ได้อีก
@@ -121,6 +170,7 @@ export default async function KpiSetupPage({ searchParams }: { searchParams: Pro
                         <th className="px-4 py-2 font-normal min-w-[180px]">ชื่อ KPI</th>
                         <th className="px-4 py-2 font-normal min-w-[240px]">การวัด KPI</th>
                         <th className="px-4 py-2 font-normal min-w-[280px]">สูตรการคำนวณ</th>
+                        <th className="px-4 py-2 font-normal min-w-[160px]">เป้า · คิด %</th>
                         <th className="px-4 py-2 font-normal">สถานะ</th>
                         {scope.all && <th className="px-4 py-2 font-normal" />}
                       </tr>
@@ -136,6 +186,18 @@ export default async function KpiSetupPage({ searchParams }: { searchParams: Pro
                           </td>
                           <td className="px-4 py-3 whitespace-pre-line">{r.measure}</td>
                           <td className="px-4 py-3 whitespace-pre-line">{r.formula}</td>
+                          <td className="px-4 py-3 text-xs">
+                            {(() => {
+                              const sc = parseScoring(r.scoring);
+                              const kind = r.topic ? TOPIC_MAP[r.topic as KpiTopic]?.kind : undefined;
+                              return (
+                                <>
+                                  <p>{r.target !== null ? `เป้า ${kind ? formatValue(r.target, kind) : r.target.toLocaleString("en-US")}` : "เป้าของแต่ละคน"}</p>
+                                  <p className="mt-0.5 text-muted">{sc.kind === "steps" ? `เป็นขั้น: ${formatSteps(sc.steps)}` : "ยอดจริง ÷ เป้า"}</p>
+                                </>
+                              );
+                            })()}
+                          </td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             <Badge tone={TONE[r.status]}>{r.status === "approved" && <LockedMark />} {STATUS_LABEL[r.status]}</Badge>
                             {r.status === "approved" && r.approved_by && <p className="mt-1 text-[11px] text-muted">{r.approved_by.split("@")[0]} · {r.approved_at}</p>}
@@ -146,7 +208,11 @@ export default async function KpiSetupPage({ searchParams }: { searchParams: Pro
                               <div className="flex flex-col items-start gap-1.5">
                                 {can(v.role, "edit", r.status) && (
                                   <EditRow year={year} quarter={q} teams={teams} topics={topics}
-                                    initial={{ id: r.id, team_id: r.team_id, topic: r.topic, name: r.name, measure: r.measure, formula: r.formula }} />
+                                    initial={(() => {
+                                      const sc = parseScoring(r.scoring);
+                                      return { id: r.id, team_id: r.team_id, topic: r.topic, name: r.name, measure: r.measure, formula: r.formula,
+                                        target: r.target === null ? "" : String(r.target), scoring_kind: sc.kind, steps: sc.kind === "steps" ? formatSteps(sc.steps) : "" };
+                                    })()} />
                                 )}
                                 {can(v.role, "submit", r.status) && <StatusButton action="submit" label="ส่งขออนุมัติ" id={r.id} />}
                                 {can(v.role, "approve", r.status) && <StatusButton action="approve" label="อนุมัติ" id={r.id} tone="primary" />}
@@ -166,6 +232,38 @@ export default async function KpiSetupPage({ searchParams }: { searchParams: Pro
           );
         })}
       </div>
+
+      <section className="ft-card mt-8 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
+          <h2 className="font-medium">ผลไตรมาส Q{q}/{year} {closed ? "· ปิดแล้ว" : "· ยังไม่ปิด (ตัวเลขยังเปลี่ยนได้)"}</h2>
+          <span className="text-xs text-muted">คะแนนไตรมาส = เฉลี่ย % ของทุก KPI · ช่องว่าง = 0</span>
+        </div>
+        {people.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-muted">ยังไม่มีตัวเลขในไตรมาสนี้</p>
+        ) : (
+          <table className="w-full text-sm">
+            <tbody>
+              {people.map((p) => (
+                <tr key={p.id} className="border-t border-border first:border-t-0 align-top">
+                  <td className="px-4 py-2 whitespace-nowrap text-xs text-muted">{getTeam(p.team_id)?.name ?? p.team_id}</td>
+                  <td className="px-4 py-2 whitespace-nowrap">{p.name}</td>
+                  <td className={`px-4 py-2 text-right font-semibold ${pctColor(p.score === null ? null : p.score / 100)}`}>{p.score === null ? "—" : Math.round(p.score)}</td>
+                  <td className="px-4 py-2 text-xs">
+                    <div className="flex flex-wrap gap-x-3 gap-y-1">
+                      {p.kpis.map((k) => (
+                        <span key={k.topic}>
+                          {k.label} <b className={pctColor(k.pct)}>{pctText(k.pct)}</b>
+                          {k.empty > 0 && <span className="text-rose-600"> · ว่าง {k.empty}</span>}
+                        </span>
+                      ))}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
 
       {scope.all && (
         <section className="ft-card mt-8 overflow-hidden">
