@@ -17,9 +17,22 @@ import { syncServiceRevenue, type ParcRow, type ServiceTeamKey, type TeamRevenue
  */
 
 export const AM_TOPIC = "management_fee";
+export const AM_RETENTION_TOPIC = "portfolio_retention";
+/**
+ * AM rules change at Q4 2026 (doc "AM Core Team Performance — วิธีคำนวณ", 3 Dec 2026):
+ * Senior = team level (Service Fee = own + members' actual vs own reduced goal + members' goals;
+ * Retention = whole team's portfolio). Q3 Retention comes from the Sheet; the engine only fills gaps.
+ */
+export const AM_Q4_FROM = "2026-10";
+export const AM_RETENTION_FROM = "2026-07";
+export const AM_RETENTION_GOAL = 90;
 export const PPM_TOPIC = "churn_rate";
 
-/** Jan–Mar 2026 were entered by hand from the old sheet (different definition) — never overwritten. */
+/**
+ * Jan–Mar 2026 come from the Core Performance 2026 Sheet (imported 2026-12-04). Syncs only fill
+ * months before AM_SYNC_FROM that the Sheet left empty — they never overwrite those (user 2026-12-04:
+ * "อัปเดททุกช่องว่างให้มีข้อมูล"). From AM_SYNC_FROM on, the source systems own the numbers.
+ */
 export const AM_SYNC_FROM = "2026-04";
 
 export function monthsOf(year: number, lastMonth: number): string[] {
@@ -28,7 +41,13 @@ export function monthsOf(year: number, lastMonth: number): string[] {
 
 type Sql = ReturnType<typeof getSql>;
 
-export async function upsertKpi(sql: Sql, table: "kpi_actuals" | "kpi_targets", id: number, topic: string, mk: string, value: number) {
+export async function upsertKpi(sql: Sql, table: "kpi_actuals" | "kpi_targets", id: number, topic: string, mk: string, value: number, opts: { fillOnly?: boolean } = {}) {
+  const fillOnly = opts.fillOnly || mk < AM_SYNC_FROM;
+  if (fillOnly) {
+    if (table === "kpi_actuals") await sql`INSERT INTO kpi_actuals (employee_id, topic, month_key, value) VALUES (${id}, ${topic}, ${mk}, ${value}) ON CONFLICT (employee_id, topic, month_key) DO NOTHING`;
+    else await sql`INSERT INTO kpi_targets (employee_id, topic, month_key, value) VALUES (${id}, ${topic}, ${mk}, ${value}) ON CONFLICT (employee_id, topic, month_key) DO NOTHING`;
+    return;
+  }
   if (table === "kpi_actuals") {
     await sql`
       INSERT INTO kpi_actuals (employee_id, topic, month_key, value) VALUES (${id}, ${topic}, ${mk}, ${value})
@@ -81,14 +100,28 @@ async function syncAm(engine: AmEngineResult, months: string[]): Promise<AmSyncR
   const counted = roster.filter((r) => months.some((mk) => r.goal(mk) > 0));
   const { ids, added } = await employeeIds(sql, counted.map((r) => r.email), "account");
 
+  // From Q4 a Senior's row is the whole team: members' actual and goals added up (incl. the Senior's own)
+  const teamOf = new Map<string, string[]>(); // `${lead}|${mk}` → members
+  for (const t of engine.amTeams) if (t.lead && t.mk >= AM_Q4_FROM) teamOf.set(`${t.lead}|${t.mk}`, t.members);
+  const byEmail = new Map(roster.map((r) => [r.email, r] as const));
+  const goalOf = (email: string, mk: string) => {
+    const team = teamOf.get(`${email}|${mk}`);
+    if (!team) return byEmail.get(email)?.goal(mk) ?? 0;
+    return team.reduce((s, m) => s + Math.max(0, byEmail.get(m)?.goal(mk) ?? 0), 0);
+  };
+  const actualOf = (email: string, mk: string) => {
+    const team = teamOf.get(`${email}|${mk}`);
+    return (team ?? [email]).reduce((s, m) => s + (actual.get(m)?.get(mk) ?? 0), 0);
+  };
+
   let rows = 0;
   const skipped: string[] = [];
   for (const am of roster) {
     const id = ids.get(am.email);
-    const all = months.map((mk) => [mk, am.goal(mk)] as const);
+    const all = months.map((mk) => [mk, am.goal(mk) > 0 ? goalOf(am.email, mk) : 0] as const);
     if (id) {
       // months the dashboard does not count for this person → no Core P row either
-      const off = all.filter(([, g]) => g <= 0).map(([mk]) => mk);
+      const off = all.filter(([mk, g]) => g <= 0 && mk >= AM_SYNC_FROM).map(([mk]) => mk); // never drop Sheet months
       if (off.length) {
         await sql`DELETE FROM kpi_actuals WHERE employee_id = ${id} AND topic = ${AM_TOPIC} AND month_key IN ${sql(off)}`;
         await sql`DELETE FROM kpi_targets WHERE employee_id = ${id} AND topic = ${AM_TOPIC} AND month_key IN ${sql(off)}`;
@@ -98,12 +131,46 @@ async function syncAm(engine: AmEngineResult, months: string[]): Promise<AmSyncR
     if (!goals.length) continue;
     if (!id) { skipped.push(am.email); continue; }
     for (const [mk, goal] of goals) {
-      await upsertKpi(sql, "kpi_actuals", id, AM_TOPIC, mk, Math.round(actual.get(am.email)?.get(mk) ?? 0));
+      await upsertKpi(sql, "kpi_actuals", id, AM_TOPIC, mk, Math.round(actualOf(am.email, mk)));
       await upsertKpi(sql, "kpi_targets", id, AM_TOPIC, mk, goal);
       rows++;
     }
   }
   return { rows, months, ams: roster.length, skipped, added };
+}
+
+/**
+ * AM Portfolio Retention (Active ÷ Active+Inactive of the portfolio) for closed months from Q3 2026.
+ * Q3: the Sheet's numbers stand, the engine only fills people the Sheet left out.
+ * Q4+: engine, and a Senior gets the whole team's retention.
+ */
+async function syncAmRetention(engine: AmEngineResult, months: string[]): Promise<{ rows: number }> {
+  const sql = getSql();
+  const want = new Set(months.filter((mk) => mk >= AM_RETENTION_FROM));
+  const teamRate = new Map<string, { active: number; inactive: number }>();
+  for (const t of engine.amTeams) if (t.lead && !t.provisional && t.mk >= AM_Q4_FROM) teamRate.set(`${t.lead}|${t.mk}`, t);
+  const recs = engine.amRetention.filter((r) => !r.provisional && want.has(r.mk))
+    .map((r) => ({ ...r, ...(teamRate.get(`${r.email}|${r.mk}`) ?? {}) }))
+    .filter((r) => r.active + r.inactive > 0);
+  const { ids } = await employeeIds(sql, recs.map((r) => r.email), "account");
+  // a month the dashboard does not count for this AM (left / not started) → no Retention row either
+  const goal = new Map(engine.roster.map((r) => [r.email, r.goal] as const));
+  let rows = 0;
+  for (const r of recs) {
+    const id = ids.get(r.email);
+    if (!id) continue;
+    if (r.mk >= AM_Q4_FROM && !((goal.get(r.email)?.(r.mk) ?? 0) > 0)) {
+      await sql`DELETE FROM kpi_actuals WHERE employee_id = ${id} AND topic = ${AM_RETENTION_TOPIC} AND month_key = ${r.mk}`;
+      await sql`DELETE FROM kpi_targets WHERE employee_id = ${id} AND topic = ${AM_RETENTION_TOPIC} AND month_key = ${r.mk}`;
+      continue;
+    }
+    const fillOnly = r.mk < AM_Q4_FROM;
+    const rate = Math.round((r.active / (r.active + r.inactive)) * 10000) / 100;
+    await upsertKpi(sql, "kpi_actuals", id, AM_RETENTION_TOPIC, r.mk, rate, { fillOnly });
+    await upsertKpi(sql, "kpi_targets", id, AM_RETENTION_TOPIC, r.mk, AM_RETENTION_GOAL, { fillOnly });
+    rows++;
+  }
+  return { rows };
 }
 
 /** PPM: churn % for every closed month a PPM held projects in. Targets stay with /kpi-quarter. */
@@ -125,20 +192,21 @@ async function syncPpm(engine: AmEngineResult, months: string[]): Promise<PpmSyn
 
 /** Run the dashboard engine once and write AM + PPM numbers for closed months of `year`. */
 export async function syncDashboardKpis(opts: { year?: number; provider?: TabProvider; parc?: ParcRow[] } = {}): Promise<{
-  am: AmSyncResult; ppm: PpmSyncResult; services: Record<ServiceTeamKey, TeamRevenueResult>;
+  am: AmSyncResult; retention: { rows: number }; ppm: PpmSyncResult; services: Record<ServiceTeamKey, TeamRevenueResult>;
 }> {
   const today = bangkokToday();
   const [ty, tm] = today.split("-").map(Number);
   const y = opts.year ?? ty;
   const lastMonth = y < ty ? 12 : tm - 1;
-  const months = lastMonth < 1 ? [] : monthsOf(y, lastMonth).filter((mk) => mk >= AM_SYNC_FROM);
+  const months = lastMonth < 1 ? [] : monthsOf(y, lastMonth);
 
   const engine = await runAmEngine(opts.provider ?? dashboardTab);
   const am = await syncAm(engine, months);
   // PPM months must also be closed on the dashboard (billing summarised), not just past
   const ppmMonths = months.filter((mk) => !!engine.lastClosedMonth && mk <= engine.lastClosedMonth);
   const ppm = await syncPpm(engine, ppmMonths);
+  const retention = await syncAmRetention(engine, ppmMonths);
   // SEO / Influencer revenue use the same engine run; a PARC read failure must not undo AM/PPM
   const services = await syncServiceRevenue(engine, months, opts.parc);
-  return { am, ppm, services };
+  return { am, retention, ppm, services };
 }

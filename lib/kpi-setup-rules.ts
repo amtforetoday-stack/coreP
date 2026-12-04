@@ -46,7 +46,7 @@ export function topicPreset(topic: KpiTopic): { name: string; measure: string; f
   const d = TOPIC_MAP[topic];
   const r = TOPIC_RULES[topic];
   const goal = `${d.direction === "down_good" ? "ไม่เกิน" : "เป้า"} ${formatValue(d.defaultGoal, d.kind)}${d.kind === "currency" ? " บาท" : ""}`;
-  const period = r.period === "quarter" ? "วัดเป็นไตรมาส" : `วัดรายเดือน · ไตรมาส = ${r.agg === "sum" ? "รวม" : "เฉลี่ย"} 3 เดือน`;
+  const period = r.agg === "last" ? "วัดเป็นไตรมาส (ใช้เดือนล่าสุดที่ปิดยอด)" : r.period === "quarter" ? "วัดเป็นไตรมาส" : `วัดรายเดือน · ไตรมาส = ${r.agg === "sum" ? "รวม" : "เฉลี่ย"} 3 เดือน`;
   return {
     name: d.label,
     measure: `${KIND[d.kind]} · ${DIR[d.direction]} · ${goal} · ${period}`,

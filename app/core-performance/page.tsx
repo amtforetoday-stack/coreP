@@ -85,7 +85,7 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
                       <td className="px-5 py-3 min-w-[280px] max-w-[360px]">
                         <div className="font-medium">{row.topic.shortLabel ?? row.topic.label}</div>
                         <div className="text-[11px] text-muted">
-                          {row.topic.direction === "down_good" ? "ยิ่งต่ำยิ่งดี" : "ยิ่งสูงยิ่งดี"} · {row.rule.period === "quarter" ? "วัดรายไตรมาส" : "วัดรายเดือน → เฉลี่ยไตรมาส"}
+                          {row.topic.direction === "down_good" ? "ยิ่งต่ำยิ่งดี" : "ยิ่งสูงยิ่งดี"} · {row.rule.agg === "last" ? "วัดรายไตรมาส · ใช้เดือนล่าสุดที่ปิดยอด" : row.rule.period === "quarter" ? "วัดรายไตรมาส" : "วัดรายเดือน → เฉลี่ยไตรมาส"}
                         </div>
                         <div className="mt-1 text-[11px] leading-snug text-muted">สูตร: {row.rule.formula}</div>
                         <div className="mt-1">

@@ -1,7 +1,7 @@
 import { getSql } from "./pg";
 import { hrSql, isIntern } from "./hr";
 import { bangkokToday } from "./attendance-score";
-import { AM_SYNC_FROM, employeeIds, monthsOf, upsertKpi } from "./am";
+import { employeeIds, monthsOf, upsertKpi } from "./am";
 import { actuals } from "./talent-kpi.vendor";
 
 /**
@@ -65,7 +65,7 @@ export async function syncTalentKpis(opts: { year?: number } = {}): Promise<Tale
   const [ty, tm] = today.split("-").map(Number);
   const y = opts.year ?? ty;
   const lastMonth = y < ty ? 12 : tm - 1;
-  const months = lastMonth < 1 ? [] : monthsOf(y, lastMonth).filter((mk) => mk >= AM_SYNC_FROM);
+  const months = lastMonth < 1 ? [] : monthsOf(y, lastMonth);
   if (!months.length) return { rows: 0, people: [], added: [], months: [] };
 
   const figures = await talentMonths(months);

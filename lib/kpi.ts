@@ -13,6 +13,7 @@
 export type KpiTopic =
   // Core shared
   | "churn_rate"
+  | "portfolio_retention"
   | "qcs"
   | "kpi_hit_100"
   // Account / Ad revenue levers
@@ -69,13 +70,15 @@ export type TopicRule = {
   source: string;
   period: "month" | "quarter";
   /** How 3 months roll into the quarter's actual/target shown in the table. */
-  agg: "sum" | "avg";
+  /** last = the newest month that has a number (Portfolio Retention: last closed month, not an average). */
+  agg: "sum" | "avg" | "last";
   auto: boolean;
   autoTeams?: string[];
 };
 
 export const TOPIC_RULES: Record<KpiTopic, TopicRule> = {
   churn_rate: { formula: "โปรเจกต์ Inactive ÷ (Active + Inactive) × 100 ของเดือนที่ปิดแล้ว", source: "ทีม Ad: Dashboard PPM (PEAK) อัตโนมัติ · ทีมอื่นกรอกเอง", period: "month", agg: "avg", auto: true, autoTeams: ["ad"] },
+  portfolio_retention: { formula: "ลูกค้าที่ยังมีบิล (Active) ÷ ลูกค้าทั้งพอร์ต (Active + Inactive) ของเดือนล่าสุดที่ปิดยอด · ฐาน = ลูกค้า Active/Pending ก่อนเริ่มไตรมาส + ลูกค้าใหม่ในไตรมาส · ไม่รวม Project Based · Senior = ลูกค้าทั้งทีม", source: "ก.ค.–ก.ย. จาก Sheet · ตั้งแต่ ต.ค. AM Core Perf (PEAK) อัตโนมัติ", period: "quarter", agg: "last", auto: true, autoTeams: ["account"] },
   qcs: { formula: "คะแนนความพึงพอใจลูกค้ารายไตรมาส (%) เทียบเป้า", source: "กรอกเอง + แนบหลักฐาน", period: "quarter", agg: "avg", auto: false },
   kpi_hit_100: { formula: "จำนวนลูกค้าในทีมที่ทำ KPI ได้ 100% ÷ ลูกค้าทั้งหมดในทีม × 100", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "avg", auto: false },
   media_spending: { formula: "ยอด Media spend รวมของลูกค้าที่ดูแลในเดือน (บาท)", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "sum", auto: false },
@@ -109,6 +112,7 @@ export function isAutoTopic(topic: KpiTopic, teamId: string | null | undefined):
 export const TOPICS: TopicDef[] = [
   // — Account / Performance shared —
   { id: "churn_rate", label: "Churn Rate", kind: "percent", defaultGoal: 10, direction: "down_good", accent: "deep", note: "ไม่เกิน 10%" },
+  { id: "portfolio_retention", label: "Portfolio Retention", shortLabel: "Retention", kind: "percent", defaultGoal: 90, direction: "up_good", accent: "deep", note: "AM ตั้งแต่ Q3 2026 (แทน Churn Rate) · เป้า ≥ 90%" },
   { id: "media_spending", label: "Media Spending", kind: "currency", defaultGoal: 700000, direction: "up_good", accent: "mid", note: "มาตรฐาน 700k (ECPPM 750k · LGPPM 900k)" },
   { id: "management_fee", label: "Service Fee (AM)", shortLabel: "Service Fee", kind: "currency", defaultGoal: 400000, direction: "up_good", accent: "light", note: "ค่าบริการจาก PEAK ไม่รวม Media/Outsource/Promotion · ดึงอัตโนมัติ" },
   { id: "content_fee", label: "Content Fee", kind: "currency", defaultGoal: 500000, direction: "up_good", accent: "mid" },
@@ -179,7 +183,9 @@ export function defaultTopicsForTeam(teamId: string): KpiTopic[] {
     case "sales":
       return ["non_media_quotation", "total_quotation", "kickoff_new_project"];
     case "account":
-      return ["churn_rate", "media_spending", "management_fee"];
+      // Q1: Churn + Media Spending + Service Fee · Q2: Churn + Service Fee · Q3–Q4: Retention + Service Fee
+      // (each quarter only shows the topics that have numbers)
+      return ["management_fee", "portfolio_retention", "churn_rate", "media_spending"];
     case "marketing":
       return ["marketing_leads", "marketing_get_brief"];
     case "ad":

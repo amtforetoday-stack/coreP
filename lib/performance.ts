@@ -81,7 +81,8 @@ export function buildCoreRow(topic: TopicDef, raw: { month: string; actual: numb
     months.push({ month: mk, actual, target, targetCarried: own === null && target !== null, pct: achievement(topic, actual, target) });
   }
 
-  const agg = rule.agg === "sum" ? sum : avg;
+  const last = (xs: number[]) => xs[xs.length - 1];
+  const agg = rule.agg === "sum" ? sum : rule.agg === "last" ? last : avg;
   const quarters: CoreQuarter[] = ([1, 2, 3, 4] as const).flatMap((q) => {
     const qm = months.filter((m) => Math.ceil(Number(m.month.slice(5)) / 3) === q && m.actual !== null);
     if (!qm.length) return [];
@@ -91,7 +92,7 @@ export function buildCoreRow(topic: TopicDef, raw: { month: string; actual: numb
     let pct: number | null;
     if (rule.period === "quarter") {
       // The quarter goal is stored on every month of the quarter (e.g. 30 campaigns, 3,000 baht cap).
-      target = targets.length ? (rule.agg === "sum" ? targets[targets.length - 1] : avg(targets)) : null;
+      target = targets.length ? (rule.agg === "avg" ? avg(targets) : targets[targets.length - 1]) : null;
       pct = achievement(topic, actual, target);
     } else {
       target = agg(targets);

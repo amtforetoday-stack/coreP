@@ -28,6 +28,13 @@ export type AmEngineResult = {
   roster: { email: string; name: string; team: string | null; goal: (mk: string) => number }[];
   /** PPM "Active Rate" per person per closed month (the dashboard's สรุป Account Status → PPM page). */
   ppm: PpmMonth[];
+  /**
+   * AM Portfolio Retention per closed month, as the dashboard's Account Status view computes it
+   * (cmEntityPeriodFigures over the quarter): one row per AM, plus one per team (key = the team's
+   * Senior, members = everyone in the team incl. the Senior).
+   */
+  amRetention: { email: string; mk: string; provisional: boolean; active: number; inactive: number; rate: number | null }[];
+  amTeams: { mk: string; provisional: boolean; team: string; lead: string | null; members: string[]; active: number; inactive: number; rate: number | null }[];
   /** Last month the dashboard counts as closed (billing summarised). */
   lastClosedMonth: string | null;
   /** Service type (SEO, Content, Influ, MKT Fee, …) → month → revenue, by the dashboard's rules, all people. */
@@ -93,7 +100,7 @@ export async function runAmEngine(provider: TabProvider): Promise<AmEngineResult
     .replace(
       /window\.retryFetch = loadAmCorePerf;[^\n]*\n\s*loadAmCorePerf\(\);/,
       "window.__core = { get amOrgMap() { return amOrgMap; }, computeGoal }; window.__load = loadAmCorePerf;" +
-        " window.__cm = { cmQuarterRecords, ppmEntityPeriodFigures, ppmDeptContext, get PPM_TEAMS() { return PPM_TEAMS; }," +
+        " window.__cm = { cmQuarterRecords, ppmEntityPeriodFigures, ppmDeptContext, cmEntityPeriodFigures, buildRosterTeams, teamLeadKey, get PPM_TEAMS() { return PPM_TEAMS; }," +
         " get lastCompleteMonthKey() { return lastCompleteMonthKey; } };",
     );
   if (!patched.includes("window.__perfs") || !patched.includes("window.__core") || !patched.includes("window.__svcLines") || !patched.includes("window.__svcCredits")) {
@@ -206,6 +213,9 @@ export async function runAmEngine(provider: TabProvider): Promise<AmEngineResult
     cmQuarterRecords: (qk: string) => unknown[];
     ppmEntityPeriodFigures: (nicks: string[], recs: unknown[]) => Fig;
     ppmDeptContext: (recs: unknown[]) => { inTeam: Record<string, string[]> };
+    cmEntityPeriodFigures: (amKeys: string[], recs: unknown[], personKey?: string) => Fig & { perMonth: { inactive?: Set<string> }[] };
+    buildRosterTeams: (months: string[]) => Record<string, string[]>;
+    teamLeadKey: (team: string, memberKeys: string[]) => string | null;
     lastCompleteMonthKey: string | null;
   };
   // shared.js: nickEmailMap[lower-cased nickname] = pp-empinfo row with .email
@@ -234,5 +244,30 @@ export async function runAmEngine(provider: TabProvider): Promise<AmEngineResult
     }
   }
 
-  return { actual, roster, ppm, lastClosedMonth: last, byService, serviceLines, serviceCredits };
+  // ── AM Portfolio Retention: per person and per team, per closed month of each quarter ──
+  const amRetention: AmEngineResult["amRetention"] = [];
+  const amTeams: AmEngineResult["amTeams"] = [];
+  if (last) {
+    const ly = Number(last.slice(0, 4));
+    for (const y of [ly - 1, ly]) for (const q of [1, 2, 3, 4]) {
+      const recs = cm.cmQuarterRecords(`${y}-Q${q}`) as { mk: string; am: unknown }[];
+      if (!recs.some((r) => r.am)) continue;
+      const teams = cm.buildRosterTeams(recs.map((r) => r.mk));
+      const row = (fig: Fig) => fig.perMonth.map((m) => ({ provisional: !!m.provisional,
+        mk: m.mk, active: m.active.size, inactive: m.total - m.active.size,
+        rate: m.total > 0 ? (m.active.size / m.total) * 100 : null,
+      }));
+      for (const [team, members] of Object.entries(teams)) {
+        for (const k of members) {
+          for (const m of row(cm.cmEntityPeriodFigures([k], recs, k))) amRetention.push({ email: k.toLowerCase(), ...m });
+        }
+        const lead = cm.teamLeadKey(team, members);
+        for (const m of row(cm.cmEntityPeriodFigures(members, recs))) {
+          amTeams.push({ team, lead: lead ? lead.toLowerCase() : null, members: members.map((x) => x.toLowerCase()), ...m });
+        }
+      }
+    }
+  }
+
+  return { actual, roster, ppm, amRetention, amTeams, lastClosedMonth: last, byService, serviceLines, serviceCredits };
 }

@@ -1,7 +1,7 @@
 import { getSql } from "./pg";
 import { hrSql, isIntern } from "./hr";
 import { bangkokToday } from "./attendance-score";
-import { AM_SYNC_FROM, employeeIds, monthsOf, upsertKpi } from "./am";
+import { employeeIds, monthsOf, upsertKpi } from "./am";
 
 /**
  * SC + Marketing numbers from Weenio (weenio.foretoday.asia), via read-only views
@@ -44,7 +44,7 @@ export async function syncWeenioKpis(opts: { year?: number } = {}): Promise<Ween
   const [ty, tm] = today.split("-").map(Number);
   const y = opts.year ?? ty;
   const lastMonth = y < ty ? 12 : tm - 1;
-  const months = lastMonth < 1 ? [] : monthsOf(y, lastMonth).filter((mk) => mk >= AM_SYNC_FROM);
+  const months = lastMonth < 1 ? [] : monthsOf(y, lastMonth);
   const empty = { rows: 0, people: 0, added: [] as string[] };
   if (!months.length) return { sc: empty, marketing: empty, months };
 
