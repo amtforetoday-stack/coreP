@@ -115,7 +115,7 @@ export function buildCoreRow(
     // the person's own goal, else the quarter's KPI goal (monthly KPI), else the latest earlier goal
     const planTarget = rule.period === "month" ? plan?.get(Math.ceil(m / 3))?.target ?? null : null;
     const target = own ?? planTarget ?? (actual !== null ? lastTarget ?? firstTarget : null);
-    months.push({ month: mk, actual, target, targetCarried: own === null && planTarget === null && target !== null, missing, pct: achievement(topic, actual, target) });
+    months.push({ month: mk, actual, target, targetCarried: own === null && planTarget === null && target !== null, missing, pct: missing ? 0 : achievement(topic, actual, target) }); // empty = 0% (also for lower-is-better KPIs)
   }
 
   const last = (xs: number[]) => xs[xs.length - 1];
@@ -123,6 +123,7 @@ export function buildCoreRow(
   const quarters: CoreQuarter[] = ([1, 2, 3, 4] as const).flatMap((q) => {
     const qm = months.filter((m) => Math.ceil(Number(m.month.slice(5)) / 3) === q && m.actual !== null);
     if (!qm.length) return [];
+    const empty = qm.every((m) => m.missing); // nothing entered for the quarter → 0%, whichever way the KPI points
     const actual = agg(qm.map((m) => m.actual as number));
     const targets = qm.map((m) => m.target).filter((t): t is number => t !== null);
     let target: number | null;
@@ -132,7 +133,7 @@ export function buildCoreRow(
       // step table on the quarter figure; the goal shown is the 100% point
       const full = p.scoring.steps.filter((x) => x.pct >= 100).map((x) => x.at);
       target = p.target ?? (full.length ? (topic.direction === "down_good" ? Math.max(...full) : Math.min(...full)) : null);
-      pct = actual === null ? null : stepPct(actual, p.scoring.steps);
+      pct = empty ? 0 : actual === null ? null : stepPct(actual, p.scoring.steps);
       return [{ q, actual, target, targetCarried: false, pct, months: qm, steps: p.scoring.steps }];
     }
     if (rule.period === "quarter" && p?.target != null) {
@@ -146,7 +147,7 @@ export function buildCoreRow(
       target = agg(targets);
       pct = avg(qm.map((m) => m.pct).filter((p): p is number => p !== null));
     }
-    return [{ q, actual, target, targetCarried: qm.some((m) => m.targetCarried), pct, months: qm }];
+    return [{ q, actual, target, targetCarried: qm.some((m) => m.targetCarried), pct: empty ? 0 : pct, months: qm }];
   });
 
   return { topic, rule, months, quarters, avgPct: avg(quarters.map((x) => x.pct).filter((p): p is number => p !== null)) };
