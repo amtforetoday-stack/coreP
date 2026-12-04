@@ -1,16 +1,13 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { ExternalLink, Paperclip, Target } from "lucide-react";
+import { Paperclip, Target } from "lucide-react";
 import { getViewer } from "@/lib/demo";
 import { getCorePerformance } from "@/lib/performance";
 import { formatValue } from "@/lib/kpi";
 import { DemoNotice } from "@/components/perf-ui";
-import { PageHeader, Notice, YearPicker, ScoreRing, Bar, parseYear, scoreColor } from "@/components/perf-ui";
+import { PageHeader, Notice, ScoreRing, Bar, parseYear, scoreColor } from "@/components/perf-ui";
 
 export const dynamic = "force-dynamic";
-
-const SHEET_URL =
-  "https://docs.google.com/spreadsheets/d/1z6DgPJaVuqU6Q6rQKCO7378KsFD6ENVPVo3-BNSz2TQ/edit";
 
 const QUARTERS = [1, 2, 3, 4] as const;
 const QUARTER_MONTHS = ["ม.ค.–มี.ค.", "เม.ย.–มิ.ย.", "ก.ค.–ก.ย.", "ต.ค.–ธ.ค."];
@@ -29,14 +26,6 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
         eyebrow="Core Performance · น้ำหนัก 60%"
         title="Core Performance"
         subtitle="KPI รายบุคคล เทียบเป้าหมาย · สรุปรายไตรมาส"
-        right={
-          <div className="flex items-center gap-2">
-            <YearPicker year={year} basePath="/core-performance" />
-            <a href={SHEET_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-4 py-2 text-sm hover:border-border-strong">
-              Google Sheet <ExternalLink className="h-3.5 w-3.5" />
-            </a>
-          </div>
-        }
       />
 
       <Notice>
