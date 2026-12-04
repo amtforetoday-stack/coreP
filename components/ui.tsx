@@ -82,19 +82,28 @@ export function StatTile({
     danger: "bg-rose-500",
     brand: "bg-[#fe6d00]",
   };
+  const toneBg: Record<BadgeTone, string> = {
+    default: "",
+    muted: "",
+    success: "bg-gradient-to-br from-white to-emerald-50/60",
+    warning: "bg-gradient-to-br from-white to-amber-50/60",
+    danger: "bg-gradient-to-br from-white to-rose-50/60",
+    brand: "bg-gradient-to-br from-white to-orange-50/60",
+  };
+
   return (
-    <div className={cn("ft-card p-4 md:p-5", toneRing[tone], className)}>
+    <div className={cn("ft-card ft-stat-tile p-4 md:p-5", toneRing[tone], toneBg[tone], className)}>
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-medium uppercase tracking-wider text-muted">{label}</p>
         {tone !== "default" && tone !== "muted" && (
           <span
             aria-hidden
-            className={cn("mt-1 h-2 w-2 shrink-0 rounded-full", toneDot[tone])}
+            className={cn("mt-1 h-2 w-2 shrink-0 rounded-full pulse-dot", toneDot[tone])}
           />
         )}
       </div>
-      <div className="mt-2 text-2xl font-medium tracking-tight text-foreground">{value}</div>
-      {hint && <p className="mt-1 text-xs text-muted-soft">{hint}</p>}
+      <div className="mt-2 text-2xl font-semibold tracking-tight text-foreground animate-in">{value}</div>
+      {hint && <p className="mt-1.5 text-xs text-muted-soft">{hint}</p>}
     </div>
   );
 }
