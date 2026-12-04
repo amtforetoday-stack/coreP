@@ -208,7 +208,8 @@ async function syncAmMedia(engine: AmEngineResult, months: string[]): Promise<{ 
   return { rows };
 }
 
-/** Q3–Q4 AM KPIs split the service fee: Social Fee = Content, Media Fee = every other service type. */
+/** Q3–Q4 AM KPIs split the service fee: Social Fee = Content, Media Fee = every other service type.
+ *  Goals are per QUARTER (Sheet 850k + 320k = 1.17M = 3 × the dashboard's 390k/month), stored on each month. */
 export const AM_FEES_FROM = "2026-07";
 export const AM_SOCIAL_TYPES = new Set(["Content"]);
 const AM_FEE_GOALS = { am_media_fee: 850_000, am_social_fee: 320_000 } as const;
@@ -233,9 +234,19 @@ export async function syncAmFees(engine: AmEngineResult, months: string[]): Prom
     for (const mk of want) {
       if (!(am.goal(mk) > 0)) continue;
       const fillOnly = mk < AM_Q4_FROM;
+      const team = teamOf.get(`${am.email}|${mk}`);
       for (const topic of ["am_media_fee", "am_social_fee"] as const) {
         await upsertKpi(sql, "kpi_actuals", id, topic, mk, Math.round(fee(am.email, mk, topic === "am_social_fee")), { fillOnly });
-        await upsertKpi(sql, "kpi_targets", id, topic, mk, AM_FEE_GOALS[topic], { fillOnly: true });
+        if (!team) { await upsertKpi(sql, "kpi_targets", id, topic, mk, AM_FEE_GOALS[topic], { fillOnly: true }); continue; }
+        // Senior from Q4: the whole team's fee vs every member's own goal added up. A member's goal is
+        // their own row (Sheet); the Senior's own row now holds the team total, so their share = the standard goal.
+        let goal = 0;
+        for (const m of team) {
+          const mid = m === am.email ? undefined : ids.get(m);
+          const [own] = mid ? await sql<{ value: number }[]>`SELECT value FROM kpi_targets WHERE employee_id = ${mid} AND topic = ${topic} AND month_key = ${mk}` : [];
+          goal += Number(own?.value ?? AM_FEE_GOALS[topic]);
+        }
+        await upsertKpi(sql, "kpi_targets", id, topic, mk, goal);
       }
       rows++;
     }

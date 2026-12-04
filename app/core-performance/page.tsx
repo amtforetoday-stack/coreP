@@ -28,15 +28,6 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
         subtitle="KPI รายบุคคล เทียบเป้าหมาย · สรุปรายไตรมาส"
       />
 
-      <Notice>
-        <b>วิธีคิดคะแนน</b> · ทุกหัวข้อแสดงเป็นรายไตรมาส ·
-        หัวข้อรายเดือน: % ของแต่ละเดือน = ยอดจริง ÷ เป้า (ยิ่งต่ำยิ่งดี: เป้า ÷ ยอดจริง) <b>ไม่เกิน 100%</b> แล้วเฉลี่ย 3 เดือนเป็น % ของไตรมาส ·
-        หัวข้อรายไตรมาส: รวม/เฉลี่ยทั้งไตรมาสแล้วเทียบเป้าไตรมาส ·
-        หัวข้อแบบเป็นขั้น (เช่น ค่าเบี้ยปรับ): ยอดทั้งไตรมาสเทียบขั้น ระหว่างขั้นคิดตามสัดส่วน ·
-        คะแนนไตรมาส = เฉลี่ย % ทุก KPI · คะแนนปี = เฉลี่ยไตรมาสที่ปิดแล้ว (ปิดอัตโนมัติวันที่ 10 ของเดือนถัดจากไตรมาส ตัวเลขแช่แข็ง) ·
-        เดือนที่ยังไม่ได้ตั้งเป้าใช้เป้าล่าสุดก่อนหน้า (มี *) ·
-        <b>เดือนที่ควรมีตัวเลขแต่ว่าง นับเป็น 0</b> (ตั้งแต่เดือนถัดจากเดือนเริ่มงาน ถึงเดือนล่าสุดที่ปิดยอด · ปิดยอดวันที่ 10 ของเดือนถัดไป)
-      </Notice>
 
       {!core || core.rows.length === 0 ? (
         <Notice tone="warn">ยังไม่มี KPI รายบุคคลของคุณในปี {year}</Notice>
@@ -46,7 +37,6 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
             <ScoreRing score={core.score} size={120} />
             <div>
               <p className="text-sm text-muted">คะแนน Core Performance ทั้งปี</p>
-              <p className="text-xs text-muted mt-1">คะแนนปี = เฉลี่ยคะแนนไตรมาสที่ปิดแล้ว · คะแนนไตรมาส = เฉลี่ย % ของทุก KPI ในไตรมาสนั้น · ไม่เกิน 100</p>
             </div>
             <Link href="/kpi-entry" className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-4 py-2 text-sm hover:border-border-strong">
               <Paperclip className="h-3.5 w-3.5" /> บันทึกตัวเลข + หลักฐาน
