@@ -13,8 +13,6 @@ import {
   Target,
   LogOut,
   ChevronRight,
-  ClipboardCheck,
-  Paperclip,
 } from "lucide-react";
 import { JetrayLogo } from "./jetray-logo";
 import { cn } from "@/lib/utils";
@@ -31,9 +29,7 @@ type NavItem = {
 const NAV: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/my-performance", label: "My Performance", icon: TrendingUp },
-  { href: "/kpi-setup", label: "KPI รายไตรมาส", icon: ClipboardCheck },
-  { href: "/kpi-entry", label: "บันทึก KPI", icon: Paperclip },
-  { href: "/review", label: "360 Review", icon: Users },
+  { href: "/reviews", label: "Performance 360", icon: Users },
   { href: "/attendance", label: "Attendance", icon: CalendarCheck },
 ];
 
@@ -53,23 +49,23 @@ function NavLink({ item, pathname }: { item: NavItem; pathname: string }) {
     <Link
       href={item.href}
       className={cn(
-        "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-150",
+        "group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200",
         active
-          ? "bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-text)]"
-          : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-bg-hover)] hover:text-white"
+          ? "bg-gradient-to-r from-[rgba(255,88,45,0.15)] to-[rgba(255,171,36,0.08)] text-[var(--sidebar-active-text)] sidebar-active-item"
+          : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-bg-hover)] hover:text-white hover:translate-x-0.5"
       )}
     >
       <Icon
         className={cn(
-          "h-4 w-4 shrink-0 transition-colors",
+          "h-4 w-4 shrink-0 transition-all duration-200",
           active
-            ? "text-[var(--jr-orange)]"
+            ? "text-[var(--jr-orange)] drop-shadow-[0_0_6px_rgba(254,109,0,0.5)]"
             : "text-[var(--sidebar-text-muted)] group-hover:text-white"
         )}
       />
       <span className="flex-1">{item.label}</span>
       {active && (
-        <ChevronRight className="h-3 w-3 text-[var(--jr-orange)] opacity-70" />
+        <span className="h-1.5 w-1.5 rounded-full bg-[var(--jr-orange)] pulse-dot" />
       )}
     </Link>
   );
