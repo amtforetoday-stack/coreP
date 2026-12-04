@@ -22,7 +22,7 @@ import {
   getAllEligibleEmployees,
   getDirectReports,
 } from "@/lib/review-db";
-import { REVIEW_TYPE_LABEL_TH, type ReviewType } from "@/lib/performance";
+import { REVIEW_TYPE_LABEL_TH, type ReviewType } from "@/lib/review-utils";
 import { PeerPickerClient } from "@/components/reviews/peer-picker-client";
 
 export const metadata = { title: "Performance 360 · ForeToday" };

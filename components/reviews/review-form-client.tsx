@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
 import { saveAnswer, submitReview } from "@/app/reviews/actions";
-import { ratingRequiresComment, RATING_SCALE } from "@/lib/performance";
+import { ratingRequiresComment, RATING_SCALE } from "@/lib/review-utils";
 
 type ScaleQuestion = {
   id: string;

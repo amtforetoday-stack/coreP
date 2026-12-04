@@ -7,7 +7,7 @@ import {
   getSummaryForCycle,
   getEmployeeById,
 } from "@/lib/review-db";
-import { REVIEW_TYPE_LABEL_TH, type ReviewType } from "@/lib/performance";
+import { REVIEW_TYPE_LABEL_TH, type ReviewType } from "@/lib/review-utils";
 
 export const metadata = { title: "ผลการประเมิน · ForeToday" };
 

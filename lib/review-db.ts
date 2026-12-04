@@ -1,5 +1,5 @@
 import { getSql } from "./pg";
-import type { ReviewType } from "./performance";
+import type { ReviewType } from "./review-utils";
 
 export type ReviewCycleRow = {
   id: string;
