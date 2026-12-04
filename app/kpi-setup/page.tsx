@@ -103,7 +103,7 @@ export default async function KpiSetupPage({ searchParams }: { searchParams: Pro
                 <h2 className="font-medium">{t.name}</h2>
                 <span className="text-xs text-muted">{year} · {list.length} KPI</span>
               </div>
-              <div className="space-y-4 bg-surface-muted/50 p-4">
+              <div className="space-y-4 bg-white p-4">
                 {qInfo.map((qi) => {
                   const qRows = list.filter((r) => r.quarter === qi.q);
                   const editable = canSet && qi.open;
