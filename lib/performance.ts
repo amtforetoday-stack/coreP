@@ -93,6 +93,8 @@ export function buildCoreRow(
   const rule = TOPIC_RULES[topic.id];
   const byMonth = new Map(raw.map((r) => [r.month, r]));
   const months: CoreMonth[] = [];
+  // each counted month's goal, also for months not closed yet (full-quarter goal for monthly totals)
+  const monthGoal = new Map<string, number>();
   let lastTarget: number | null = null;
   const firstTarget = raw.map((r) => r.target).find((t) => t !== null) ?? topic.defaultGoal ?? null;
   // KPI counts from the month after joining; work the person did before that (their own totals,
@@ -106,6 +108,8 @@ export function buildCoreRow(
     const r = carry && mk === span!.from ? { month: mk, target: r0?.target ?? null, actual: (r0?.actual ?? 0) + carry } : r0;
     const own = r?.target ?? null;
     if (own !== null) lastTarget = own;
+    const goal = own ?? (rule.period === "month" ? plan?.get(Math.ceil(m / 3))?.target ?? null : null) ?? lastTarget ?? firstTarget;
+    if (goal !== null) monthGoal.set(mk, goal);
     const counts = !!span && !rule.emptyIsNa && mk >= span.from && mk <= span.to;
     // Quarter topics (QCS, Retention, campaigns, tax cap) are one figure per quarter: only a quarter
     // with no number at all scores 0, carried on its last counted month.
@@ -148,6 +152,13 @@ export function buildCoreRow(
     } else if (rule.period === "quarter") {
       // The quarter goal is stored on every month of the quarter (e.g. 30 campaigns, 3,000 baht cap).
       target = targets.length ? (rule.agg === "avg" ? avg(targets) : targets[targets.length - 1]) : null;
+      pct = achievement(topic, actual, target);
+    } else if (rule.agg === "sum") {
+      // Monthly totals: the quarter's figure against the whole quarter's goal (3 × monthly goal, or the
+      // counted months only for someone who joined mid-quarter), even before every month is closed
+      // (owner 2026-12-04: "เอาเป้า 180 เหมือน Q3", 91/180 = 51%).
+      const goals = [1, 2, 3].map((i) => `${year}-${String((q - 1) * 3 + i).padStart(2, "0")}`).filter((mk) => !span || mk >= span.from).map((mk) => monthGoal.get(mk)).filter((t): t is number => t !== undefined);
+      target = goals.length ? sum(goals) : agg(targets);
       pct = achievement(topic, actual, target);
     } else {
       target = agg(targets);
