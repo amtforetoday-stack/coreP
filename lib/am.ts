@@ -208,6 +208,72 @@ async function syncAmMedia(engine: AmEngineResult, months: string[]): Promise<{ 
   return { rows };
 }
 
+/** Q3–Q4 AM KPIs split the service fee: Social Fee = Content, Media Fee = every other service type. */
+export const AM_FEES_FROM = "2026-07";
+export const AM_SOCIAL_TYPES = new Set(["Content"]);
+const AM_FEE_GOALS = { am_media_fee: 850_000, am_social_fee: 320_000 } as const;
+
+/** AM Media Fee + Social Fee per counted month from Q3 (Sheet stands for Q3; Senior = whole team from Q4). */
+export async function syncAmFees(engine: AmEngineResult, months: string[]): Promise<{ rows: number }> {
+  const sql = getSql();
+  const want = months.filter((mk) => mk >= AM_FEES_FROM);
+  const counted = engine.roster.filter((r) => want.some((mk) => r.goal(mk) > 0));
+  const { ids } = await employeeIds(sql, counted.map((r) => r.email), "account");
+  const teamOf = new Map<string, string[]>();
+  for (const t of engine.amTeams) if (t.lead && t.mk >= AM_Q4_FROM) teamOf.set(`${t.lead}|${t.mk}`, t.members);
+  const fee = (email: string, mk: string, social: boolean) =>
+    (teamOf.get(`${email}|${mk}`) ?? [email]).reduce((s, m) => {
+      for (const [st, amt] of engine.serviceByPerson.get(m)?.get(mk) ?? new Map<string, number>()) if (AM_SOCIAL_TYPES.has(st) === social) s += amt;
+      return s;
+    }, 0);
+  let rows = 0;
+  for (const am of counted) {
+    const id = ids.get(am.email);
+    if (!id) continue;
+    for (const mk of want) {
+      if (!(am.goal(mk) > 0)) continue;
+      const fillOnly = mk < AM_Q4_FROM;
+      for (const topic of ["am_media_fee", "am_social_fee"] as const) {
+        await upsertKpi(sql, "kpi_actuals", id, topic, mk, Math.round(fee(am.email, mk, topic === "am_social_fee")), { fillOnly });
+        await upsertKpi(sql, "kpi_targets", id, topic, mk, AM_FEE_GOALS[topic], { fillOnly: true });
+      }
+      rows++;
+    }
+  }
+  return { rows };
+}
+
+/**
+ * Analytics Q3–Q4: client retention of the two PPM teams (dashboard PPM page, closed months):
+ * ทีม Praew = eCom (ECPPM tab) · ทีม Earth = LG (LGPPM tab). Team figure, written to every Analytics member.
+ */
+const PPM_TEAM_TOPIC: Record<string, "client_retention_ecom" | "client_retention_lg"> = { "ทีม Praew": "client_retention_ecom", "ทีม Earth": "client_retention_lg" };
+export async function syncAnalyticsRetention(engine: AmEngineResult, months: string[]): Promise<{ rows: number }> {
+  const sql = getSql();
+  const sums = new Map<string, { a: number; i: number }>();
+  for (const p of engine.ppm) {
+    const topic = PPM_TEAM_TOPIC[p.team];
+    if (!topic || p.mk < AM_FEES_FROM || !months.includes(p.mk)) continue;
+    const k = `${topic}|${p.mk}`;
+    const v = sums.get(k) ?? { a: 0, i: 0 };
+    v.a += p.active; v.i += p.inactive;
+    sums.set(k, v);
+  }
+  const members = await sql<{ id: number }[]>`SELECT id::int FROM employees WHERE team_id = 'analytics' AND active = 1`;
+  let rows = 0;
+  for (const [k, v] of sums) {
+    if (v.a + v.i <= 0) continue;
+    const [topic, mk] = k.split("|");
+    const rate = Math.round((v.a / (v.a + v.i)) * 10000) / 100;
+    for (const m of members) {
+      await upsertKpi(sql, "kpi_actuals", m.id, topic, mk, rate, { fillOnly: mk < AM_Q4_FROM });
+      await upsertKpi(sql, "kpi_targets", m.id, topic, mk, AM_RETENTION_GOAL, { fillOnly: true });
+      rows++;
+    }
+  }
+  return { rows };
+}
+
 /** PPM: churn % for every closed month a PPM held projects in. Targets stay with /kpi-quarter. */
 async function syncPpm(engine: AmEngineResult, months: string[]): Promise<PpmSyncResult> {
   const sql = getSql();
@@ -227,7 +293,7 @@ async function syncPpm(engine: AmEngineResult, months: string[]): Promise<PpmSyn
 
 /** Run the dashboard engine once and write AM + PPM numbers for closed months of `year`. */
 export async function syncDashboardKpis(opts: { year?: number; provider?: TabProvider; parc?: ParcRow[] } = {}): Promise<{
-  am: AmSyncResult; retention: { rows: number }; media: { rows: number }; ppm: PpmSyncResult; services: Record<ServiceTeamKey, TeamRevenueResult>;
+  am: AmSyncResult; retention: { rows: number }; media: { rows: number }; fees: { rows: number }; analytics: { rows: number }; ppm: PpmSyncResult; services: Record<ServiceTeamKey, TeamRevenueResult>;
 }> {
   const today = bangkokToday();
   const [ty, tm] = today.split("-").map(Number);
@@ -242,7 +308,9 @@ export async function syncDashboardKpis(opts: { year?: number; provider?: TabPro
   const ppm = await syncPpm(engine, ppmMonths);
   const retention = await syncAmRetention(engine, ppmMonths);
   const media = await syncAmMedia(engine, months);
+  const fees = await syncAmFees(engine, months);
+  const analytics = await syncAnalyticsRetention(engine, ppmMonths);
   // SEO / Influencer revenue use the same engine run; a PARC read failure must not undo AM/PPM
   const services = await syncServiceRevenue(engine, months, opts.parc);
-  return { am, retention, media, ppm, services };
+  return { am, retention, media, fees, analytics, ppm, services };
 }

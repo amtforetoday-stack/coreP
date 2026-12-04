@@ -119,7 +119,7 @@ export function buildCoreRow(
   }
 
   const last = (xs: number[]) => xs[xs.length - 1];
-  const agg = rule.agg === "sum" ? sum : rule.agg === "last" ? last : avg;
+  const agg = rule.agg === "sum" ? sum : rule.agg === "last" ? last : rule.agg === "max" ? (xs: number[]) => (xs.length ? Math.max(...xs) : null) : avg;
   const quarters: CoreQuarter[] = ([1, 2, 3, 4] as const).flatMap((q) => {
     const qm = months.filter((m) => Math.ceil(Number(m.month.slice(5)) / 3) === q && m.actual !== null);
     if (!qm.length) return [];
@@ -201,7 +201,7 @@ export async function getCorePerformance(employeeId: number, year: number, opts:
   const span = countedSpan(year, hr?.hire_date ?? null);
   const plans = emp ? await quarterPlans(emp.team_id, year) : new Map<string, QuarterPlan>();
   // Keep the KPI sheet's topic order.
-  const out = TOPICS.filter((t) => raw.has(t.id) || assigned.includes(t.id))
+  const out = TOPICS.filter((t) => raw.has(t.id) || assigned.includes(t.id) || plans.has(t.id))
     .map((t) => buildCoreRow(t, raw.get(t.id) ?? [], year, span, plans.get(t.id)));
 
   // Closed quarters show the numbers frozen at closing (quarter-close.ts).

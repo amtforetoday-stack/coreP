@@ -41,6 +41,8 @@ export type AmEngineResult = {
   lastClosedMonth: string | null;
   /** Service type (SEO, Content, Influ, MKT Fee, …) → month → revenue, by the dashboard's rules, all people. */
   byService: Map<string, Map<string, number>>;
+  /** Person (email) → month → service type → service-fee revenue, by the dashboard's rules. */
+  serviceByPerson: Map<string, Map<string, Map<string, number>>>;
   /** Every service-fee line (after the dashboard's spreading) with its project. */
   serviceLines: { st: string; projKey: string | null; projName: string | null; mk: string; amount: number }[];
   /** Credit notes the dashboard deducted, with the invoice they refer to. */
@@ -212,6 +214,11 @@ export async function runAmEngine(provider: TabProvider): Promise<AmEngineResult
 
   const actual = new Map<string, Map<string, number>>();
   const media = new Map<string, Map<string, number>>();
+  const serviceByPerson = new Map<string, Map<string, Map<string, number>>>();
+  for (const [key, rec] of Object.entries(perf) as [string, { months: Record<string, { serviceDetail?: Map<string, number> }> }][]) {
+    if (!key.includes("@")) continue;
+    serviceByPerson.set(key.toLowerCase(), new Map(Object.entries(rec.months ?? {}).map(([mk, m]) => [mk, new Map([...(m.serviceDetail ?? new Map())].map(([st, a]) => [st, Number(a)]))])));
+  }
   for (const [key, rec] of Object.entries(perf)) {
     if (!key.includes("@")) continue; // "name:ไม่ระบุ" etc.
     actual.set(key.toLowerCase(), new Map(Object.entries(rec.months).map(([mk, m]) => [mk, Number(m.actual) || 0])));
@@ -290,5 +297,5 @@ export async function runAmEngine(provider: TabProvider): Promise<AmEngineResult
     }
   }
 
-  return { actual, media, roster, ppm, amRetention, amTeams, lastClosedMonth: last, byService, serviceLines, serviceCredits };
+  return { actual, media, roster, ppm, amRetention, amTeams, lastClosedMonth: last, byService, serviceByPerson, serviceLines, serviceCredits };
 }

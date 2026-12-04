@@ -20,6 +20,17 @@ export type KpiTopic =
   | "media_spending"
   | "management_fee"
   | "content_fee"
+  | "am_media_fee"
+  | "am_social_fee"
+  // Client retention (Analytics eCom / LG portfolios, Creative Marketer clients)
+  | "client_retention_ecom"
+  | "client_retention_lg"
+  | "client_retention"
+  // Count / value KPIs from the Q3–Q4 Sheet tabs
+  | "organic_view_highest"
+  | "creative_done"
+  | "seo_content_completed"
+  | "seo_quotation"
   // Analytics
   | "website_performance"
   // Creative / Content team revenue goal
@@ -73,7 +84,7 @@ export type TopicRule = {
   period: "month" | "quarter";
   /** How 3 months roll into the quarter's actual/target shown in the table. */
   /** last = the newest month that has a number (Portfolio Retention: last closed month, not an average). */
-  agg: "sum" | "avg" | "last";
+  agg: "sum" | "avg" | "last" | "max";
   auto: boolean;
   autoTeams?: string[];
   /** An empty month means "nothing to measure" (not counted), never 0 — e.g. no one finished probation. */
@@ -97,6 +108,15 @@ export const TOPIC_RULES: Record<KpiTopic, TopicRule> = {
   marketing_get_brief: { formula: "Lead ของเดือนที่ไปถึง Get Brief (ยอดทีม)", source: "Weenio อัตโนมัติ", period: "month", agg: "sum", auto: true },
   marketing_organic_traffic: { formula: "Sessions ของเว็บ foretoday.asia ที่ Session default channel group = Organic Search ในเดือน (ยอดทีม)", source: "GA4 อัตโนมัติ", period: "month", agg: "sum", auto: true },
   marketing_tiktok_views: { formula: "ยอดวิววิดีโอ TikTok ของบริษัทรวมในเดือน", source: "กรอกเอง + แนบหลักฐาน (ก.ค.–พ.ย. จาก Sheet)", period: "month", agg: "sum", auto: false },
+  am_media_fee: { formula: "ค่าบริการ Media (MKT Fee, SEO, Influ, AMT) ก่อน VAT ตามเดือนบริการ ตามกติกา Dashboard AM · ตั้งแต่ Q4 Senior = ยอดทั้งทีม", source: "AM Core Perf (PEAK) อัตโนมัติ (Q3 จาก Sheet)", period: "month", agg: "sum", auto: true, autoTeams: ["account"] },
+  am_social_fee: { formula: "ค่าบริการ Social / Content ก่อน VAT ตามเดือนบริการ ตามกติกา Dashboard AM · ตั้งแต่ Q4 Senior = ยอดทั้งทีม", source: "AM Core Perf (PEAK) อัตโนมัติ (Q3 จาก Sheet)", period: "month", agg: "sum", auto: true, autoTeams: ["account"] },
+  client_retention_ecom: { formula: "Active ÷ (Active + Inactive) × 100 ของลูกค้าทีม eCom PPM ในเดือนที่ปิดแล้ว (ยอดทีม)", source: "AM Dashboard อัตโนมัติ (Q3 จาก Sheet)", period: "month", agg: "avg", auto: true, autoTeams: ["analytics"] },
+  client_retention_lg: { formula: "Active ÷ (Active + Inactive) × 100 ของลูกค้าทีม LG PPM ในเดือนที่ปิดแล้ว (ยอดทีม)", source: "AM Dashboard อัตโนมัติ (Q3 จาก Sheet)", period: "month", agg: "avg", auto: true, autoTeams: ["analytics"] },
+  client_retention: { formula: "ลูกค้าที่ยังอยู่ ÷ ลูกค้าทั้งหมดที่ดูแล × 100", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "avg", auto: false },
+  organic_view_highest: { formula: "ยอดวิว Organic สูงสุดของ Short Video ในไตรมาส · 1M = 100% · 500k = 90% · 200k = 80%", source: "กรอกเอง + แนบหลักฐาน", period: "quarter", agg: "max", auto: false },
+  creative_done: { formula: "จำนวนชิ้นงาน Creative ที่ทำเสร็จในเดือน", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "sum", auto: false },
+  seo_content_completed: { formula: "จำนวน Content SEO ที่ทำเสร็จในเดือน", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "sum", auto: false },
+  seo_quotation: { formula: "มูลค่าใบเสนอราคาบริการ SEO (บาท) ในเดือน", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "sum", auto: false },
   revenue_seo_250k: { formula: "บิล SEO ก่อน VAT เฉลี่ยตามเดือนบริการ − ใบลดหนี้ เฉพาะโปรเจกต์ที่มีแถว SEO ใน PARC (ยอดทีม)", source: "PEAK + PARC อัตโนมัติ", period: "month", agg: "sum", auto: true },
   revenue_influencer_200k: { formula: "บิล Influ (รวม Wannabe) ก่อน VAT เฉลี่ยตามเดือนบริการ − ใบลดหนี้ เฉพาะโปรเจกต์ใน PARC (ยอดทีม)", source: "PEAK + PARC อัตโนมัติ", period: "month", agg: "sum", auto: true },
   campaign_per_quarter_30: { formula: "จำนวนแคมเปญที่ปิดในไตรมาส (รวม 3 เดือน) เทียบเป้าไตรมาส", source: "กรอกเอง + แนบหลักฐาน", period: "quarter", agg: "sum", auto: false },
@@ -122,11 +142,20 @@ export const TOPICS: TopicDef[] = [
   { id: "media_spending", label: "Media Spending", kind: "currency", defaultGoal: 700000, direction: "up_good", accent: "mid", note: "มาตรฐาน 700k (ECPPM 750k · LGPPM 900k)" },
   { id: "management_fee", label: "Service Fee (AM)", shortLabel: "Service Fee", kind: "currency", defaultGoal: 400000, direction: "up_good", accent: "light", note: "ค่าบริการจาก PEAK ไม่รวม Media/Outsource/Promotion · ดึงอัตโนมัติ" },
   { id: "content_fee", label: "Content Fee", kind: "currency", defaultGoal: 500000, direction: "up_good", accent: "mid" },
+  { id: "am_media_fee", label: "Media Fee (AM)", shortLabel: "Media Fee", kind: "currency", defaultGoal: 850000, direction: "up_good", accent: "light", note: "Q3–Q4 · เป้า 850k / เดือน (Sheet)" },
+  { id: "am_social_fee", label: "Social Fee (AM)", shortLabel: "Social Fee", kind: "currency", defaultGoal: 320000, direction: "up_good", accent: "mid", note: "Q3–Q4 · เป้า 320k / เดือน (Sheet)" },
   { id: "qcs", label: "Quarterly Customer Satisfaction", shortLabel: "QCS", kind: "percent", defaultGoal: 100, direction: "up_good", accent: "deep" },
   { id: "kpi_hit_100", label: "KPI Hit 100% of Team Accounts", shortLabel: "KPI Hit %", kind: "percent", defaultGoal: 100, direction: "up_good", accent: "mid" },
   // — Analytics —
+  { id: "client_retention_ecom", label: "Retention Rate (eCom) > 90%", shortLabel: "Retention eCom", kind: "percent", defaultGoal: 90, direction: "up_good", accent: "deep" },
+  { id: "client_retention_lg", label: "Retention Rate (LG) > 90%", shortLabel: "Retention LG", kind: "percent", defaultGoal: 90, direction: "up_good", accent: "mid" },
   { id: "website_performance", label: "All Customer Website Performance", kind: "percent", defaultGoal: 90, direction: "up_good", accent: "light" },
   // — Creative / Content —
+  { id: "client_retention", label: "Client Retention > 90%", shortLabel: "Client Retention", kind: "percent", defaultGoal: 90, direction: "up_good", accent: "deep" },
+  { id: "organic_view_highest", label: "Short Video Organic View (สูงสุด)", shortLabel: "Organic View", kind: "number", defaultGoal: 1000000, direction: "up_good", accent: "light", note: "1M = 100% · 500k = 90% · 200k = 80%" },
+  { id: "creative_done", label: "No. of creative done in a month", shortLabel: "Creative done", kind: "number", defaultGoal: 0, direction: "up_good", accent: "light" },
+  { id: "seo_content_completed", label: "No. content completed", shortLabel: "Content completed", kind: "number", defaultGoal: 0, direction: "up_good", accent: "light" },
+  { id: "seo_quotation", label: "SEO Quotation value (THB)", shortLabel: "SEO Quotation", kind: "currency", defaultGoal: 0, direction: "up_good", accent: "light" },
   { id: "revenue_content_1_5m", label: "Revenue (Content) 1.5M / Q", kind: "currency", defaultGoal: 500000, direction: "up_good", accent: "mid", note: "PEAK: ใบแจ้งหนี้ประเภท Content ก่อน VAT ตามเดือนที่ออก หักใบลดหนี้ · ยอดทีม · ดึงอัตโนมัติ · Target 1.5M/Q → 500k/เดือน" },
   // — Sales / Strategic Planner —
   { id: "non_media_quotation", label: "Non-media in Quotation (THB)", kind: "currency", defaultGoal: 200000, direction: "up_good", accent: "light" },
@@ -189,21 +218,21 @@ export function quarterTextAccent(q: 1 | 2 | 3 | 4): string {
 export function defaultTopicsForTeam(teamId: string): KpiTopic[] {
   switch (teamId) {
     case "sales":
-      return ["non_media_quotation", "total_quotation", "kickoff_new_project"];
+      return ["non_media_quotation", "total_quotation", "kickoff_new_project", "seo_quotation"];
     case "account":
-      // Q1: Churn + Media Spending + Service Fee · Q2: Churn + Service Fee · Q3–Q4: Retention + Service Fee
-      // (each quarter only shows the topics that have numbers)
-      return ["management_fee", "portfolio_retention", "churn_rate", "media_spending"];
+      // Q1–Q2: Churn + Media Spending + Service Fee · Q3–Q4: Retention + Media Fee + Social Fee
+      // (each quarter shows only the topics set for it on KPI รายไตรมาส)
+      return ["management_fee", "portfolio_retention", "churn_rate", "media_spending", "am_media_fee", "am_social_fee"];
     case "marketing":
       return ["marketing_leads", "marketing_get_brief", "marketing_organic_traffic", "marketing_tiktok_views"];
     case "ad":
       return ["churn_rate", "media_spending", "kpi_hit_100"];
     case "creative":
-      return ["revenue_content_1_5m", "qcs", "kpi_hit_100"];
+      return ["revenue_content_1_5m", "qcs", "kpi_hit_100", "creative_done"];
     case "seo":
-      return ["revenue_seo_250k", "kpi_hit_100", "qcs"];
+      return ["revenue_seo_250k", "kpi_hit_100", "qcs", "seo_content_completed"];
     case "influencer":
-      return ["revenue_influencer_200k", "campaign_per_quarter_30", "qcs"];
+      return ["churn_rate", "revenue_influencer_200k", "campaign_per_quarter_30"];
     case "accounting":
       return ["reconcile_income_expense", "tax_penalty_cap", "overdue_debt_ratio"];
     case "hr":
@@ -211,9 +240,9 @@ export function defaultTopicsForTeam(teamId: string): KpiTopic[] {
     case "onboarding":
       return ["website_performance", "qcs", "kpi_hit_100"];
     case "creative_marketer":
-      return ["revenue_content_1_5m", "qcs", "kpi_hit_100"];
+      return ["revenue_content_1_5m", "qcs", "kpi_hit_100", "creative_done", "client_retention", "organic_view_highest"];
     case "analytics":
-      return ["website_performance", "kpi_hit_100", "qcs"];
+      return ["churn_rate", "qcs", "website_performance", "client_retention_ecom", "client_retention_lg"];
     case "pm":
       return ["kpi_hit_100", "qcs", "churn_rate"];
     default:
