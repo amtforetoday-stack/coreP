@@ -1,16 +1,19 @@
 import { redirect } from "next/navigation";
-import { ExternalLink, Target } from "lucide-react";
+import Link from "next/link";
+import { ExternalLink, Paperclip, Target } from "lucide-react";
 import { getViewer } from "@/lib/demo";
 import { getCorePerformance } from "@/lib/performance";
 import { formatValue } from "@/lib/kpi";
 import { DemoNotice } from "@/components/perf-ui";
-import { PageHeader, Notice, YearPicker, ScoreRing, Bar, parseYear } from "@/components/perf-ui";
+import { PageHeader, Notice, YearPicker, ScoreRing, Bar, parseYear, scoreColor } from "@/components/perf-ui";
 
 export const dynamic = "force-dynamic";
 
 const SHEET_URL =
   "https://docs.google.com/spreadsheets/d/1z6DgPJaVuqU6Q6rQKCO7378KsFD6ENVPVo3-BNSz2TQ/edit";
 
+const QUARTERS = [1, 2, 3, 4] as const;
+const QUARTER_MONTHS = ["ม.ค.–มี.ค.", "เม.ย.–มิ.ย.", "ก.ค.–ก.ย.", "ต.ค.–ธ.ค."];
 const MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 
 export default async function CorePerformancePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -26,7 +29,7 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
       <PageHeader
         eyebrow="Core Performance · น้ำหนัก 60%"
         title="Core Performance"
-        subtitle="KPI รายบุคคล เทียบเป้าหมายรายเดือน"
+        subtitle="KPI รายบุคคล เทียบเป้าหมาย · สรุปรายไตรมาส"
         right={
           <div className="flex items-center gap-2">
             <YearPicker year={year} basePath="/core-performance" />
@@ -38,7 +41,11 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
       />
 
       <Notice>
-        ทีม AM: Service Fee ดึงจาก PEAK อัตโนมัติทุกคืน (ตั้งแต่ เม.ย. 2026 · สูตรเดียวกับ AM Core Perf) · หัวข้ออื่นยังมาจากข้อมูลที่กรอกในระบบ
+        <b>วิธีคิดคะแนน</b> · ทุกหัวข้อแสดงเป็นรายไตรมาส ·
+        หัวข้อรายเดือน: % ของแต่ละเดือน = ยอดจริง ÷ เป้า (ยิ่งต่ำยิ่งดี: เป้า ÷ ยอดจริง) <b>ไม่เกิน 100%</b> แล้วเฉลี่ย 3 เดือนเป็น % ของไตรมาส ·
+        หัวข้อรายไตรมาส: รวม/เฉลี่ยทั้งไตรมาสแล้วเทียบเป้าไตรมาส ·
+        คะแนนหัวข้อ = เฉลี่ยทุกไตรมาสที่มีข้อมูล · Core Performance = เฉลี่ยทุกหัวข้อ (สูงสุด 100) ·
+        เดือนที่ยังไม่ได้ตั้งเป้าใช้เป้าล่าสุดก่อนหน้า (มี *)
       </Notice>
 
       {!core || core.rows.length === 0 ? (
@@ -48,39 +55,60 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
           <div className="ft-card mb-6 flex flex-wrap items-center gap-6 p-6">
             <ScoreRing score={core.score} size={120} />
             <div>
-              <p className="text-sm text-muted">คะแนน Core Performance เฉลี่ยทั้งปี</p>
-              <p className="text-xs text-muted mt-1">เฉลี่ย % ที่ทำได้เทียบเป้าของทุกหัวข้อ (ทำเกินเป้าได้สูงสุด 120% ต่อเดือน, คะแนนรวมไม่เกิน 100)</p>
+              <p className="text-sm text-muted">คะแนน Core Performance ทั้งปี</p>
+              <p className="text-xs text-muted mt-1">เฉลี่ย % ของทุกหัวข้อ · แต่ละหัวข้อ = เฉลี่ย % รายไตรมาส · ไม่เกิน 100</p>
             </div>
+            <Link href="/kpi-entry" className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-4 py-2 text-sm hover:border-border-strong">
+              <Paperclip className="h-3.5 w-3.5" /> บันทึกตัวเลข + หลักฐาน
+            </Link>
           </div>
 
           <div className="ft-card overflow-hidden">
             <div className="flex items-center gap-2 border-b border-border px-5 py-4">
               <Target className="h-4 w-4 text-[#ff582d]" />
-              <h2 className="font-medium">KPI รายเดือน · {year}</h2>
+              <h2 className="font-medium">KPI รายไตรมาส · {year}</h2>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-left text-xs text-muted">
-                    <th className="px-5 py-3 font-normal">หัวข้อ</th>
-                    {MONTHS.map((m) => <th key={m} className="px-2 py-3 text-right font-normal">{m}</th>)}
+                    <th className="px-5 py-3 font-normal">หัวข้อ · สูตร · ที่มา</th>
+                    {QUARTERS.map((q) => (
+                      <th key={q} className="px-3 py-3 text-right font-normal">Q{q} <span className="text-[10px]">({QUARTER_MONTHS[q - 1]})</span></th>
+                    ))}
                     <th className="px-5 py-3 text-right font-normal min-w-[120px]">เฉลี่ย</th>
                   </tr>
                 </thead>
                 <tbody>
                   {core.rows.map((row) => (
                     <tr key={row.topic.id} className="border-t border-border align-top">
-                      <td className="px-5 py-3">
+                      <td className="px-5 py-3 max-w-[360px]">
                         <div className="font-medium">{row.topic.shortLabel ?? row.topic.label}</div>
-                        <div className="text-[11px] text-muted">{row.topic.direction === "down_good" ? "ยิ่งต่ำยิ่งดี" : "ยิ่งสูงยิ่งดี"}</div>
+                        <div className="text-[11px] text-muted">
+                          {row.topic.direction === "down_good" ? "ยิ่งต่ำยิ่งดี" : "ยิ่งสูงยิ่งดี"} · {row.rule.period === "quarter" ? "วัดรายไตรมาส" : "วัดรายเดือน → เฉลี่ยไตรมาส"}
+                        </div>
+                        <div className="mt-1 text-[11px] leading-snug text-muted">สูตร: {row.rule.formula}</div>
+                        <div className="mt-1">
+                          <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] ${row.rule.auto ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
+                            {row.rule.source}
+                          </span>
+                        </div>
                       </td>
-                      {MONTHS.map((_, i) => {
-                        const key = `${year}-${String(i + 1).padStart(2, "0")}`;
-                        const m = row.months.find((x) => x.month === key);
+                      {QUARTERS.map((q) => {
+                        const c = row.quarters.find((x) => x.q === q);
+                        if (!c) return <td key={q} className="px-3 py-3 text-right text-muted">—</td>;
                         return (
-                          <td key={key} className="px-2 py-3 text-right whitespace-nowrap">
-                            {m?.actual !== null && m?.actual !== undefined ? formatValue(m.actual, row.topic.kind) : <span className="text-muted">—</span>}
-                            {m?.target ? <div className="text-[10px] text-muted">เป้า {formatValue(m.target, row.topic.kind)}</div> : null}
+                          <td key={q} className="px-3 py-3 text-right whitespace-nowrap">
+                            <div className="font-semibold" style={{ color: c.pct !== null ? scoreColor(c.pct * 100) : undefined }}>
+                              {c.pct !== null ? `${Math.round(c.pct * 100)}%` : "—"}
+                            </div>
+                            <div className="text-xs">{formatValue(c.actual, row.topic.kind)}</div>
+                            {c.target !== null && (
+                              <div className="text-[10px] text-muted">เป้า {formatValue(c.target, row.topic.kind)}{c.targetCarried ? "*" : ""}</div>
+                            )}
+                            <div className="mt-1 text-[10px] text-muted" title="ยอดรายเดือน (% ของเดือน)">
+                              {c.months.map((m) => `${MONTHS[Number(m.month.slice(5)) - 1]} ${formatValue(m.actual, row.topic.kind)}${m.pct !== null && row.rule.period === "month" ? ` (${Math.round(m.pct * 100)}%)` : ""}`).join(" · ")}
+                            </div>
                           </td>
                         );
                       })}

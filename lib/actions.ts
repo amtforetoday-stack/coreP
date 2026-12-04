@@ -9,7 +9,6 @@ import {
   deleteEmployee as dbDeleteEmployee,
   isoMonday,
   updateEmployee,
-  upsertActual,
   upsertReport,
   upsertTarget,
   upsertTeamTarget,
@@ -115,18 +114,6 @@ function parseNumericCell(raw: string): number | null {
   if (s === "") return null;
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
-}
-
-export async function saveActualAction(
-  employee_id: number,
-  topic: KpiTopic,
-  month_key: string,
-  raw: string
-): Promise<{ ok: true }> {
-  await upsertActual(employee_id, topic, month_key, parseNumericCell(raw));
-  revalidatePath("/input");
-  revalidatePath("/");
-  return { ok: true };
 }
 
 export async function saveTargetAction(

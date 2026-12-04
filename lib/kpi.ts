@@ -57,6 +57,55 @@ export type TopicDef = {
   note?: string;
 };
 
+/**
+ * How each topic's number is made and where it comes from — shown next to every KPI.
+ *  period "quarter": one quarterly figure (sum or average of the 3 months) vs the quarter goal.
+ *  period "month":   each month vs its goal, capped at 100%, then the quarter = average of those months.
+ *  auto: computed by a nightly sync (from Apr 2026; Jan–Mar stay as entered) — not editable by hand.
+ *        autoTeams limits it to those teams; other teams enter the topic by hand.
+ */
+export type TopicRule = {
+  formula: string;
+  source: string;
+  period: "month" | "quarter";
+  /** How 3 months roll into the quarter's actual/target shown in the table. */
+  agg: "sum" | "avg";
+  auto: boolean;
+  autoTeams?: string[];
+};
+
+export const TOPIC_RULES: Record<KpiTopic, TopicRule> = {
+  churn_rate: { formula: "โปรเจกต์ Inactive ÷ (Active + Inactive) × 100 ของเดือนที่ปิดแล้ว", source: "ทีม Ad: Dashboard PPM (PEAK) อัตโนมัติ · ทีมอื่นกรอกเอง", period: "month", agg: "avg", auto: true, autoTeams: ["ad"] },
+  qcs: { formula: "คะแนนความพึงพอใจลูกค้ารายไตรมาส (%) เทียบเป้า", source: "กรอกเอง + แนบหลักฐาน", period: "quarter", agg: "avg", auto: false },
+  kpi_hit_100: { formula: "จำนวนลูกค้าในทีมที่ทำ KPI ได้ 100% ÷ ลูกค้าทั้งหมดในทีม × 100", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "avg", auto: false },
+  media_spending: { formula: "ยอด Media spend รวมของลูกค้าที่ดูแลในเดือน (บาท)", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "sum", auto: false },
+  management_fee: { formula: "ค่าบริการ (Service Fee) ก่อน VAT ตามเดือนบริการ ไม่รวม Media/Outsource/Promotion", source: "AM Core Perf (PEAK) อัตโนมัติ", period: "month", agg: "sum", auto: true },
+  content_fee: { formula: "ค่าบริการ Content ในเดือน (บาท)", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "sum", auto: false },
+  website_performance: { formula: "จำนวนเว็บลูกค้าที่ผ่านเกณฑ์ ÷ เว็บลูกค้าทั้งหมด × 100", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "avg", auto: false },
+  revenue_content_1_5m: { formula: "ใบแจ้งหนี้ประเภท Content ก่อน VAT ตามเดือนที่ออก − ใบลดหนี้ Content (ยอดทีม)", source: "PEAK อัตโนมัติ", period: "month", agg: "sum", auto: true },
+  non_media_quotation: { formula: "มูลค่า Non-media ในใบเสนอราคาของดีลที่ Kick off ในเดือน", source: "Weenio อัตโนมัติ", period: "month", agg: "sum", auto: true },
+  total_quotation: { formula: "Budget in QO ของดีลที่ Kick off ในเดือน", source: "Weenio อัตโนมัติ", period: "month", agg: "sum", auto: true },
+  kickoff_new_project: { formula: "จำนวน Lead ที่ถึง Kick Off ในเดือน (และยังอยู่)", source: "Weenio อัตโนมัติ", period: "month", agg: "sum", auto: true },
+  marketing_leads: { formula: "Lead ที่สร้างในเดือน ทุกช่องทาง (ยอดทีม)", source: "Weenio อัตโนมัติ", period: "month", agg: "sum", auto: true },
+  marketing_get_brief: { formula: "Lead ของเดือนที่ไปถึง Get Brief (ยอดทีม)", source: "Weenio อัตโนมัติ", period: "month", agg: "sum", auto: true },
+  revenue_seo_250k: { formula: "บิล SEO ก่อน VAT เฉลี่ยตามเดือนบริการ − ใบลดหนี้ เฉพาะโปรเจกต์ที่มีแถว SEO ใน PARC (ยอดทีม)", source: "PEAK + PARC อัตโนมัติ", period: "month", agg: "sum", auto: true },
+  revenue_influencer_200k: { formula: "บิล Influ (รวม Wannabe) ก่อน VAT เฉลี่ยตามเดือนบริการ − ใบลดหนี้ เฉพาะโปรเจกต์ใน PARC (ยอดทีม)", source: "PEAK + PARC อัตโนมัติ", period: "month", agg: "sum", auto: true },
+  campaign_per_quarter_30: { formula: "จำนวนแคมเปญที่ปิดในไตรมาส (รวม 3 เดือน) เทียบเป้าไตรมาส", source: "กรอกเอง + แนบหลักฐาน", period: "quarter", agg: "sum", auto: false },
+  recruiting_rate: { formula: "(Observe + Recruited) ÷ Request × 100", source: "ForeTalent อัตโนมัติ", period: "month", agg: "avg", auto: true },
+  lead_acquisition_resume: { formula: "จำนวน Resume ที่ได้รับในเดือน", source: "ForeTalent อัตโนมัติ", period: "month", agg: "sum", auto: true },
+  retention_rate: { formula: "ผ่านทดลองงาน ÷ คนที่ครบทดลองงานในเดือน × 100 (เดือนที่ไม่มีคนครบ = ไม่นับ)", source: "ForeTalent อัตโนมัติ", period: "month", agg: "avg", auto: true },
+  reconcile_income_expense: { formula: "รายการรับ-จ่ายที่กระทบยอดแล้ว ÷ รายการทั้งหมด × 100", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "avg", auto: false },
+  tax_penalty_cap: { formula: "เบี้ยปรับเงินเพิ่ม (PEAK บัญชี 540204) รวม 3 เดือน ต้องไม่เกินเพดานไตรมาส", source: "PEAK อัตโนมัติ", period: "quarter", agg: "sum", auto: true },
+  overdue_debt_ratio: { formula: "ยอดค้างรับที่เลยกำหนด ณ สิ้นเดือน ÷ รายได้สะสมตั้งแต่ต้นปี × 100", source: "PEAK อัตโนมัติ", period: "month", agg: "avg", auto: true },
+};
+
+/** Is this topic filled by a sync for this team (so it must not be typed in by hand)? */
+export function isAutoTopic(topic: KpiTopic, teamId: string | null | undefined): boolean {
+  const r = TOPIC_RULES[topic];
+  if (!r?.auto) return false;
+  return !r.autoTeams || r.autoTeams.includes(teamId ?? "");
+}
+
 export const TOPICS: TopicDef[] = [
   // — Account / Performance shared —
   { id: "churn_rate", label: "Churn Rate", kind: "percent", defaultGoal: 10, direction: "down_good", accent: "deep", note: "ไม่เกิน 10%" },

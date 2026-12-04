@@ -1,6 +1,6 @@
 import { getSql } from "./pg";
 import { cameraStatsByEmail } from "./meet";
-import { TOPICS, type TopicDef } from "./kpi";
+import { TOPICS, TOPIC_RULES, type TopicDef, type TopicRule } from "./kpi";
 import {
   hrConfigured,
   getHrEmployeeByEmail,
@@ -19,19 +19,88 @@ export const WEIGHTS = { core: 0.6, review: 0.3, attendance: 0.1 } as const;
 
 /* ─── Core Performance (individual KPI) ─────────────────────────────────── */
 
+export type CoreMonth = {
+  month: string;
+  actual: number | null;
+  target: number | null;
+  /** Goal copied from the latest earlier month because none was set for this month. */
+  targetCarried: boolean;
+  pct: number | null;
+};
+
+export type CoreQuarter = {
+  q: 1 | 2 | 3 | 4;
+  /** Sum or average of the months that have a number (TOPIC_RULES.agg). */
+  actual: number | null;
+  target: number | null;
+  targetCarried: boolean;
+  /** 0..1 — month topics: average of the monthly %, each capped at 100%. Quarter topics: quarter figure vs goal. */
+  pct: number | null;
+  months: CoreMonth[];
+};
+
 export type CoreRow = {
   topic: TopicDef;
-  months: { month: string; actual: number | null; target: number | null; pct: number | null }[];
+  rule: TopicRule;
+  months: CoreMonth[];
+  quarters: CoreQuarter[];
+  /** Average of the quarters' % (0..1). */
   avgPct: number | null;
 };
 
 export type CoreResult = { rows: CoreRow[]; score: number | null };
 
-/** Achievement of one month, 0..1.2 (up_good) or 0..1 (down_good). */
+/** Achievement 0..1 — capped at 100% (owner 2026-12-04: over-achieving a month does not lift other months). */
 export function achievement(topic: TopicDef, actual: number | null, target: number | null): number | null {
-  if (actual === null || target === null || target <= 0) return null;
-  if (topic.direction === "down_good") return actual <= target ? 1 : Math.max(0, target / actual);
-  return Math.min(actual / target, 1.2);
+  if (actual === null || target === null) return null;
+  if (topic.direction === "down_good") {
+    if (actual <= target) return 1;
+    return actual > 0 ? Math.max(0, target / actual) : null;
+  }
+  if (target <= 0) return null;
+  return Math.max(0, Math.min(actual / target, 1));
+}
+
+const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+const sum = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) : null);
+
+/** Roll one topic's months into quarters (see TOPIC_RULES). */
+export function buildCoreRow(topic: TopicDef, raw: { month: string; actual: number | null; target: number | null }[], year: number): CoreRow {
+  const rule = TOPIC_RULES[topic.id];
+  const byMonth = new Map(raw.map((r) => [r.month, r]));
+  const months: CoreMonth[] = [];
+  let lastTarget: number | null = null;
+  for (let m = 1; m <= 12; m++) {
+    const mk = `${year}-${String(m).padStart(2, "0")}`;
+    const r = byMonth.get(mk);
+    const own = r?.target ?? null;
+    if (own !== null) lastTarget = own;
+    const actual = r?.actual ?? null;
+    if (actual === null && own === null) continue;
+    const target = own ?? (actual !== null ? lastTarget : null);
+    months.push({ month: mk, actual, target, targetCarried: own === null && target !== null, pct: achievement(topic, actual, target) });
+  }
+
+  const agg = rule.agg === "sum" ? sum : avg;
+  const quarters: CoreQuarter[] = ([1, 2, 3, 4] as const).flatMap((q) => {
+    const qm = months.filter((m) => Math.ceil(Number(m.month.slice(5)) / 3) === q && m.actual !== null);
+    if (!qm.length) return [];
+    const actual = agg(qm.map((m) => m.actual as number));
+    const targets = qm.map((m) => m.target).filter((t): t is number => t !== null);
+    let target: number | null;
+    let pct: number | null;
+    if (rule.period === "quarter") {
+      // The quarter goal is stored on every month of the quarter (e.g. 30 campaigns, 3,000 baht cap).
+      target = targets.length ? (rule.agg === "sum" ? targets[targets.length - 1] : avg(targets)) : null;
+      pct = achievement(topic, actual, target);
+    } else {
+      target = agg(targets);
+      pct = avg(qm.map((m) => m.pct).filter((p): p is number => p !== null));
+    }
+    return [{ q, actual, target, targetCarried: qm.some((m) => m.targetCarried), pct, months: qm }];
+  });
+
+  return { topic, rule, months, quarters, avgPct: avg(quarters.map((x) => x.pct).filter((p): p is number => p !== null)) };
 }
 
 export async function getCorePerformance(employeeId: number, year: number): Promise<CoreResult> {
@@ -46,23 +115,18 @@ export async function getCorePerformance(employeeId: number, year: number): Prom
     ORDER BY 1, 2
   `;
 
-  const byTopic = new Map<string, CoreRow>();
+  const raw = new Map<string, { month: string; actual: number | null; target: number | null }[]>();
   for (const r of rows) {
-    const def = TOPICS.find((t) => t.id === r.topic);
-    if (!def) continue;
-    const row = byTopic.get(r.topic) ?? { topic: def, months: [], avgPct: null };
-    row.months.push({ month: r.month_key, actual: r.actual, target: r.target, pct: achievement(def, r.actual, r.target) });
-    byTopic.set(r.topic, row);
+    if (!TOPICS.some((t) => t.id === r.topic)) continue;
+    const list = raw.get(r.topic) ?? [];
+    list.push({ month: r.month_key, actual: r.actual, target: r.target });
+    raw.set(r.topic, list);
   }
-
-  const all: number[] = [];
-  for (const row of byTopic.values()) {
-    const pcts = row.months.map((m) => m.pct).filter((p): p is number => p !== null);
-    row.avgPct = pcts.length ? pcts.reduce((s, p) => s + p, 0) / pcts.length : null;
-    if (row.avgPct !== null) all.push(row.avgPct);
-  }
+  // Keep the KPI sheet's topic order.
+  const out = TOPICS.filter((t) => raw.has(t.id)).map((t) => buildCoreRow(t, raw.get(t.id)!, year));
+  const all = out.map((r) => r.avgPct).filter((p): p is number => p !== null);
   const score = all.length ? Math.min(100, (all.reduce((s, p) => s + p, 0) / all.length) * 100) : null;
-  return { rows: [...byTopic.values()], score };
+  return { rows: out, score };
 }
 
 /* ─── Performance 360 (from HR) ─────────────────────────────────────────── */

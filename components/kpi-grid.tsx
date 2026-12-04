@@ -16,7 +16,7 @@ import {
   type KpiTopic,
 } from "@/lib/kpi";
 import type { Employee } from "@/lib/db";
-import { saveActualAction, saveTargetAction } from "@/lib/actions";
+import { saveTargetAction } from "@/lib/actions";
 import { cn } from "@/lib/utils";
 
 type Mode = "actual" | "target";
@@ -87,7 +87,7 @@ export function KpiGrid({ mode, employees, supervisorMap, values, targets, year,
       return copy;
     });
     setStatus("saving");
-    const action = mode === "actual" ? saveActualAction : saveTargetAction;
+    const action = saveTargetAction;
     startTransition(async () => {
       try {
         await action(emp_id, topic, mk, next === null ? "" : String(next));
@@ -223,11 +223,18 @@ export function KpiGrid({ mode, employees, supervisorMap, values, targets, year,
                         className={cn("justify-end p-0", toneClass)}
                         style={{ background: `${quarterAccent(q)}4D` }}
                       >
-                        <GridNumber
-                          kind={td.kind}
-                          value={val}
-                          onCommit={(v) => saveCell(row.employee.id, row.topic, mk, v)}
-                        />
+                        {mode === "actual" ? (
+                          // Actuals only change on /kpi-entry, with evidence (owner 2026-12-04).
+                          <span className="block w-full px-2.5 py-2 text-right text-sm tabular-nums">
+                            {val === null ? "" : formatValue(val, td.kind)}
+                          </span>
+                        ) : (
+                          <GridNumber
+                            kind={td.kind}
+                            value={val}
+                            onCommit={(v) => saveCell(row.employee.id, row.topic, mk, v)}
+                          />
+                        )}
                       </BodyCell>
                     );
                   })}

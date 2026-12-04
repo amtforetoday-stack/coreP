@@ -3,13 +3,16 @@
 import { usePathname } from "next/navigation";
 import { TopNav } from "./top-nav";
 import type { SessionPayload } from "@/lib/types";
+import type { ViewAsPicker } from "./view-as-picker";
 
 export function SidebarLayout({
   children,
   session,
+  viewAs,
 }: {
   children: React.ReactNode;
   session: SessionPayload | null;
+  viewAs?: React.ComponentProps<typeof ViewAsPicker> | null;
 }) {
   const pathname = usePathname();
 
@@ -19,7 +22,7 @@ export function SidebarLayout({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh", background: "#f7f7f7" }}>
-      <TopNav session={session} />
+      <TopNav session={session} viewAs={viewAs ?? null} />
       <main style={{ flex: 1, overflow: "auto" }}>{children}</main>
       <footer
         style={{

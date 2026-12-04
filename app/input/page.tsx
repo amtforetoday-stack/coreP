@@ -2,7 +2,7 @@ import Link from "next/link";
 import { listEmployees, loadActuals, loadTargets } from "@/lib/db";
 import { Badge, SectionHeading } from "@/components/ui";
 import { KpiGrid } from "@/components/kpi-grid";
-import { CalendarDays, Target, Sheet } from "lucide-react";
+import { CalendarDays, Paperclip, Target, Sheet } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -34,13 +34,19 @@ export default async function InputGridPage({
                 <span className="ft-gradient-text font-semibold">กรอกตัวเลขจริง</span> รายเดือน
               </h1>
               <p className="mt-2 max-w-2xl text-sm text-muted">
-                ตารางสร้างอัตโนมัติจากพนักงานที่ลงทะเบียนไว้ · Auto-save ทุกครั้งที่ออกจากช่อง
+                ดูอย่างเดียว · ตัวเลขที่กรอกเองต้องบันทึกที่หน้า “บันทึก KPI + หลักฐาน” พร้อมแนบรูป ไฟล์ หรือลิงก์ · หัวข้อที่ดึงอัตโนมัติจะอัปเดตทุกคืน
               </p>
             </div>
             <div className="flex items-center gap-2">
               <Badge tone="brand">
                 <CalendarDays className="h-3 w-3" /> Year {year}
               </Badge>
+              <Link
+                href="/kpi-entry"
+                className="ft-focus inline-flex items-center gap-1.5 rounded-full ft-gradient px-4 py-2 text-sm font-medium text-white"
+              >
+                <Paperclip className="h-3.5 w-3.5" /> บันทึก KPI + หลักฐาน
+              </Link>
               <Link
                 href="/targets"
                 className="ft-focus inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-4 py-2 text-sm font-medium hover:border-border-strong"
@@ -62,7 +68,7 @@ export default async function InputGridPage({
         <SectionHeading
           eyebrow="Grid"
           title={`${employees.length} พนักงาน · แสดงผลรายเดือน (Year ${year})`}
-          subtitle="คลิกช่องเพื่อแก้ · Tab ข้ามช่อง · Enter เพื่อ commit"
+          subtitle="ดูอย่างเดียว · แก้ตัวเลขที่หน้า บันทึก KPI + หลักฐาน"
         />
         <KpiGrid
           mode="actual"

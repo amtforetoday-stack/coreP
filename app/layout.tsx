@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { SidebarLayout } from "@/components/sidebar-layout";
-import { getSession } from "@/lib/auth";
+import { getViewer, roleOfEmployee } from "@/lib/demo";
+import { listEmployees } from "@/lib/db";
+import { TEAMS } from "@/lib/teams";
+import type { ViewAsPerson } from "@/components/view-as-picker";
 
 export const metadata: Metadata = {
   title: "Core Performance — Better Performance, Start Today",
@@ -11,7 +14,18 @@ export const metadata: Metadata = {
 export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const session = await getSession();
+  const session = await getViewer();
+  // "View as" picker data — only for a real admin / executive login.
+  let viewAs: { people: ViewAsPerson[]; teams: { id: string; name: string }[]; current: { id: number; name: string; role: string } | null } | null = null;
+  if (session && (session.realRole === "admin" || session.realRole === "executive")) {
+    const emps = await listEmployees({ activeOnly: true });
+    const teamName = new Map(TEAMS.map((t) => [t.id, t.name]));
+    viewAs = {
+      people: emps.map((e) => ({ id: e.id, name: e.name, teamId: e.team_id, teamName: teamName.get(e.team_id) ?? e.team_id, role: roleOfEmployee(e.role) })),
+      teams: TEAMS.filter((t) => emps.some((e) => e.team_id === t.id)).map((t) => ({ id: t.id, name: t.name })),
+      current: session.demoOf && session.employeeId ? { id: session.employeeId, name: session.name, role: session.role } : null,
+    };
+  }
 
   return (
     <html lang="th" className="h-full">
@@ -31,7 +45,7 @@ export default async function RootLayout({
         className="h-full antialiased"
         suppressHydrationWarning
       >
-        <SidebarLayout session={session}>{children}</SidebarLayout>
+        <SidebarLayout session={session} viewAs={viewAs}>{children}</SidebarLayout>
       </body>
     </html>
   );

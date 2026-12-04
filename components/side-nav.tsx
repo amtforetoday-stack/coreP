@@ -13,6 +13,7 @@ import {
   Target,
   LogOut,
   ChevronRight,
+  Paperclip,
 } from "lucide-react";
 import { JetrayLogo } from "./jetray-logo";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,7 @@ type NavItem = {
 const NAV: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/my-performance", label: "My Performance", icon: TrendingUp },
+  { href: "/kpi-entry", label: "บันทึก KPI", icon: Paperclip },
   { href: "/review", label: "360 Review", icon: Users },
   { href: "/attendance", label: "Attendance", icon: CalendarCheck },
 ];

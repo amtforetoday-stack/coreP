@@ -15,11 +15,13 @@ import {
   Settings2,
   Award,
   LayoutGrid,
+  Paperclip,
 } from "lucide-react";
 import { logoutAction } from "@/lib/auth-actions";
 import type { SessionPayload } from "@/lib/types";
 import { TEAMS } from "@/lib/teams";
 import { useState, useRef, useEffect } from "react";
+import { ViewAsPicker } from "./view-as-picker";
 
 type Role = SessionPayload["role"];
 
@@ -38,6 +40,7 @@ type NavItem = {
 const NAV: NavItem[] = [
   { href: "/my-performance", label: "My Performance", icon: TrendingUp },
   { href: "/core-performance", label: "Core Performance", icon: Award },
+  { href: "/kpi-entry", label: "บันทึก KPI", icon: Paperclip },
   { href: "/performance-360", label: "Performance 360", icon: Users },
   { href: "/team-attendance", label: "Team Attendance", icon: CalendarCheck },
   {
@@ -121,7 +124,7 @@ function LeafMark() {
   );
 }
 
-export function TopNav({ session }: { session: SessionPayload | null }) {
+export function TopNav({ session, viewAs }: { session: SessionPayload | null; viewAs: React.ComponentProps<typeof ViewAsPicker> | null }) {
   const pathname = usePathname();
   const role: Role = session?.role ?? "employee";
   const [menuOpen, setMenuOpen] = useState(false);
@@ -165,6 +168,8 @@ export function TopNav({ session }: { session: SessionPayload | null }) {
           <span className="cp-vsep" />
           <span className="cp-tagline">Better Performance, Start Today</span>
           <div className="cp-gap" />
+
+          {viewAs && <ViewAsPicker {...viewAs} />}
 
           {canLog && (
             <Link href="/input" className="cp-cta">
