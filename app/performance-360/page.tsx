@@ -22,6 +22,7 @@ import {
   getAllEligibleEmployees,
   getDirectReports,
   getEmployeeById,
+  getEmployeeByEmail,
 } from "@/lib/review-db";
 import { REVIEW_TYPE_LABEL_TH, type ReviewType } from "@/lib/review-utils";
 import { PeerPickerV2Client } from "@/components/reviews/peer-picker-v2-client";
@@ -33,13 +34,18 @@ export default async function ReviewsPage() {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const employeeId = session.employeeId;
+  let employeeId = session.employeeId;
   if (!employeeId) {
-    return (
-      <Shell>
-        <EmptyCard message="ไม่พบข้อมูลพนักงานของคุณในระบบ กรุณาติดต่อ HR" />
-      </Shell>
-    );
+    // JWT may predate the employeeId field — look up by email as fallback
+    const empByEmail = await getEmployeeByEmail(session.email);
+    if (!empByEmail) {
+      return (
+        <Shell>
+          <EmptyCard message="ไม่พบข้อมูลพนักงานของคุณในระบบ กรุณาติดต่อ HR" />
+        </Shell>
+      );
+    }
+    employeeId = empByEmail.id;
   }
 
   const [cycle, closedSummaries] = await Promise.all([

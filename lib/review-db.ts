@@ -179,6 +179,18 @@ export async function getEmployeeById(id: number): Promise<EmployeeWithTeam | nu
   return rows[0] ?? null;
 }
 
+export async function getEmployeeByEmail(email: string): Promise<EmployeeWithTeam | null> {
+  const sql = getSql();
+  const rows = await sql<EmployeeWithTeam[]>`
+    select e.id, e.name, e.email, e.supervisor_id, e.role, e.job_title,
+           t.id as team_id, t.name as team_name
+    from employees e
+    left join teams t on t.id = e.team_id
+    where lower(e.email) = lower(${email})
+  `;
+  return rows[0] ?? null;
+}
+
 export async function getMyPeerSelections(
   cycleId: string,
   subjectId: number,
