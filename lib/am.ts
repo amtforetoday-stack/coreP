@@ -45,8 +45,8 @@ export function monthsOf(year: number, lastMonth: number): string[] {
 
 type Sql = ReturnType<typeof getSql>;
 
-export async function upsertKpi(sql: Sql, table: "kpi_actuals" | "kpi_targets", id: number, topic: string, mk: string, value: number, opts: { fillOnly?: boolean } = {}) {
-  const fillOnly = opts.fillOnly || mk < AM_SYNC_FROM;
+export async function upsertKpi(sql: Sql, table: "kpi_actuals" | "kpi_targets", id: number, topic: string, mk: string, value: number, opts: { fillOnly?: boolean; overwrite?: boolean } = {}) {
+  const fillOnly = opts.fillOnly || (mk < AM_SYNC_FROM && !opts.overwrite);
   if (fillOnly) {
     if (table === "kpi_actuals") await sql`INSERT INTO kpi_actuals (employee_id, topic, month_key, value) VALUES (${id}, ${topic}, ${mk}, ${value}) ON CONFLICT (employee_id, topic, month_key) DO NOTHING`;
     else await sql`INSERT INTO kpi_targets (employee_id, topic, month_key, value) VALUES (${id}, ${topic}, ${mk}, ${value}) ON CONFLICT (employee_id, topic, month_key) DO NOTHING`;
@@ -189,8 +189,8 @@ async function syncAmRetention(engine: AmEngineResult, months: string[]): Promis
   return { rows };
 }
 
-/** AM Media Spending per counted month (Sheet stands for Jan–Mar). */
-async function syncAmMedia(engine: AmEngineResult, months: string[]): Promise<{ rows: number }> {
+/** AM Media Spending per counted month — PEAK for every month, Jan–Mar included (owner 2026-12-04: "ใช้ข้อมูลจาก PEAK แทน Sheet"; the Sheet had copy-paste values). */
+export async function syncAmMedia(engine: AmEngineResult, months: string[]): Promise<{ rows: number }> {
   const sql = getSql();
   const counted = engine.roster.filter((r) => months.some((mk) => r.goal(mk) > 0));
   const { ids } = await employeeIds(sql, counted.map((r) => r.email), "account");
@@ -200,7 +200,7 @@ async function syncAmMedia(engine: AmEngineResult, months: string[]): Promise<{ 
     if (!id) continue;
     for (const mk of months) {
       if (!(am.goal(mk) > 0)) continue;
-      await upsertKpi(sql, "kpi_actuals", id, AM_MEDIA_TOPIC, mk, Math.round(engine.media.get(am.email)?.get(mk) ?? 0));
+      await upsertKpi(sql, "kpi_actuals", id, AM_MEDIA_TOPIC, mk, Math.round(engine.media.get(am.email)?.get(mk) ?? 0), { overwrite: true });
       await upsertKpi(sql, "kpi_targets", id, AM_MEDIA_TOPIC, mk, AM_MEDIA_GOAL, { fillOnly: true });
       rows++;
     }
