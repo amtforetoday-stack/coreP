@@ -293,12 +293,35 @@ export async function upsertTeamTarget(
   `;
 }
 
+/**
+ * Team goal per topic × month. A goal typed on /targets wins; otherwise it comes from the people's
+ * own goals (kpi_targets — Sheet / source systems): team-total topics ("ยอดทีม", each member
+ * carries the same team goal) → that goal; summed topics → sum of members; % / avg topics → average.
+ */
 export async function loadTeamTargets(): Promise<Record<string, number>> {
   const sql = getSql();
-  const rows = await sql<{ team_id: string; topic: string; month_key: string; value: number }[]>`
-    SELECT team_id, topic, month_key, value FROM team_kpi_targets
-  `;
+  const [rows, people] = await Promise.all([
+    sql<{ team_id: string; topic: string; month_key: string; value: number }[]>`
+      SELECT team_id, topic, month_key, value FROM team_kpi_targets`,
+    sql<{ team_id: string; topic: string; month_key: string; value: number }[]>`
+      SELECT e.team_id, t.topic, t.month_key, t.value FROM kpi_targets t JOIN employees e ON e.id = t.employee_id
+      WHERE t.value IS NOT NULL`,
+  ]);
+  const { TOPIC_RULES } = await import("./kpi");
+  const groups = new Map<string, number[]>();
+  for (const r of people) {
+    const k = `${r.team_id}:${r.topic}:${r.month_key}`;
+    (groups.get(k) ?? groups.set(k, []).get(k)!).push(Number(r.value));
+  }
   const out: Record<string, number> = {};
+  for (const [k, vs] of groups) {
+    const rule = TOPIC_RULES[k.split(":")[1] as keyof typeof TOPIC_RULES];
+    if (!rule) continue;
+    const teamTotal = rule.formula.includes("ยอดทีม");
+    out[k] = teamTotal ? Math.max(...vs)
+      : rule.agg === "sum" ? vs.reduce((a, b) => a + b, 0)
+      : Math.round((vs.reduce((a, b) => a + b, 0) / vs.length) * 100) / 100;
+  }
   for (const r of rows) out[`${r.team_id}:${r.topic}:${r.month_key}`] = r.value;
   return out;
 }

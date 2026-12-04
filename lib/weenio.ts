@@ -12,8 +12,8 @@ import { employeeIds, monthsOf, upsertKpi } from "./am";
  *     non_media_quotation = Non-media value    (same deals)
  *     kickoff_new_project = Kickoff            (leads that reached Kick Off in the month and still are)
  *   Marketing (team marketing) — Weenio "Marketing Channels" team totals, given to each member:
- *     marketing_leads     = leads created in the month          target = KPI - Lead
- *     marketing_get_brief = of those, how many reached Get Brief target = KPI - Get Brief
+ *     marketing_leads     = leads created in the month          target = Sheet Monthly Goal (else KPI - Lead)
+ *     marketing_get_brief = of those, how many reached Get Brief target = Sheet Monthly Goal (else KPI - Get Brief)
  *
  * Who counts: a person counts from the month AFTER their HR start month; leavers only for months
  * with activity. Jan–Mar 2026 (entered by hand) are never overwritten.
@@ -86,8 +86,9 @@ export async function syncWeenioKpis(opts: { year?: number } = {}): Promise<Ween
       if (!counts(m, r.month_key, false)) continue;
       await upsertKpi(sql, "kpi_actuals", id, "marketing_leads", r.month_key, r.leads);
       await upsertKpi(sql, "kpi_actuals", id, "marketing_get_brief", r.month_key, r.get_brief);
-      if (r.lead_goal) await upsertKpi(sql, "kpi_targets", id, "marketing_leads", r.month_key, Number(r.lead_goal));
-      if (r.get_brief_goal) await upsertKpi(sql, "kpi_targets", id, "marketing_get_brief", r.month_key, Number(r.get_brief_goal));
+      // Goals: the Core Performance Sheet (Monthly Goal) wins; Weenio's KPI goal only fills months without one
+      if (r.lead_goal) await upsertKpi(sql, "kpi_targets", id, "marketing_leads", r.month_key, Number(r.lead_goal), { fillOnly: true });
+      if (r.get_brief_goal) await upsertKpi(sql, "kpi_targets", id, "marketing_get_brief", r.month_key, Number(r.get_brief_goal), { fillOnly: true });
       mkN++;
     }
   }

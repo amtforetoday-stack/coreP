@@ -136,6 +136,15 @@ async function syncAm(engine: AmEngineResult, months: string[]): Promise<AmSyncR
       rows++;
     }
   }
+  // Team goal on /targets = everyone's own goal added once (a Senior's row from Q4 is the whole team,
+  // so person rows can't simply be summed).
+  for (const mk of months) {
+    const total = roster.reduce((s, r) => s + Math.max(0, r.goal(mk)), 0);
+    if (total > 0) await sql`
+      INSERT INTO team_kpi_targets (team_id, topic, month_key, value) VALUES ('account', ${AM_TOPIC}, ${mk}, ${total})
+      ON CONFLICT (team_id, topic, month_key) DO UPDATE SET value = EXCLUDED.value,
+        updated_at = to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')`;
+  }
   return { rows, months, ams: roster.length, skipped, added };
 }
 
