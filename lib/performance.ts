@@ -95,9 +95,15 @@ export function buildCoreRow(
   const months: CoreMonth[] = [];
   let lastTarget: number | null = null;
   const firstTarget = raw.map((r) => r.target).find((t) => t !== null) ?? topic.defaultGoal ?? null;
+  // KPI counts from the month after joining; work the person did before that (their own totals,
+  // e.g. quotations in the join month) is added to the first counted month (owner 2026-12-04).
+  const rolls = !!span && rule.agg === "sum" && !rule.team;
+  const carry = rolls ? raw.filter((x) => x.month.startsWith(`${year}-`) && x.month < span!.from && x.actual !== null).reduce((a, x) => a + (x.actual as number), 0) : 0;
   for (let m = 1; m <= 12; m++) {
     const mk = `${year}-${String(m).padStart(2, "0")}`;
-    const r = byMonth.get(mk);
+    if (span && mk < span.from) continue; // before counting starts (rolled above for own totals)
+    const r0 = byMonth.get(mk);
+    const r = carry && mk === span!.from ? { month: mk, target: r0?.target ?? null, actual: (r0?.actual ?? 0) + carry } : r0;
     const own = r?.target ?? null;
     if (own !== null) lastTarget = own;
     const counts = !!span && !rule.emptyIsNa && mk >= span.from && mk <= span.to;
@@ -169,7 +175,8 @@ export function countedSpan(year: number, hireDate: string | null, today = bangk
     const after = `${hy}-${String(hm).padStart(2, "0")}`;
     if (after > from) from = after;
   }
-  return from <= to && to.startsWith(String(year)) ? { from, to } : undefined;
+  // from > to = joined too recently: nothing counts yet, and months before `from` stay hidden
+  return to.startsWith(String(year)) ? { from, to } : undefined;
 }
 
 export async function getCorePerformance(employeeId: number, year: number, opts: { live?: boolean } = {}): Promise<CoreResult> {

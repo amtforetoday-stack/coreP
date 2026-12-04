@@ -32,7 +32,10 @@ export const MARKETING_DEPARTMENTS = ["marketing executive"];
 export function counts(hr: HrRow | undefined, mk: string, hasActivity: boolean): boolean {
   if (hr && isIntern(hr)) return false; // interns are not part of Core Performance
   if (!hr?.hire_date) return hasActivity;
-  if (mk <= hr.hire_date.slice(0, 7)) return false; // join month itself is not counted
+  if (mk < hr.hire_date.slice(0, 7)) return false;
+  // join month: KPI counts from the next month, but work done in the join month is kept and
+  // rolled into that next month by Core Performance (owner 2026-12-04)
+  if (mk === hr.hire_date.slice(0, 7)) return hasActivity;
   const left = hr.employment_status && !["probation", "permanent"].includes(hr.employment_status);
   return left ? hasActivity : true;
 }

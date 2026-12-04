@@ -89,6 +89,8 @@ export type TopicRule = {
   autoTeams?: string[];
   /** An empty month means "nothing to measure" (not counted), never 0 — e.g. no one finished probation. */
   emptyIsNa?: boolean;
+  /** Team figure given to every member (not the person's own work) — never rolled from the join month. */
+  team?: boolean;
 };
 
 export const TOPIC_RULES: Record<KpiTopic, TopicRule> = {
@@ -100,31 +102,31 @@ export const TOPIC_RULES: Record<KpiTopic, TopicRule> = {
   management_fee: { formula: "ค่าบริการ (Service Fee) ก่อน VAT ตามเดือนบริการ ไม่รวม Media/Outsource/Promotion", source: "AM Core Perf (PEAK) อัตโนมัติ", period: "month", agg: "sum", auto: true },
   content_fee: { formula: "ค่าบริการ Content ในเดือน (บาท)", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "sum", auto: false },
   website_performance: { formula: "จำนวนเว็บลูกค้าที่ผ่านเกณฑ์ ÷ เว็บลูกค้าทั้งหมด × 100", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "avg", auto: false },
-  revenue_content_1_5m: { formula: "ใบแจ้งหนี้ประเภท Content ก่อน VAT ตามเดือนที่ออก − ใบลดหนี้ Content (ยอดทีม)", source: "PEAK อัตโนมัติ", period: "month", agg: "sum", auto: true },
+  revenue_content_1_5m: { formula: "ใบแจ้งหนี้ประเภท Content ก่อน VAT ตามเดือนที่ออก − ใบลดหนี้ Content (ยอดทีม)", source: "PEAK อัตโนมัติ", period: "month", agg: "sum", auto: true , team: true },
   non_media_quotation: { formula: "มูลค่า Non-media ในใบเสนอราคาของดีลที่ Kick off ในเดือน", source: "Weenio อัตโนมัติ", period: "month", agg: "sum", auto: true },
   total_quotation: { formula: "Budget in QO ของดีลที่ Kick off ในเดือน", source: "Weenio อัตโนมัติ", period: "month", agg: "sum", auto: true },
   kickoff_new_project: { formula: "จำนวน Lead ที่ถึง Kick Off ในเดือน (และยังอยู่)", source: "Weenio อัตโนมัติ", period: "month", agg: "sum", auto: true },
-  marketing_leads: { formula: "Lead ที่สร้างในเดือน ทุกช่องทาง (ยอดทีม)", source: "Weenio อัตโนมัติ", period: "month", agg: "sum", auto: true },
-  marketing_get_brief: { formula: "Lead ของเดือนที่ไปถึง Get Brief (ยอดทีม)", source: "Weenio อัตโนมัติ", period: "month", agg: "sum", auto: true },
-  marketing_organic_traffic: { formula: "Sessions ของเว็บ foretoday.asia ที่ Session default channel group = Organic Search ในเดือน (ยอดทีม)", source: "GA4 อัตโนมัติ", period: "month", agg: "sum", auto: true },
-  marketing_tiktok_views: { formula: "ยอดวิววิดีโอ TikTok ของบริษัทรวมในเดือน", source: "กรอกเอง + แนบหลักฐาน (ก.ค.–พ.ย. จาก Sheet)", period: "month", agg: "sum", auto: false },
+  marketing_leads: { formula: "Lead ที่สร้างในเดือน ทุกช่องทาง (ยอดทีม)", source: "Weenio อัตโนมัติ", period: "month", agg: "sum", auto: true , team: true },
+  marketing_get_brief: { formula: "Lead ของเดือนที่ไปถึง Get Brief (ยอดทีม)", source: "Weenio อัตโนมัติ", period: "month", agg: "sum", auto: true , team: true },
+  marketing_organic_traffic: { formula: "Sessions ของเว็บ foretoday.asia ที่ Session default channel group = Organic Search ในเดือน (ยอดทีม)", source: "GA4 อัตโนมัติ", period: "month", agg: "sum", auto: true , team: true },
+  marketing_tiktok_views: { formula: "ยอดวิววิดีโอ TikTok ของบริษัทรวมในเดือน", source: "กรอกเอง + แนบหลักฐาน (ก.ค.–พ.ย. จาก Sheet)", period: "month", agg: "sum", auto: false , team: true },
   am_media_fee: { formula: "ค่าบริการ Media (MKT Fee, SEO, Influ, AMT) ก่อน VAT ตามเดือนบริการ รวม 3 เดือน เทียบเป้าไตรมาส (Sheet: Media 850k + Social 320k = 1.17M / Q) ตามกติกา Dashboard AM · ตั้งแต่ Q4 Senior = ยอดทั้งทีม", source: "AM Core Perf (PEAK) อัตโนมัติ (Q3 จาก Sheet)", period: "quarter", agg: "sum", auto: true, autoTeams: ["account"] },
   am_social_fee: { formula: "ค่าบริการ Social / Content ก่อน VAT ตามเดือนบริการ รวม 3 เดือน เทียบเป้าไตรมาส (Sheet: Media 850k + Social 320k = 1.17M / Q) ตามกติกา Dashboard AM · ตั้งแต่ Q4 Senior = ยอดทั้งทีม", source: "AM Core Perf (PEAK) อัตโนมัติ (Q3 จาก Sheet)", period: "quarter", agg: "sum", auto: true, autoTeams: ["account"] },
-  client_retention_ecom: { formula: "Active ÷ (Active + Inactive) × 100 ของลูกค้าทีม eCom PPM ในเดือนที่ปิดแล้ว (ยอดทีม)", source: "AM Dashboard อัตโนมัติ (Q3 จาก Sheet)", period: "month", agg: "avg", auto: true, autoTeams: ["analytics"] },
-  client_retention_lg: { formula: "Active ÷ (Active + Inactive) × 100 ของลูกค้าทีม LG PPM ในเดือนที่ปิดแล้ว (ยอดทีม)", source: "AM Dashboard อัตโนมัติ (Q3 จาก Sheet)", period: "month", agg: "avg", auto: true, autoTeams: ["analytics"] },
+  client_retention_ecom: { formula: "Active ÷ (Active + Inactive) × 100 ของลูกค้าทีม eCom PPM ในเดือนที่ปิดแล้ว (ยอดทีม)", source: "AM Dashboard อัตโนมัติ (Q3 จาก Sheet)", period: "month", agg: "avg", auto: true, autoTeams: ["analytics"] , team: true },
+  client_retention_lg: { formula: "Active ÷ (Active + Inactive) × 100 ของลูกค้าทีม LG PPM ในเดือนที่ปิดแล้ว (ยอดทีม)", source: "AM Dashboard อัตโนมัติ (Q3 จาก Sheet)", period: "month", agg: "avg", auto: true, autoTeams: ["analytics"] , team: true },
   client_retention: { formula: "ลูกค้าที่ยังอยู่ ÷ ลูกค้าทั้งหมดที่ดูแล × 100", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "avg", auto: false },
   organic_view_highest: { formula: "ยอดวิว Organic สูงสุดของ Short Video ในไตรมาส · 1M = 100% · 500k = 90% · 200k = 80%", source: "กรอกเอง + แนบหลักฐาน", period: "quarter", agg: "max", auto: false },
   creative_done: { formula: "จำนวนชิ้นงาน Creative ที่ทำเสร็จในเดือน", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "sum", auto: false },
   seo_content_completed: { formula: "จำนวน Content SEO ที่ทำเสร็จในเดือน", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "sum", auto: false },
   seo_quotation: { formula: "มูลค่าใบเสนอราคาบริการ SEO (บาท) ในเดือน", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "sum", auto: false },
-  revenue_seo_250k: { formula: "บิล SEO ก่อน VAT เฉลี่ยตามเดือนบริการ − ใบลดหนี้ เฉพาะโปรเจกต์ที่มีแถว SEO ใน PARC (ยอดทีม)", source: "PEAK + PARC อัตโนมัติ", period: "month", agg: "sum", auto: true },
-  revenue_influencer_200k: { formula: "บิล Influ (รวม Wannabe) ก่อน VAT เฉลี่ยตามเดือนบริการ − ใบลดหนี้ เฉพาะโปรเจกต์ใน PARC (ยอดทีม)", source: "PEAK + PARC อัตโนมัติ", period: "month", agg: "sum", auto: true },
+  revenue_seo_250k: { formula: "บิล SEO ก่อน VAT เฉลี่ยตามเดือนบริการ − ใบลดหนี้ เฉพาะโปรเจกต์ที่มีแถว SEO ใน PARC (ยอดทีม)", source: "PEAK + PARC อัตโนมัติ", period: "month", agg: "sum", auto: true , team: true },
+  revenue_influencer_200k: { formula: "บิล Influ (รวม Wannabe) ก่อน VAT เฉลี่ยตามเดือนบริการ − ใบลดหนี้ เฉพาะโปรเจกต์ใน PARC (ยอดทีม)", source: "PEAK + PARC อัตโนมัติ", period: "month", agg: "sum", auto: true , team: true },
   campaign_per_quarter_30: { formula: "จำนวนแคมเปญที่ปิดในไตรมาส (รวม 3 เดือน) เทียบเป้าไตรมาส", source: "กรอกเอง + แนบหลักฐาน", period: "quarter", agg: "sum", auto: false },
   recruiting_rate: { formula: "(Observe + Recruited) ÷ Request × 100", source: "ForeTalent อัตโนมัติ", period: "month", agg: "avg", auto: true, emptyIsNa: true },
   lead_acquisition_resume: { formula: "จำนวน Resume ที่ได้รับในเดือน", source: "ForeTalent อัตโนมัติ", period: "month", agg: "sum", auto: true },
   retention_rate: { formula: "ผ่านทดลองงาน ÷ คนที่ครบทดลองงานในเดือน × 100 (เดือนที่ไม่มีคนครบ = ไม่นับ)", source: "ForeTalent อัตโนมัติ", period: "month", agg: "avg", auto: true, emptyIsNa: true },
   reconcile_income_expense: { formula: "รายการรับ-จ่ายที่กระทบยอดแล้ว ÷ รายการทั้งหมด × 100", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "avg", auto: false },
-  tax_penalty_cap: { formula: "เบี้ยปรับเงินเพิ่ม (PEAK บัญชี 540204) รวม 3 เดือน ต้องไม่เกินเพดานไตรมาส", source: "PEAK อัตโนมัติ", period: "quarter", agg: "sum", auto: true },
+  tax_penalty_cap: { formula: "เบี้ยปรับเงินเพิ่ม (PEAK บัญชี 540204) รวม 3 เดือน ต้องไม่เกินเพดานไตรมาส", source: "PEAK อัตโนมัติ", period: "quarter", agg: "sum", auto: true , team: true },
   overdue_debt_ratio: { formula: "ยอดค้างรับที่เลยกำหนด ณ สิ้นเดือน ÷ รายได้สะสมตั้งแต่ต้นปี × 100", source: "PEAK อัตโนมัติ", period: "month", agg: "avg", auto: true },
 };
 
