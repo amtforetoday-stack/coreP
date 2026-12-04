@@ -35,7 +35,12 @@ export async function syncContentRevenue(opts: { year?: number } = {}): Promise<
     CREATIVE_DEPARTMENTS.includes((m.department ?? "").trim().toLowerCase()) && !isIntern(m) &&
     (!m.employment_status || ["probation", "permanent"].includes(m.employment_status)));
   const sql = getSql();
-  const { ids, added } = await employeeIds(sql, members.map((m) => m.email), "creative");
+  // new people land in the Core P team matching their HR department
+  const isMarketer = (m: { department: string | null }) => (m.department ?? "").trim().toLowerCase() === "creative marketer";
+  const a = await employeeIds(sql, members.filter(isMarketer).map((m) => m.email), "creative_marketer");
+  const b = await employeeIds(sql, members.filter((m) => !isMarketer(m)).map((m) => m.email), "creative");
+  const ids = new Map([...a.ids, ...b.ids]);
+  const added = [...a.added, ...b.added];
 
   let rows = 0;
   for (const m of members) {
