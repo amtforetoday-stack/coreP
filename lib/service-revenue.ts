@@ -3,6 +3,7 @@ import { hrSql, isIntern } from "./hr";
 import { accessToken } from "./meet";
 import { employeeIds, upsertKpi } from "./am";
 import type { AmEngineResult } from "./am-engine";
+import { splitBilling, type BillingRow, type BilledMonth } from "./service-billing";
 
 /**
  * Service-team revenue (chosen by the owner 2026-12-03):
@@ -15,8 +16,9 @@ import type { AmEngineResult } from "./am-engine";
  * from syncDashboardKpis.
  */
 export const SERVICE_TEAMS = [
-  { key: "seo", team: "seo", topic: "revenue_seo_250k", serviceTypes: ["SEO"], channel: /^\s*seo\b/i, departments: ["seo specialist"] },
-  { key: "influencer", team: "influencer", topic: "revenue_influencer_200k", serviceTypes: ["Influ"], channel: /^\s*(influ|wannabe)\b/i, departments: ["influencer marketing"] },
+  // billing: months from the QO, money from the invoices (lib/service-billing, owner 2026-12-04), Jan–Mar included
+  { key: "seo", team: "seo", topic: "revenue_seo_250k", serviceTypes: ["SEO"], channel: /^\s*seo\b/i, departments: ["seo specialist"], billing: true },
+  { key: "influencer", team: "influencer", topic: "revenue_influencer_200k", serviceTypes: ["Influ"], channel: /^\s*(influ|wannabe)\b/i, departments: ["influencer marketing"], billing: false },
 ] as const;
 export type ServiceTeamKey = (typeof SERVICE_TEAMS)[number]["key"];
 
@@ -96,12 +98,32 @@ export function teamRevenue(engine: AmEngineResult, months: string[], serviceTyp
   });
 }
 
-async function syncTeam(engine: AmEngineResult, months: string[], parc: ParcRow[], t: (typeof SERVICE_TEAMS)[number]): Promise<TeamRevenueResult> {
+/** Team revenue per month from QO-timed invoice lines (lib/service-billing), split into PARC projects and the rest. */
+export function billedRevenue(lines: BilledMonth[], months: string[], projects: Set<string>) {
+  return months.map((mk) => {
+    let revenue = 0, outside = 0;
+    for (const l of lines) {
+      if (l.mk !== mk) continue;
+      if (inParc(projects, l.project)) revenue += l.amount;
+      else outside += l.amount;
+    }
+    return { mk, revenue: Math.round(revenue), outside: Math.round(outside) };
+  });
+}
+
+/** Raw QO / invoice / credit-note lines of the service teams (corep.service_billing). */
+export async function loadBilling(): Promise<BillingRow[]> {
+  return hrSql()<BillingRow[]>`SELECT kind, service_type, project, doc_no, quotation_ref, issued_month, service_code, line_no, amount::text AS amount, start_date, end_date FROM corep.service_billing`;
+}
+
+async function syncTeam(engine: AmEngineResult, months: string[], parc: ParcRow[], t: (typeof SERVICE_TEAMS)[number], billing?: BillingRow[]): Promise<TeamRevenueResult> {
   const projects = new Set(parc.filter((r) => t.channel.test(r.channel)).flatMap((r) => (r.name ? [r.key, r.name] : [r.key])));
   if (!projects.size) return { ok: false, error: `PARC 2026 ไม่มีแถว ${t.key} เลย — ไม่ sync` };
   // a credit note's project = its referenced invoice's project; one with no project code can't be a PARC
   // project (same as its invoice's own lines), so it lands in `outside`
-  const figures = teamRevenue(engine, months, t.serviceTypes, projects);
+  const figures = t.billing
+    ? billedRevenue(splitBilling(billing ?? (await loadBilling()), t.serviceTypes), months, projects)
+    : teamRevenue(engine, months, t.serviceTypes, projects);
 
   const hr = await hrSql()<{ email: string; hire_date: string | null; employment_status: string | null; department: string | null; job_title: string | null; org_level: string | null }[]>`
     SELECT lower(email) AS email, hire_date::text AS hire_date, employment_status, department, job_title, org_level FROM corep.employees`;
@@ -117,7 +139,7 @@ async function syncTeam(engine: AmEngineResult, months: string[], parc: ParcRow[
     if (!id) continue;
     for (const f of figures) {
       if (m.hire_date && f.mk <= m.hire_date.slice(0, 7)) continue;
-      await upsertKpi(sql, "kpi_actuals", id, t.topic, f.mk, f.revenue);
+      await upsertKpi(sql, "kpi_actuals", id, t.topic, f.mk, f.revenue, { overwrite: t.billing });
       rows++;
     }
   }
