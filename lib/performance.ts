@@ -61,7 +61,7 @@ export type CoreRow = {
 
 export type CoreResult = {
   rows: CoreRow[];
-  /** Year score 0..100 = average of the closed quarters' scores (until a quarter closes: of the quarters so far). */
+  /** Year score 0..100 = simple average of every quarter's score so far, the open quarter included. */
   score: number | null;
   /** Quarter score 0..100 = simple average of that quarter's KPI % (user 2026-12-04). */
   quarters: { q: 1 | 2 | 3 | 4; score: number | null; closed: boolean }[];
@@ -256,9 +256,8 @@ export async function getCorePerformance(employeeId: number, year: number, opts:
     const ps = out.map((r) => r.quarters.find((x) => x.q === q)?.pct).filter((p): p is number => typeof p === "number");
     return { q, score: ps.length ? Math.min(100, (ps.reduce((a, b) => a + b, 0) / ps.length) * 100) : null, closed: closedQs.has(q) };
   });
-  const closedScores = quarters.filter((x) => x.closed && x.score !== null).map((x) => x.score as number);
-  const anyScores = quarters.filter((x) => x.score !== null).map((x) => x.score as number);
-  const pick = closedScores.length ? closedScores : anyScores;
+  // simple average of every quarter shown, the open one included (owner 2026-12-04: 76, 87, 79, 52 → 73.5)
+  const pick = quarters.filter((x) => x.score !== null).map((x) => x.score as number);
   const score = pick.length ? pick.reduce((a, b) => a + b, 0) / pick.length : null;
   return { rows: out, score, quarters };
 }

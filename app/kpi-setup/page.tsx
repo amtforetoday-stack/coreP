@@ -71,7 +71,7 @@ export default async function KpiSetupPage({ searchParams }: { searchParams: Pro
       <PageHeader
         eyebrow="KPI รายไตรมาส · จบทีละไตรมาส"
         title={`Q${q} / ${year}`}
-        subtitle="1 ตั้ง KPI + เป้า + วิธีคิด % → 2 เก็บตัวเลข → 3 ปิดไตรมาส (อัตโนมัติวันที่ 10 ของเดือนถัดไป) · คะแนนไตรมาส = เฉลี่ย % ของทุก KPI · คะแนนปี = เฉลี่ยไตรมาสที่ปิดแล้ว"
+        subtitle="1 ตั้ง KPI + เป้า + วิธีคิด % → 2 เก็บตัวเลข → 3 ปิดไตรมาส (อัตโนมัติวันที่ 10 ของเดือนถัดไป) · คะแนนไตรมาส = เฉลี่ย % ของทุก KPI · คะแนนปี = เฉลี่ยทุกไตรมาส"
         right={
           <div className="flex items-center gap-2 text-sm">
             <Link href={href(prev)} className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-3 py-1.5"><ChevronLeft className="h-4 w-4" /> Q{prev.q}/{prev.year}</Link>
