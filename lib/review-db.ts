@@ -48,6 +48,11 @@ export type EmployeeRow = {
   job_title: string | null;
 };
 
+export type EmployeeWithTeam = EmployeeRow & {
+  team_id: number | null;
+  team_name: string | null;
+};
+
 // Active cycle (at most one at a time)
 export async function getActiveCycle(): Promise<ReviewCycleRow | null> {
   const sql = getSql();
@@ -162,11 +167,14 @@ export async function getSubjectsByIds(ids: number[]): Promise<EmployeeRow[]> {
   `;
 }
 
-export async function getEmployeeById(id: number): Promise<EmployeeRow | null> {
+export async function getEmployeeById(id: number): Promise<EmployeeWithTeam | null> {
   const sql = getSql();
-  const rows = await sql<EmployeeRow[]>`
-    select id, name, email, supervisor_id, role, job_title
-    from employees where id = ${id}
+  const rows = await sql<EmployeeWithTeam[]>`
+    select e.id, e.name, e.email, e.supervisor_id, e.role, e.job_title,
+           t.id as team_id, t.name as team_name
+    from employees e
+    left join teams t on t.id = e.team_id
+    where e.id = ${id}
   `;
   return rows[0] ?? null;
 }
@@ -257,11 +265,13 @@ export async function getDirectReports(supervisorId: number): Promise<EmployeeRo
   `;
 }
 
-export async function getAllEligibleEmployees(cycleId: string): Promise<EmployeeRow[]> {
+export async function getAllEligibleEmployees(cycleId: string): Promise<EmployeeWithTeam[]> {
   const sql = getSql();
-  return sql<EmployeeRow[]>`
-    select e.id, e.name, e.email, e.supervisor_id, e.role, e.job_title
+  return sql<EmployeeWithTeam[]>`
+    select e.id, e.name, e.email, e.supervisor_id, e.role, e.job_title,
+           t.id as team_id, t.name as team_name
     from employees e
+    left join teams t on t.id = e.team_id
     where e.active = 1
       and public.is_employee_eligible_for_cycle(e.id, ${cycleId}::uuid) = true
     order by e.name

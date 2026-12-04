@@ -21,9 +21,11 @@ import {
   getClosedSummariesForEmployee,
   getAllEligibleEmployees,
   getDirectReports,
+  getEmployeeById,
 } from "@/lib/review-db";
 import { REVIEW_TYPE_LABEL_TH, type ReviewType } from "@/lib/review-utils";
-import { PeerPickerClient } from "@/components/reviews/peer-picker-client";
+import { PeerPickerV2Client } from "@/components/reviews/peer-picker-v2-client";
+import { EnvelopeOnboarding } from "@/components/reviews/envelope-onboarding";
 
 export const metadata = { title: "Performance 360 · ForeToday" };
 
@@ -79,35 +81,33 @@ export default async function ReviewsPage() {
 
   // ── peer_pick phase ───────────────────────────────────────────────────────
   if (cycle.phase === "peer_pick") {
-    const [allPeers, myPicks] = await Promise.all([
+    const [allPeers, myPicks, myInfo] = await Promise.all([
       getAllEligibleEmployees(cycle.id),
       getMyPeerSelections(cycle.id, employeeId, "employee_pick"),
+      getEmployeeById(employeeId),
     ]);
 
     const peerPool = allPeers.filter((e) => e.id !== employeeId);
     const myPickIds = myPicks.map((p) => p.peer_id);
-    const targetCount = Math.min(5, peerPool.length);
-    const alreadySubmitted = myPickIds.length === targetCount;
+    const myTeamId = myInfo?.team_id ?? null;
 
     return (
       <Shell cycle={cycle}>
-        {alreadySubmitted && (
-          <div className="flex items-center gap-2 text-sm text-green-700 bg-green-50 border border-green-100 rounded-lg px-3 py-2">
-            <CheckCircle2 size={14} />
-            คุณ submit peer picks แล้ว — สามารถแก้ไขได้ตราบเท่าที่ยังอยู่ใน phase peer_pick
-          </div>
-        )}
-        <PeerPickerClient
-          cycleId={cycle.id}
-          myEmployeeId={employeeId}
-          candidates={peerPool.map((e) => ({
-            id: e.id,
-            name: e.name,
-            job_title: e.job_title,
-          }))}
-          initialPicks={myPickIds}
-          targetCount={targetCount}
-        />
+        <EnvelopeOnboarding cycleId={cycle.id} cycleName={cycle.name}>
+          <PeerPickerV2Client
+            cycleId={cycle.id}
+            myEmployeeId={employeeId}
+            myTeamId={myTeamId}
+            candidates={peerPool.map((e) => ({
+              id: e.id,
+              name: e.name,
+              job_title: e.job_title,
+              team_id: e.team_id,
+              team_name: e.team_name,
+            }))}
+            initialPicks={myPickIds}
+          />
+        </EnvelopeOnboarding>
       </Shell>
     );
   }
