@@ -34,8 +34,8 @@ export async function submitReview(assignmentId: string): Promise<void> {
   if (assignment.reviewer_id !== session.employeeId) throw new Error("Forbidden");
 
   await submitAssignment(assignmentId);
-  revalidatePath("/reviews");
-  revalidatePath(`/reviews/${assignmentId}`);
+  revalidatePath("/performance-360");
+  revalidatePath(`/performance-360/${assignmentId}`);
 }
 
 export async function savePeerPicks(
@@ -55,7 +55,7 @@ export async function savePeerPicks(
     createdBy: session.employeeId,
   });
 
-  revalidatePath("/reviews");
+  revalidatePath("/performance-360");
 }
 
 export async function saveManagerPeerPicks(
@@ -74,5 +74,5 @@ export async function saveManagerPeerPicks(
     createdBy: session.employeeId,
   });
 
-  revalidatePath("/reviews/curate");
+  revalidatePath("/performance-360/curate");
 }

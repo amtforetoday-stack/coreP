@@ -1,158 +1,365 @@
 import { redirect } from "next/navigation";
-import { Users, ExternalLink } from "lucide-react";
-import { getViewer } from "@/lib/demo";
-import { hrConfigured, getHrEmployeeByEmail, listHrEmployees, reviewScores, displayName, type HrReviewScore } from "@/lib/hr";
-import { reviewTo100 } from "@/lib/performance";
-import { DemoNotice } from "@/components/perf-ui";
-import { PageHeader, Notice, ScoreRing, Bar, scoreColor, MANAGER_ROLES } from "@/components/perf-ui";
+import Link from "next/link";
+import {
+  ArrowUpRight,
+  CalendarClock,
+  CheckCircle2,
+  ChevronRight,
+  ClipboardCheck,
+  Clock,
+  History as HistoryIcon,
+  Info,
+  UserPlus,
+} from "lucide-react";
+import { getSession } from "@/lib/auth";
+import {
+  getActiveCycle,
+  checkEligibility,
+  getMyAssignments,
+  getSubjectsByIds,
+  getMyPeerSelections,
+  getClosedSummariesForEmployee,
+  getAllEligibleEmployees,
+  getDirectReports,
+  getEmployeeById,
+} from "@/lib/review-db";
+import { REVIEW_TYPE_LABEL_TH, type ReviewType } from "@/lib/review-utils";
+import { PeerPickerV2Client } from "@/components/reviews/peer-picker-v2-client";
+import { EnvelopeOnboarding } from "@/components/reviews/envelope-onboarding";
 
-export const dynamic = "force-dynamic";
+export const metadata = { title: "Performance 360 · ForeToday" };
 
-const TYPE_LABEL: Record<string, string> = {
-  self: "ประเมินตัวเอง",
-  downward: "หัวหน้าประเมิน",
-  upward: "ลูกน้องประเมิน",
-  peer: "เพื่อนร่วมงานประเมิน",
-};
+export default async function ReviewsPage() {
+  const session = await getSession();
+  if (!session) redirect("/login");
 
-const HR_REVIEW_URL = "https://hr.foretoday.asia/reviews";
+  const employeeId = session.employeeId;
+  if (!employeeId) {
+    return (
+      <Shell>
+        <EmptyCard message="ไม่พบข้อมูลพนักงานของคุณในระบบ กรุณาติดต่อ HR" />
+      </Shell>
+    );
+  }
 
-function fmt5(n: number | null | undefined) {
-  return n === null || n === undefined ? "—" : Number(n).toFixed(2);
+  const [cycle, closedSummaries] = await Promise.all([
+    getActiveCycle(),
+    getClosedSummariesForEmployee(employeeId),
+  ]);
+
+  if (!cycle) {
+    return (
+      <Shell>
+        <PastSummariesList closedSummaries={closedSummaries} />
+        <EmptyCard
+          icon={<CalendarClock size={32} />}
+          title="ยังไม่มี review cycle เปิดใช้งาน"
+          message="เมื่อ HR เปิด cycle ใหม่ คุณจะเห็นรายการที่นี่"
+        />
+      </Shell>
+    );
+  }
+
+  const eligible = await checkEligibility(employeeId, cycle.id);
+
+  if (!eligible) {
+    return (
+      <Shell cycle={cycle}>
+        <EmptyCard
+          icon={<Info size={32} />}
+          title="ยังไม่เข้าเกณฑ์รอบนี้"
+          message={
+            <>
+              รอบ <strong>{cycle.name}</strong> รับเฉพาะคนที่ผ่านทดลองงานก่อน{" "}
+              <strong>{cycle.probation_cutoff_date ?? "—"}</strong>. คุณจะเข้าร่วมรอบถัดไปแทน
+            </>
+          }
+        />
+      </Shell>
+    );
+  }
+
+  // ── peer_pick phase ───────────────────────────────────────────────────────
+  if (cycle.phase === "peer_pick") {
+    const [allPeers, myPicks, myInfo] = await Promise.all([
+      getAllEligibleEmployees(cycle.id),
+      getMyPeerSelections(cycle.id, employeeId, "employee_pick"),
+      getEmployeeById(employeeId),
+    ]);
+
+    const peerPool = allPeers.filter((e) => e.id !== employeeId);
+    const myPickIds = myPicks.map((p) => p.peer_id);
+    const myTeamId = myInfo?.team_id ?? null;
+
+    return (
+      <Shell cycle={cycle}>
+        <EnvelopeOnboarding cycleId={cycle.id} cycleName={cycle.name}>
+          <PeerPickerV2Client
+            cycleId={cycle.id}
+            myEmployeeId={employeeId}
+            myTeamId={myTeamId}
+            candidates={peerPool.map((e) => ({
+              id: e.id,
+              name: e.name,
+              job_title: e.job_title,
+              team_id: e.team_id,
+              team_name: e.team_name,
+            }))}
+            initialPicks={myPickIds}
+          />
+        </EnvelopeOnboarding>
+      </Shell>
+    );
+  }
+
+  // ── peer_curate phase ─────────────────────────────────────────────────────
+  if (cycle.phase === "peer_curate") {
+    const reports = await getDirectReports(employeeId);
+    const isAdmin = session.role === "admin";
+    const showCurate = reports.length > 0 || isAdmin;
+
+    return (
+      <Shell cycle={cycle}>
+        {showCurate && (
+          <div className="bg-primary/5 border border-primary/20 rounded-2xl p-5 space-y-2">
+            <p className="text-sm font-bold">
+              {isAdmin ? "คุณคัดชื่อ peer ได้ทั้งบริษัท (Admin)" : "คุณมีลูกน้องที่ต้องคัดชื่อ peer"}
+            </p>
+            <p className="text-xs text-text-secondary">
+              {isAdmin
+                ? "ในฐานะ Admin คุณคัด peer ได้ให้ใครก็ได้ในบริษัท"
+                : `รอบนี้คุณเป็นหัวหน้าให้ ${reports.length} คน — กดปุ่มด้านล่างเพื่อคัดจาก 5 → 3`}
+            </p>
+            <Link
+              href="/performance-360/curate"
+              className="inline-flex items-center gap-1.5 bg-primary text-white font-bold py-2 px-4 rounded-lg hover:bg-primary/80 text-xs"
+            >
+              <UserPlus size={13} />
+              ไปที่ Manager curation
+            </Link>
+          </div>
+        )}
+        <EmptyCard
+          icon={<Clock size={32} />}
+          title="รอ manager คัดรายชื่อ peer"
+          message="Peer picks ของคุณส่งไปแล้ว — หัวหน้ากำลังคัดเลือก 3 จาก 5 คน"
+        />
+      </Shell>
+    );
+  }
+
+  // ── in_review phase ───────────────────────────────────────────────────────
+  if (cycle.phase === "in_review") {
+    const assignments = await getMyAssignments(cycle.id, employeeId);
+
+    if (assignments.length === 0) {
+      return (
+        <Shell cycle={cycle}>
+          <EmptyCard
+            icon={<ClipboardCheck size={32} />}
+            title="ยังไม่มีสิ่งที่ต้องประเมิน"
+            message="Cycle นี้ไม่มี assignments ที่ผูกกับคุณ — ถ้าผิดพลาดแจ้ง HR"
+          />
+        </Shell>
+      );
+    }
+
+    const subjectIds = [...new Set(assignments.map((a) => a.subject_id))];
+    const subjects = await getSubjectsByIds(subjectIds);
+    const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+
+    const pending = assignments.filter((a) => !a.submitted_at);
+    const done = assignments.filter((a) => a.submitted_at);
+
+    const byType: Record<ReviewType, typeof assignments> = {
+      self:     assignments.filter((a) => a.review_type === "self"),
+      peer:     assignments.filter((a) => a.review_type === "peer"),
+      upward:   assignments.filter((a) => a.review_type === "upward"),
+      downward: assignments.filter((a) => a.review_type === "downward"),
+    };
+
+    return (
+      <Shell cycle={cycle}>
+        <div className="flex items-center gap-3 flex-wrap bg-primary/5 border border-primary/20 rounded-2xl px-4 py-3">
+          <CheckCircle2 size={18} className="text-primary shrink-0" />
+          <p className="text-sm">
+            <strong>{done.length}</strong> submitted ·{" "}
+            <strong>{pending.length}</strong> pending · รวม {assignments.length}
+          </p>
+        </div>
+
+        <div className="space-y-4">
+          {(["self", "downward", "upward", "peer"] as ReviewType[]).map((t) =>
+            byType[t].length === 0 ? null : (
+              <section key={t} className="space-y-2">
+                <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">
+                  {REVIEW_TYPE_LABEL_TH[t]} ({byType[t].length})
+                </h2>
+                <ul className="space-y-2">
+                  {byType[t].map((a) => {
+                    const subj = subjectMap.get(a.subject_id);
+                    const submitted = !!a.submitted_at;
+                    return (
+                      <li key={a.id}>
+                        <Link
+                          href={`/performance-360/${a.id}`}
+                          className="flex items-center gap-3 bg-surface border border-border rounded-xl p-3 hover:border-primary/40 transition-colors"
+                        >
+                          <div className="w-9 h-9 rounded-full bg-background border border-border flex items-center justify-center shrink-0">
+                            <span className="text-xs font-bold text-text-secondary">
+                              {(subj?.name ?? "?")[0].toUpperCase()}
+                            </span>
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-bold truncate">
+                              {subj?.name ?? "Unknown"}
+                            </p>
+                            <p className="text-[11px] text-text-secondary truncate">
+                              {subj?.job_title ?? "—"}
+                            </p>
+                          </div>
+                          {submitted ? (
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-green-700 bg-green-50 px-1.5 py-0.5 rounded-full shrink-0">
+                              Submitted
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-orange-700 bg-orange-50 px-1.5 py-0.5 rounded-full shrink-0">
+                              Pending
+                            </span>
+                          )}
+                          <ChevronRight size={14} className="text-text-secondary shrink-0" />
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ),
+          )}
+        </div>
+      </Shell>
+    );
+  }
+
+  return (
+    <Shell cycle={cycle}>
+      <EmptyCard message="ไม่พบสถานะ cycle ที่ตรงกัน" />
+    </Shell>
+  );
 }
 
-function CycleCard({ s }: { s: HrReviewScore }) {
-  const pct = reviewTo100(s.overall_score);
-  const types = Object.entries(s.per_review_type ?? {}).filter(([, v]) => v !== null && v !== undefined);
+// ── Layout helpers ────────────────────────────────────────────────────────────
+
+function Shell({
+  children,
+  cycle,
+}: {
+  children: React.ReactNode;
+  cycle?: {
+    name: string;
+    phase: string | null;
+    probation_cutoff_date: string | null;
+    start_date: string;
+    end_date: string;
+  };
+}) {
   return (
-    <div className="ft-card p-5">
-      <div className="flex items-start gap-5">
-        <ScoreRing score={pct} size={104} />
-        <div className="flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-medium">{s.cycle_name}</h3>
-            <span className="rounded-full px-2 py-0.5 text-[11px]" style={{ background: "rgba(255,88,45,.1)", color: "#d93f17" }}>
-              {s.cycle_status === "closed" ? "ปิดรอบแล้ว" : s.cycle_status === "active" ? "กำลังประเมิน" : s.cycle_status}
+    <div className="space-y-6 max-w-4xl">
+      <header>
+        <h1 className="font-display text-2xl sm:text-3xl font-medium tracking-tight mb-1">
+          Performance 360
+        </h1>
+        <p className="text-text-secondary text-sm">
+          Semi-annual 360° review — self · peer · upward · downward
+        </p>
+        {cycle && (
+          <div className="mt-3 inline-flex flex-wrap items-center gap-2 px-3 py-2 bg-surface border border-border rounded-xl text-xs">
+            <CalendarClock size={13} className="text-primary" />
+            <strong>{cycle.name}</strong>
+            {cycle.phase && (
+              <span className="text-[10px] font-bold uppercase tracking-wider text-primary bg-primary/10 px-1.5 py-0.5 rounded-full">
+                {cycle.phase.replace(/_/g, " ")}
+              </span>
+            )}
+            <span className="text-text-secondary">
+              · {cycle.start_date} → {cycle.end_date}
             </span>
           </div>
-          <p className="text-xs text-muted">{s.start_date} → {s.end_date} · คะแนนเฉลี่ย {fmt5(s.overall_score)} / 5</p>
-          <div className="mt-3 space-y-2">
-            {types.map(([k, v]) => (
-              <div key={k} className="flex items-center gap-3 text-sm">
-                <span className="w-36 text-muted">{TYPE_LABEL[k] ?? k}</span>
-                <div className="flex-1"><Bar pct={Number(v) / 5} /></div>
-                <span className="w-10 text-right font-medium">{fmt5(Number(v))}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+        )}
+      </header>
+      {children}
     </div>
   );
 }
 
-export default async function Performance360Page() {
-  const session = await getViewer();
-  if (!session) redirect("/login");
-  const isManager = (MANAGER_ROLES as readonly string[]).includes(session.role);
-
-  const header = (
-    <>
-      <DemoNotice demoOf={session.demoOf} email={session.email} />
-    <PageHeader
-      eyebrow="Performance 360 · น้ำหนัก 30%"
-      title="Performance 360"
-      subtitle="ผลประเมินจากตัวเอง หัวหน้า ลูกน้อง และเพื่อนร่วมงาน · ดึงจากระบบ HR"
-      right={
-        <a href={HR_REVIEW_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-4 py-2 text-sm hover:border-border-strong">
-          ไปประเมินในระบบ HR <ExternalLink className="h-3.5 w-3.5" />
-        </a>
-      }
-    />
-    </>
-  );
-
-  if (!hrConfigured()) {
-    return (
-      <div className="mx-auto max-w-7xl px-6 py-8">
-        {header}
-        <Notice tone="warn">ยังไม่ได้เชื่อมต่อระบบ HR (ตั้งค่า HR_DATABASE_URL)</Notice>
-      </div>
-    );
-  }
-
-  let mine: HrReviewScore[] = [];
-  let team: { name: string; email: string; department: string | null; s: HrReviewScore | null }[] = [];
-  let latestCycle: string | null = null;
-  let error: string | null = null;
-
-  try {
-    const me = await getHrEmployeeByEmail(session.email);
-    if (me) mine = await reviewScores(me.id);
-    if (isManager) {
-      const [emps, all] = await Promise.all([listHrEmployees(), reviewScores()]);
-      latestCycle = all.find((s) => s.overall_score !== null)?.cycle_id ?? null;
-      const scoped = session.role === "supervisor" && me ? emps.filter((e) => e.manager_id === me.id) : emps;
-      team = scoped.map((e) => ({
-        name: displayName(e),
-        email: e.email,
-        department: e.department,
-        s: all.find((x) => x.employee_id === e.id && x.cycle_id === latestCycle) ?? null,
-      }));
-      team.sort((a, b) => (a.s?.overall_score ?? 99) - (b.s?.overall_score ?? 99));
-    }
-  } catch (e) {
-    console.error(e);
-    error = "อ่านข้อมูลจากระบบ HR ไม่สำเร็จ ลองใหม่อีกครั้ง";
-  }
-
+function PastSummariesList({
+  closedSummaries,
+}: {
+  closedSummaries: {
+    cycle_id: string;
+    overall_score: number | null;
+    cycle_name: string;
+    cycle_end_date: string;
+  }[];
+}) {
+  if (closedSummaries.length === 0) return null;
   return (
-    <div className="mx-auto max-w-7xl px-6 py-8">
-      {header}
-      {error && <Notice tone="warn">{error}</Notice>}
+    <div className="bg-surface border border-border rounded-2xl p-5 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">
+          รอบก่อนหน้าของคุณ
+        </p>
+        <Link
+          href="/performance-360/history"
+          className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline"
+        >
+          <HistoryIcon size={11} />
+          ดูทั้งหมด
+        </Link>
+      </div>
+      <ul className="space-y-1.5">
+        {closedSummaries.map((s) => (
+          <li key={s.cycle_id}>
+            <Link
+              href={`/performance-360/summary/${s.cycle_id}`}
+              className="flex items-center gap-2 hover:bg-background p-2 rounded-lg"
+            >
+              <ArrowUpRight size={14} className="text-primary shrink-0" />
+              <span className="text-sm font-bold flex-1">{s.cycle_name}</span>
+              <span className="text-xs text-text-secondary">
+                overall{" "}
+                <strong>
+                  {s.overall_score != null
+                    ? Number(s.overall_score).toFixed(2)
+                    : "—"}
+                </strong>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
-      <h2 className="mb-3 text-lg font-medium">ผลประเมินของฉัน</h2>
-      {mine.length === 0 ? (
-        <Notice>ยังไม่มีผลประเมิน 360 ที่สรุปแล้ว — ผลจะแสดงหลัง HR คำนวณสรุปรอบประเมิน</Notice>
-      ) : (
-        <div className="mb-8 grid gap-4 md:grid-cols-2">{mine.map((s) => <CycleCard key={s.cycle_id} s={s} />)}</div>
-      )}
-
-      {isManager && team.length > 0 && (
-        <div className="ft-card overflow-hidden">
-          <div className="flex items-center gap-2 border-b border-border px-5 py-4">
-            <Users className="h-4 w-4 text-[#ff582d]" />
-            <h2 className="font-medium">{session.role === "supervisor" ? "ทีมของฉัน" : "พนักงานทั้งหมด"} · รอบล่าสุด</h2>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-xs text-muted">
-                  <th className="px-5 py-3 font-normal">พนักงาน</th>
-                  <th className="px-3 py-3 font-normal">แผนก</th>
-                  <th className="px-3 py-3 font-normal">รอบ</th>
-                  <th className="px-3 py-3 text-right font-normal">คะแนน /5</th>
-                  <th className="px-5 py-3 text-right font-normal">คิดเป็น /100</th>
-                </tr>
-              </thead>
-              <tbody>
-                {team.map((t) => {
-                  const pct = reviewTo100(t.s?.overall_score ?? null);
-                  return (
-                    <tr key={t.email} className="border-t border-border">
-                      <td className="px-5 py-3"><div className="font-medium">{t.name}</div><div className="text-xs text-muted">{t.email}</div></td>
-                      <td className="px-3 py-3 text-muted">{t.department ?? "—"}</td>
-                      <td className="px-3 py-3 text-muted">{t.s?.cycle_name ?? "ยังไม่มีผล"}</td>
-                      <td className="px-3 py-3 text-right">{fmt5(t.s?.overall_score)}</td>
-                      <td className="px-5 py-3 text-right font-semibold" style={{ color: pct !== null ? scoreColor(pct) : "#94a3b8" }}>{pct !== null ? Math.round(pct) : "—"}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+function EmptyCard({
+  icon,
+  title,
+  message,
+}: {
+  icon?: React.ReactNode;
+  title?: string;
+  message: React.ReactNode;
+}) {
+  return (
+    <div className="bg-surface border border-border rounded-2xl p-10 text-center space-y-2">
+      {icon && (
+        <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-primary/10 text-primary mb-2">
+          {icon}
         </div>
       )}
+      {title && <h2 className="font-bold text-lg">{title}</h2>}
+      <p className="text-sm text-text-secondary max-w-md mx-auto">{message}</p>
     </div>
   );
 }

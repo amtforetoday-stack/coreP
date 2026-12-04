@@ -29,7 +29,7 @@ type NavItem = {
 const NAV: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/my-performance", label: "My Performance", icon: TrendingUp },
-  { href: "/reviews", label: "Performance 360", icon: Users },
+  { href: "/performance-360", label: "Performance 360", icon: Users },
   { href: "/attendance", label: "Attendance", icon: CalendarCheck },
 ];
 
