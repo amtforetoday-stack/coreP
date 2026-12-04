@@ -79,11 +79,11 @@ export type TopicRule = {
 };
 
 export const TOPIC_RULES: Record<KpiTopic, TopicRule> = {
-  churn_rate: { formula: "โปรเจกต์ Inactive ÷ (Active + Inactive) × 100 ของเดือนที่ปิดแล้ว", source: "ทีม Ad: Dashboard PPM (PEAK) อัตโนมัติ · ทีมอื่นกรอกเอง", period: "month", agg: "avg", auto: true, autoTeams: ["ad"] },
-  portfolio_retention: { formula: "ลูกค้าที่ยังมีบิล (Active) ÷ ลูกค้าทั้งพอร์ต (Active + Inactive) ของเดือนล่าสุดที่ปิดยอด · ฐาน = ลูกค้า Active/Pending ก่อนเริ่มไตรมาส + ลูกค้าใหม่ในไตรมาส · ไม่รวม Project Based · Senior = ลูกค้าทั้งทีม", source: "ก.ค.–ก.ย. จาก Sheet · ตั้งแต่ ต.ค. AM Core Perf (PEAK) อัตโนมัติ", period: "quarter", agg: "last", auto: true, autoTeams: ["account"] },
+  churn_rate: { formula: "โปรเจกต์ Inactive ÷ (Active + Inactive) × 100 ของเดือนที่ปิดแล้ว", source: "ทีม Ad: Dashboard PPM (PEAK) · ทีม AM: ลูกค้าในพอร์ต AM Core Perf (PEAK) อัตโนมัติ (ม.ค.–มิ.ย. ใช้ Sheet ถ้ามี) · ทีมอื่นกรอกเอง", period: "month", agg: "avg", auto: true, autoTeams: ["ad", "account"] },
+  portfolio_retention: { formula: "ลูกค้าที่ยังมีบิล (Active) ÷ ลูกค้าทั้งพอร์ต (Active + Inactive) ของเดือนล่าสุดที่ปิดยอด · ฐาน = ลูกค้า Active/Pending ก่อนเริ่มไตรมาส + ลูกค้าใหม่ในไตรมาส · ไม่รวม Project Based · Senior = ลูกค้าทั้งทีม", source: "AM Core Perf (PEAK) อัตโนมัติ · ก.ค.–ก.ย. ใช้ Sheet ถ้ามี", period: "quarter", agg: "last", auto: true, autoTeams: ["account"] },
   qcs: { formula: "คะแนนความพึงพอใจลูกค้ารายไตรมาส (%) เทียบเป้า", source: "กรอกเอง + แนบหลักฐาน", period: "quarter", agg: "avg", auto: false },
   kpi_hit_100: { formula: "จำนวนลูกค้าในทีมที่ทำ KPI ได้ 100% ÷ ลูกค้าทั้งหมดในทีม × 100", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "avg", auto: false },
-  media_spending: { formula: "ยอด Media spend รวมของลูกค้าที่ดูแลในเดือน (บาท)", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "sum", auto: false },
+  media_spending: { formula: "ยอด Media spend รวมของลูกค้าที่ดูแลในเดือน (บาท) · ทีม AM = บรรทัด Media ในใบแจ้งหนี้ PEAK ของ AM (ก่อน VAT)", source: "ทีม AM: PEAK อัตโนมัติ (ม.ค.–มี.ค. ใช้ Sheet) · ทีมอื่นกรอกเอง + แนบหลักฐาน", period: "month", agg: "sum", auto: true, autoTeams: ["account"] },
   management_fee: { formula: "ค่าบริการ (Service Fee) ก่อน VAT ตามเดือนบริการ ไม่รวม Media/Outsource/Promotion", source: "AM Core Perf (PEAK) อัตโนมัติ", period: "month", agg: "sum", auto: true },
   content_fee: { formula: "ค่าบริการ Content ในเดือน (บาท)", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "sum", auto: false },
   website_performance: { formula: "จำนวนเว็บลูกค้าที่ผ่านเกณฑ์ ÷ เว็บลูกค้าทั้งหมด × 100", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "avg", auto: false },

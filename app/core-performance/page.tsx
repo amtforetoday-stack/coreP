@@ -45,7 +45,8 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
         หัวข้อรายเดือน: % ของแต่ละเดือน = ยอดจริง ÷ เป้า (ยิ่งต่ำยิ่งดี: เป้า ÷ ยอดจริง) <b>ไม่เกิน 100%</b> แล้วเฉลี่ย 3 เดือนเป็น % ของไตรมาส ·
         หัวข้อรายไตรมาส: รวม/เฉลี่ยทั้งไตรมาสแล้วเทียบเป้าไตรมาส ·
         คะแนนหัวข้อ = เฉลี่ยทุกไตรมาสที่มีข้อมูล · Core Performance = เฉลี่ยทุกหัวข้อ (สูงสุด 100) ·
-        เดือนที่ยังไม่ได้ตั้งเป้าใช้เป้าล่าสุดก่อนหน้า (มี *)
+        เดือนที่ยังไม่ได้ตั้งเป้าใช้เป้าล่าสุดก่อนหน้า (มี *) ·
+        <b>เดือนที่ควรมีตัวเลขแต่ว่าง นับเป็น 0</b> (ตั้งแต่เดือนถัดจากเดือนเริ่มงาน ถึงเดือนล่าสุดที่ปิดยอด · ปิดยอดวันที่ 10 ของเดือนถัดไป)
       </Notice>
 
       {!core || core.rows.length === 0 ? (
@@ -107,7 +108,7 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
                               <div className="text-[10px] text-muted">เป้า {formatValue(c.target, row.topic.kind)}{c.targetCarried ? "*" : ""}</div>
                             )}
                             <div className="mt-1 text-[10px] text-muted" title="ยอดรายเดือน (% ของเดือน)">
-                              {c.months.map((m) => `${MONTHS[Number(m.month.slice(5)) - 1]} ${formatValue(m.actual, row.topic.kind)}${m.pct !== null && row.rule.period === "month" ? ` (${Math.round(m.pct * 100)}%)` : ""}`).join(" · ")}
+                              {c.months.map((m) => `${MONTHS[Number(m.month.slice(5)) - 1]} ${m.missing ? "0 (ว่าง)" : formatValue(m.actual, row.topic.kind)}${m.pct !== null && row.rule.period === "month" ? ` (${Math.round(m.pct * 100)}%)` : ""}`).join(" · ")}
                             </div>
                           </td>
                         );

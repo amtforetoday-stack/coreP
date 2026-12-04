@@ -1,6 +1,6 @@
 import { getSql } from "./pg";
 import { cameraStatsByEmail } from "./meet";
-import { TOPICS, TOPIC_RULES, type TopicDef, type TopicRule } from "./kpi";
+import { TOPICS, TOPIC_MAP, TOPIC_RULES, defaultTopicsForTeam, type KpiTopic, type TopicDef, type TopicRule } from "./kpi";
 import {
   hrConfigured,
   getHrEmployeeByEmail,
@@ -25,6 +25,8 @@ export type CoreMonth = {
   target: number | null;
   /** Goal copied from the latest earlier month because none was set for this month. */
   targetCarried: boolean;
+  /** No number was recorded for a month that counts → shown and scored as 0 (owner 2026-12-04). */
+  missing?: boolean;
   pct: number | null;
 };
 
@@ -65,20 +67,29 @@ const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.le
 const sum = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) : null);
 
 /** Roll one topic's months into quarters (see TOPIC_RULES). */
-export function buildCoreRow(topic: TopicDef, raw: { month: string; actual: number | null; target: number | null }[], year: number): CoreRow {
+export function buildCoreRow(
+  topic: TopicDef,
+  raw: { month: string; actual: number | null; target: number | null }[],
+  year: number,
+  /** Months that count for this person (inclusive): an empty one is scored as 0. */
+  span?: { from: string; to: string },
+): CoreRow {
   const rule = TOPIC_RULES[topic.id];
   const byMonth = new Map(raw.map((r) => [r.month, r]));
   const months: CoreMonth[] = [];
   let lastTarget: number | null = null;
+  const firstTarget = raw.map((r) => r.target).find((t) => t !== null) ?? topic.defaultGoal ?? null;
   for (let m = 1; m <= 12; m++) {
     const mk = `${year}-${String(m).padStart(2, "0")}`;
     const r = byMonth.get(mk);
     const own = r?.target ?? null;
     if (own !== null) lastTarget = own;
-    const actual = r?.actual ?? null;
+    const counts = !!span && mk >= span.from && mk <= span.to;
+    const missing = counts && (r?.actual ?? null) === null;
+    const actual = missing ? 0 : r?.actual ?? null;
     if (actual === null && own === null) continue;
-    const target = own ?? (actual !== null ? lastTarget : null);
-    months.push({ month: mk, actual, target, targetCarried: own === null && target !== null, pct: achievement(topic, actual, target) });
+    const target = own ?? (actual !== null ? lastTarget ?? firstTarget : null);
+    months.push({ month: mk, actual, target, targetCarried: own === null && target !== null, missing, pct: achievement(topic, actual, target) });
   }
 
   const last = (xs: number[]) => xs[xs.length - 1];
@@ -104,6 +115,25 @@ export function buildCoreRow(topic: TopicDef, raw: { month: string; actual: numb
   return { topic, rule, months, quarters, avgPct: avg(quarters.map((x) => x.pct).filter((p): p is number => p !== null)) };
 }
 
+/**
+ * Months of `year` that count for a person: from the month after their HR start month (same rule as
+ * the syncs) to the last closed month — the previous month once books close (day 10), else the one before.
+ */
+export function countedSpan(year: number, hireDate: string | null, today = bangkokToday()): { from: string; to: string } | undefined {
+  const [ty, tm, td] = today.split("-").map(Number);
+  let y = ty, m = tm - (td >= 10 ? 1 : 2);
+  while (m < 1) { m += 12; y--; }
+  const to = y > year ? `${year}-12` : `${y}-${String(m).padStart(2, "0")}`;
+  let from = `${year}-01`;
+  if (hireDate) {
+    let hy = Number(hireDate.slice(0, 4)), hm = Number(hireDate.slice(5, 7)) + 1;
+    if (hm > 12) { hm = 1; hy++; }
+    const after = `${hy}-${String(hm).padStart(2, "0")}`;
+    if (after > from) from = after;
+  }
+  return from <= to && to.startsWith(String(year)) ? { from, to } : undefined;
+}
+
 export async function getCorePerformance(employeeId: number, year: number): Promise<CoreResult> {
   const sql = getSql();
   const like = `${year}-%`;
@@ -123,8 +153,17 @@ export async function getCorePerformance(employeeId: number, year: number): Prom
     list.push({ month: r.month_key, actual: r.actual, target: r.target });
     raw.set(r.topic, list);
   }
+  // Every assigned topic shows, and each counted month without a number is 0 (owner 2026-12-04:
+  // "ทำให้เต็มทั้งปี และ ช่องว่างคือ 0"). Counted = month after the HR start month … last closed month.
+  const [emp] = await sql<{ email: string; team_id: string; topics_json: string | null }[]>`
+    SELECT email, team_id, topics_json FROM employees WHERE id = ${employeeId}`;
+  let assigned: KpiTopic[] = [];
+  try { assigned = (JSON.parse(emp?.topics_json ?? "[]") as KpiTopic[]).filter((t) => TOPIC_MAP[t]); } catch {}
+  if (!assigned.length && emp) assigned = defaultTopicsForTeam(emp.team_id);
+  const hr = emp && hrConfigured() ? await getHrEmployeeByEmail(emp.email).catch(() => null) : null;
+  const span = countedSpan(year, hr?.hire_date ?? null);
   // Keep the KPI sheet's topic order.
-  const out = TOPICS.filter((t) => raw.has(t.id)).map((t) => buildCoreRow(t, raw.get(t.id)!, year));
+  const out = TOPICS.filter((t) => raw.has(t.id) || assigned.includes(t.id)).map((t) => buildCoreRow(t, raw.get(t.id) ?? [], year, span));
   const all = out.map((r) => r.avgPct).filter((p): p is number => p !== null);
   const score = all.length ? Math.min(100, (all.reduce((s, p) => s + p, 0) / all.length) * 100) : null;
   return { rows: out, score };

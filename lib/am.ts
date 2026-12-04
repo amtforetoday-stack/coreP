@@ -24,7 +24,11 @@ export const AM_RETENTION_TOPIC = "portfolio_retention";
  * Retention = whole team's portfolio). Q3 Retention comes from the Sheet; the engine only fills gaps.
  */
 export const AM_Q4_FROM = "2026-10";
-export const AM_RETENTION_FROM = "2026-07";
+export const AM_RETENTION_FROM = "2026-01";
+export const AM_CHURN_GOAL = 10;
+/** Media Spending = Media lines (pass-through, before VAT) on the AM's PEAK invoices; goal = Q1 Sheet 700k/month. */
+export const AM_MEDIA_TOPIC = "media_spending";
+export const AM_MEDIA_GOAL = 700_000;
 export const AM_RETENTION_GOAL = 90;
 export const PPM_TOPIC = "churn_rate";
 
@@ -177,7 +181,29 @@ async function syncAmRetention(engine: AmEngineResult, months: string[]): Promis
     const rate = Math.round((r.active / (r.active + r.inactive)) * 10000) / 100;
     await upsertKpi(sql, "kpi_actuals", id, AM_RETENTION_TOPIC, r.mk, rate, { fillOnly });
     await upsertKpi(sql, "kpi_targets", id, AM_RETENTION_TOPIC, r.mk, AM_RETENTION_GOAL, { fillOnly });
+    // Churn = the other side of the same portfolio (Sheet churn stands before Q4)
+    await upsertKpi(sql, "kpi_actuals", id, PPM_TOPIC, r.mk, Math.round((100 - rate) * 100) / 100, { fillOnly });
+    await upsertKpi(sql, "kpi_targets", id, PPM_TOPIC, r.mk, AM_CHURN_GOAL, { fillOnly: true });
     rows++;
+  }
+  return { rows };
+}
+
+/** AM Media Spending per counted month (Sheet stands for Jan–Mar). */
+async function syncAmMedia(engine: AmEngineResult, months: string[]): Promise<{ rows: number }> {
+  const sql = getSql();
+  const counted = engine.roster.filter((r) => months.some((mk) => r.goal(mk) > 0));
+  const { ids } = await employeeIds(sql, counted.map((r) => r.email), "account");
+  let rows = 0;
+  for (const am of counted) {
+    const id = ids.get(am.email);
+    if (!id) continue;
+    for (const mk of months) {
+      if (!(am.goal(mk) > 0)) continue;
+      await upsertKpi(sql, "kpi_actuals", id, AM_MEDIA_TOPIC, mk, Math.round(engine.media.get(am.email)?.get(mk) ?? 0));
+      await upsertKpi(sql, "kpi_targets", id, AM_MEDIA_TOPIC, mk, AM_MEDIA_GOAL, { fillOnly: true });
+      rows++;
+    }
   }
   return { rows };
 }
@@ -201,7 +227,7 @@ async function syncPpm(engine: AmEngineResult, months: string[]): Promise<PpmSyn
 
 /** Run the dashboard engine once and write AM + PPM numbers for closed months of `year`. */
 export async function syncDashboardKpis(opts: { year?: number; provider?: TabProvider; parc?: ParcRow[] } = {}): Promise<{
-  am: AmSyncResult; retention: { rows: number }; ppm: PpmSyncResult; services: Record<ServiceTeamKey, TeamRevenueResult>;
+  am: AmSyncResult; retention: { rows: number }; media: { rows: number }; ppm: PpmSyncResult; services: Record<ServiceTeamKey, TeamRevenueResult>;
 }> {
   const today = bangkokToday();
   const [ty, tm] = today.split("-").map(Number);
@@ -215,7 +241,8 @@ export async function syncDashboardKpis(opts: { year?: number; provider?: TabPro
   const ppmMonths = months.filter((mk) => !!engine.lastClosedMonth && mk <= engine.lastClosedMonth);
   const ppm = await syncPpm(engine, ppmMonths);
   const retention = await syncAmRetention(engine, ppmMonths);
+  const media = await syncAmMedia(engine, months);
   // SEO / Influencer revenue use the same engine run; a PARC read failure must not undo AM/PPM
   const services = await syncServiceRevenue(engine, months, opts.parc);
-  return { am, retention, ppm, services };
+  return { am, retention, media, ppm, services };
 }

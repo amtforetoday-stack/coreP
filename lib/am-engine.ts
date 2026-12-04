@@ -24,6 +24,8 @@ export type TabProvider = (tab: string) => Promise<SheetValues | null>;
 export type AmEngineResult = {
   /** am email → month key → service-fee actual (baht). */
   actual: Map<string, Map<string, number>>;
+  /** am email → month key → Media billed (pass-through, before VAT) on the AM's invoices. */
+  media: Map<string, Map<string, number>>;
   /** am email → roster info → monthly goal via the dashboard's own computeGoal. */
   roster: { email: string; name: string; team: string | null; goal: (mk: string) => number }[];
   /** PPM "Active Rate" per person per closed month (the dashboard's สรุป Account Status → PPM page). */
@@ -97,12 +99,29 @@ export async function runAmEngine(provider: TabProvider): Promise<AmEngineResult
         " (window.__svcCredits = window.__svcCredits || []).push({ perf, st: cn.serviceType || 'Unspecified', refInv: cn.refInv, mk: cn.mk, amount: cn.amount," +
         " projKey: (extractProject(invoiceDescMap[cn.refInv] || '') || {}).key || invoiceCustNameMap[cn.refInv] || null });",
     )
+    // Media pass-through per AM (the excluded half the dashboard keeps for GP%), for Core P's Media Spending
+    .replace(
+      "function addExcludedLine(key, name, mk, amount) {\n      if (!key || !amount || !mk) return;\n      const rec = ensure(key, name);\n      if (!rec.months[mk]) rec.months[mk] = newMonthRec();\n      rec.months[mk].excluded += amount;",
+      "function addExcludedLine(key, name, mk, amount, st) {\n      if (!key || !amount || !mk) return;\n      const rec = ensure(key, name);\n      if (!rec.months[mk]) rec.months[mk] = newMonthRec();\n      rec.months[mk].excluded += amount;" +
+        " if (st === 'Media') rec.months[mk].__media = (rec.months[mk].__media || 0) + amount;",
+    )
+    .replace(
+      "if (lineExcluded) addExcludedLine(amKey, dedupeDisplayName(amName), lineMks[i], lineSlices[i]);",
+      "if (lineExcluded) addExcludedLine(amKey, dedupeDisplayName(amName), lineMks[i], lineSlices[i], lineServiceType || ((invoiceSvcTypesMap[invNo] || new Set()).has('Media') ? 'Media' : null));",
+    )
+    .replace(
+      "if (instExcluded) addExcludedLine(amKey, dedupeDisplayName(amName), mk, amount);",
+      "if (instExcluded) addExcludedLine(amKey, dedupeDisplayName(amName), mk, amount, (invoiceSvcTypesMap[invNo] || new Set()).has('Media') ? 'Media' : null);",
+    )
     .replace(
       /window\.retryFetch = loadAmCorePerf;[^\n]*\n\s*loadAmCorePerf\(\);/,
       "window.__core = { get amOrgMap() { return amOrgMap; }, computeGoal }; window.__load = loadAmCorePerf;" +
         " window.__cm = { cmQuarterRecords, ppmEntityPeriodFigures, ppmDeptContext, cmEntityPeriodFigures, buildRosterTeams, teamLeadKey, get PPM_TEAMS() { return PPM_TEAMS; }," +
         " get lastCompleteMonthKey() { return lastCompleteMonthKey; } };",
     );
+  if (!patched.includes("rec.months[mk].__media") || (patched.match(/'Media' : null\)/g) ?? []).length < 2) {
+    throw new Error("AM engine: dashboard script layout changed — Media hook not found");
+  }
   if (!patched.includes("window.__perfs") || !patched.includes("window.__core") || !patched.includes("window.__svcLines") || !patched.includes("window.__svcCredits")) {
     throw new Error("AM engine: dashboard script layout changed — hooks not found");
   }
@@ -192,9 +211,11 @@ export async function runAmEngine(provider: TabProvider): Promise<AmEngineResult
     .map(({ st, refInv, projKey, mk, amount }) => ({ st, refInv: refInv ?? null, projKey: projKey ?? null, mk, amount: Number(amount) }));
 
   const actual = new Map<string, Map<string, number>>();
+  const media = new Map<string, Map<string, number>>();
   for (const [key, rec] of Object.entries(perf)) {
     if (!key.includes("@")) continue; // "name:ไม่ระบุ" etc.
     actual.set(key.toLowerCase(), new Map(Object.entries(rec.months).map(([mk, m]) => [mk, Number(m.actual) || 0])));
+    media.set(key.toLowerCase(), new Map(Object.entries(rec.months).map(([mk, m]) => [mk, Number((m as { __media?: number }).__media) || 0])));
   }
 
   const core = ctx.__core as {
@@ -269,5 +290,5 @@ export async function runAmEngine(provider: TabProvider): Promise<AmEngineResult
     }
   }
 
-  return { actual, roster, ppm, amRetention, amTeams, lastClosedMonth: last, byService, serviceLines, serviceCredits };
+  return { actual, media, roster, ppm, amRetention, amTeams, lastClosedMonth: last, byService, serviceLines, serviceCredits };
 }
