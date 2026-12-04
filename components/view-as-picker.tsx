@@ -9,15 +9,22 @@ export type ViewAsPerson = { id: number; name: string; teamId: string; teamName:
 
 const ROLE_TH: Record<string, string> = { employee: "พนักงาน", supervisor: "หัวหน้าทีม", executive: "ผู้บริหาร", admin: "Admin" };
 
-/** Admin/executive: pick a team, then a person, and see the site as them. */
+/**
+ * Admin/executive: pick a team and see the site as that team sees it (owner 2026-12-04: "เลือกแค่ทีมพอ").
+ * The view uses one team member — a regular member (not the lead) first, by name — so menus, rights and
+ * KPI are that team's.
+ */
+export function representativeOf(people: ViewAsPerson[], teamId: string): ViewAsPerson | null {
+  const members = people.filter((p) => p.teamId === teamId).sort((a, b) => a.name.localeCompare(b.name, "th"));
+  return members.find((p) => p.role === "employee") ?? members[0] ?? null;
+}
+
 export function ViewAsPicker({ people, teams, current }: {
   people: ViewAsPerson[];
   teams: { id: string; name: string }[];
-  current: { id: number; name: string; role: string } | null;
+  current: { id: number; name: string; role: string; teamName: string | null } | null;
 }) {
   const [open, setOpen] = useState(false);
-  const [team, setTeam] = useState<string>("all");
-  const [person, setPerson] = useState<number | "">("");
   const [pending, start] = useTransition();
   const router = useRouter();
   const ref = useRef<HTMLDivElement>(null);
@@ -28,7 +35,7 @@ export function ViewAsPicker({ people, teams, current }: {
     return () => document.removeEventListener("mousedown", close);
   }, []);
 
-  const list = useMemo(() => people.filter((p) => team === "all" || p.teamId === team), [people, team]);
+  const counts = useMemo(() => new Map(teams.map((t) => [t.id, people.filter((p) => p.teamId === t.id).length])), [people, teams]);
 
   function go(id: number | null) {
     start(async () => {
@@ -39,7 +46,6 @@ export function ViewAsPicker({ people, teams, current }: {
     });
   }
 
-  const sel = "h-9 w-full rounded-lg border border-[#e5e1dc] bg-white px-2 text-sm text-[#1f1d1a]";
   return (
     <div ref={ref} style={{ position: "relative" }}>
       <button
@@ -47,10 +53,10 @@ export function ViewAsPicker({ people, teams, current }: {
         onClick={() => setOpen((v) => !v)}
         className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium"
         style={current ? { background: "#fef3c7", color: "#92400e" } : { background: "rgba(255,255,255,.16)", color: "#fff" }}
-        title="ดูระบบในมุมมองของทีม / คนอื่น"
+        title="ดูระบบในมุมมองของทีมอื่น"
       >
         <Eye className="h-3.5 w-3.5" />
-        {current ? `ดูแบบ: ${current.name} · ${ROLE_TH[current.role] ?? current.role}` : "ดูแบบคนอื่น"}
+        {current ? `ดูแบบทีม: ${current.teamName ?? current.name}` : "ดูแบบทีมอื่น"}
       </button>
       {current && (
         <button type="button" onClick={() => go(null)} disabled={pending} className="ml-1 inline-flex items-center rounded-full px-2 py-1.5 text-xs" style={{ background: "#fff", color: "#92400e" }} title="กลับเป็นตัวเอง">
@@ -58,30 +64,30 @@ export function ViewAsPicker({ people, teams, current }: {
         </button>
       )}
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-80 space-y-3 rounded-xl border border-[#e5e1dc] bg-white p-4 text-[#1f1d1a] shadow-xl">
-          <p className="text-xs text-[#6b6660]">เลือกทีม แล้วเลือกคน — ระบบจะแสดงเมนู สิทธิ์ และข้อมูลแบบที่คนนั้นเห็น</p>
-          <label className="block space-y-1">
-            <span className="text-[11px] text-[#6b6660]">ทีม</span>
-            <select value={team} onChange={(e) => { setTeam(e.target.value); setPerson(""); }} className={sel}>
-              <option value="all">ทุกทีม</option>
-              {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-          </label>
-          <label className="block space-y-1">
-            <span className="text-[11px] text-[#6b6660]">ชื่อ ({list.length} คน)</span>
-            <select value={person} onChange={(e) => setPerson(e.target.value ? Number(e.target.value) : "")} className={sel}>
-              <option value="">— เลือกคน —</option>
-              {list.map((p) => <option key={p.id} value={p.id}>{p.name} · {ROLE_TH[p.role] ?? p.role}{team === "all" ? ` · ${p.teamName}` : ""}</option>)}
-            </select>
-          </label>
-          <div className="flex gap-2">
-            <button type="button" disabled={!person || pending} onClick={() => person && go(person)} className="flex-1 rounded-full px-3 py-2 text-sm font-medium text-white disabled:opacity-50" style={{ background: "linear-gradient(90deg,#ff582d,#fe6d00)" }}>
-              {pending ? "กำลังสลับ…" : "ดูแบบคนนี้"}
-            </button>
-            {current && (
-              <button type="button" disabled={pending} onClick={() => go(null)} className="rounded-full border border-[#e5e1dc] px-3 py-2 text-sm">กลับเป็นตัวเอง</button>
-            )}
+        <div className="absolute right-0 z-50 mt-2 w-72 rounded-xl border border-[#e5e1dc] bg-white p-3 text-[#1f1d1a] shadow-xl">
+          <p className="mb-2 px-1 text-xs text-[#6b6660]">เลือกทีม — ระบบจะแสดงเมนู สิทธิ์ และ KPI แบบที่ทีมนั้นเห็น{current ? ` · ตอนนี้: ${current.name} (${ROLE_TH[current.role] ?? current.role})` : ""}</p>
+          <div className="max-h-80 space-y-1 overflow-y-auto">
+            {teams.map((t) => {
+              const rep = representativeOf(people, t.id);
+              const active = current?.teamName === t.name;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  disabled={!rep || pending}
+                  onClick={() => rep && go(rep.id)}
+                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-[#fff4ec] disabled:opacity-50 ${active ? "bg-[#fff4ec] font-medium text-[#c85200]" : ""}`}
+                >
+                  <span>{t.name}</span>
+                  <span className="text-[11px] text-[#6b6660]">{counts.get(t.id) ?? 0} คน</span>
+                </button>
+              );
+            })}
           </div>
+          {current && (
+            <button type="button" disabled={pending} onClick={() => go(null)} className="mt-2 w-full rounded-full border border-[#e5e1dc] px-3 py-2 text-sm">กลับเป็นตัวเอง</button>
+          )}
+          {pending && <p className="mt-2 text-center text-xs text-[#6b6660]">กำลังสลับ…</p>}
         </div>
       )}
     </div>

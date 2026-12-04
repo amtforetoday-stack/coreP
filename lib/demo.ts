@@ -3,7 +3,7 @@ import { getSession, type SessionPayload } from "./auth";
 import { getSql } from "./pg";
 
 /**
- * "View as" (demo) mode: an admin/executive picks any active employee (by team or name) and the site
+ * "View as" (demo) mode: an admin/executive picks a team (one regular member stands in for it) and the site
  * shows that person's pages AND their role — nav, My/Core Performance, 360, attendance, KPI entry —
  * exactly as they would see it. Stored in a cookie; only honoured while the real login is admin/executive.
  * Admin-only tools (/kpi-quarter, syncs, Meet connect) keep using the real login (getSession).
