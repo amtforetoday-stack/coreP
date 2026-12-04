@@ -76,6 +76,8 @@ export type TopicRule = {
   agg: "sum" | "avg" | "last";
   auto: boolean;
   autoTeams?: string[];
+  /** An empty month means "nothing to measure" (not counted), never 0 — e.g. no one finished probation. */
+  emptyIsNa?: boolean;
 };
 
 export const TOPIC_RULES: Record<KpiTopic, TopicRule> = {
@@ -98,9 +100,9 @@ export const TOPIC_RULES: Record<KpiTopic, TopicRule> = {
   revenue_seo_250k: { formula: "บิล SEO ก่อน VAT เฉลี่ยตามเดือนบริการ − ใบลดหนี้ เฉพาะโปรเจกต์ที่มีแถว SEO ใน PARC (ยอดทีม)", source: "PEAK + PARC อัตโนมัติ", period: "month", agg: "sum", auto: true },
   revenue_influencer_200k: { formula: "บิล Influ (รวม Wannabe) ก่อน VAT เฉลี่ยตามเดือนบริการ − ใบลดหนี้ เฉพาะโปรเจกต์ใน PARC (ยอดทีม)", source: "PEAK + PARC อัตโนมัติ", period: "month", agg: "sum", auto: true },
   campaign_per_quarter_30: { formula: "จำนวนแคมเปญที่ปิดในไตรมาส (รวม 3 เดือน) เทียบเป้าไตรมาส", source: "กรอกเอง + แนบหลักฐาน", period: "quarter", agg: "sum", auto: false },
-  recruiting_rate: { formula: "(Observe + Recruited) ÷ Request × 100", source: "ForeTalent อัตโนมัติ", period: "month", agg: "avg", auto: true },
+  recruiting_rate: { formula: "(Observe + Recruited) ÷ Request × 100", source: "ForeTalent อัตโนมัติ", period: "month", agg: "avg", auto: true, emptyIsNa: true },
   lead_acquisition_resume: { formula: "จำนวน Resume ที่ได้รับในเดือน", source: "ForeTalent อัตโนมัติ", period: "month", agg: "sum", auto: true },
-  retention_rate: { formula: "ผ่านทดลองงาน ÷ คนที่ครบทดลองงานในเดือน × 100 (เดือนที่ไม่มีคนครบ = ไม่นับ)", source: "ForeTalent อัตโนมัติ", period: "month", agg: "avg", auto: true },
+  retention_rate: { formula: "ผ่านทดลองงาน ÷ คนที่ครบทดลองงานในเดือน × 100 (เดือนที่ไม่มีคนครบ = ไม่นับ)", source: "ForeTalent อัตโนมัติ", period: "month", agg: "avg", auto: true, emptyIsNa: true },
   reconcile_income_expense: { formula: "รายการรับ-จ่ายที่กระทบยอดแล้ว ÷ รายการทั้งหมด × 100", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "avg", auto: false },
   tax_penalty_cap: { formula: "เบี้ยปรับเงินเพิ่ม (PEAK บัญชี 540204) รวม 3 เดือน ต้องไม่เกินเพดานไตรมาส", source: "PEAK อัตโนมัติ", period: "quarter", agg: "sum", auto: true },
   overdue_debt_ratio: { formula: "ยอดค้างรับที่เลยกำหนด ณ สิ้นเดือน ÷ รายได้สะสมตั้งแต่ต้นปี × 100", source: "PEAK อัตโนมัติ", period: "month", agg: "avg", auto: true },

@@ -84,8 +84,16 @@ export function buildCoreRow(
     const r = byMonth.get(mk);
     const own = r?.target ?? null;
     if (own !== null) lastTarget = own;
-    const counts = !!span && mk >= span.from && mk <= span.to;
-    const missing = counts && (r?.actual ?? null) === null;
+    const counts = !!span && !rule.emptyIsNa && mk >= span.from && mk <= span.to;
+    // Quarter topics (QCS, Retention, campaigns, tax cap) are one figure per quarter: only a quarter
+    // with no number at all scores 0, carried on its last counted month.
+    const qOf = (k: string) => Math.ceil(Number(k.slice(5)) / 3);
+    const quarterHasNumber = rule.period === "quarter" && raw.some((x) => x.actual !== null && x.month.slice(0, 4) === mk.slice(0, 4) && qOf(x.month) === qOf(mk));
+    const lastCountedOfQuarter = (() => {
+      const end = `${mk.slice(0, 4)}-${String(qOf(mk) * 3).padStart(2, "0")}`;
+      return mk === (span && end > span.to ? span.to : end);
+    })();
+    const missing = counts && (r?.actual ?? null) === null && (rule.period === "month" || (!quarterHasNumber && lastCountedOfQuarter));
     const actual = missing ? 0 : r?.actual ?? null;
     if (actual === null && own === null) continue;
     const target = own ?? (actual !== null ? lastTarget ?? firstTarget : null);
