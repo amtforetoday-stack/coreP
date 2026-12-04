@@ -10,7 +10,8 @@ import { employeeIds, monthsOf, upsertKpi } from "./am";
  *   tax_penalty_cap    = PEAK account 540204 "เบี้ยปรับเงินเพิ่ม", by expense issue month
  * Team figures, given to every member of the HR departments below (interns excluded, counted from the month
  * after their HR start, leavers skipped). "กระทบยอดรายรับ-รายจ่าย" stays hand-entered (no system holds it).
- * Jan–Mar 2026 (entered by hand from the old sheet) are not overwritten.
+ * Jan–Mar 2026 tax penalty entered by hand from the old sheet is not overwritten; the overdue ratio uses PEAK for
+ * every month (owner 2026-12-04: "ใช้ข้อมูลจาก PEAK แทน Sheet" — the sheet had 0% for Jan–Mar).
  */
 const ACCOUNTING_DEPARTMENTS = ["accounting and financial", "accounting"];
 
@@ -54,7 +55,7 @@ export async function syncAccountingKpis(opts: { year?: number } = {}): Promise<
     if (!id) continue;
     for (const f of figures) {
       if (m.hire_date && f.mk <= m.hire_date.slice(0, 7)) continue;
-      if (f.ratio !== null) await upsertKpi(sql, "kpi_actuals", id, "overdue_debt_ratio", f.mk, f.ratio);
+      if (f.ratio !== null) await upsertKpi(sql, "kpi_actuals", id, "overdue_debt_ratio", f.mk, f.ratio, { overwrite: true });
       await upsertKpi(sql, "kpi_actuals", id, "tax_penalty_cap", f.mk, f.penalty);
       rows++;
     }
