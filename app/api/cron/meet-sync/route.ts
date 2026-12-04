@@ -6,6 +6,7 @@ import { syncWeenioKpis } from "@/lib/weenio";
 import { syncTalentKpis } from "@/lib/talent";
 import { syncContentRevenue } from "@/lib/content";
 import { syncAccountingKpis } from "@/lib/accounting";
+import { syncOrganicTraffic } from "@/lib/ga";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -27,8 +28,10 @@ export async function GET(req: NextRequest) {
   // Creative team Revenue (Content) from PEAK.
   const content = await syncContentRevenue().then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: msg(e) }));
   const accounting = await syncAccountingKpis().then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: msg(e) }));
-  const ok = meet.ok && am.ok && weenio.ok && talent.ok && content.ok && accounting.ok;
-  return NextResponse.json({ ok, meet, am, weenio, talent, content, accounting }, { status: ok ? 200 : 500 });
+  // Marketing Organic Traffic from GA4 (same Google connection as Meet).
+  const organic = await syncOrganicTraffic().then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: msg(e) }));
+  const ok = meet.ok && am.ok && weenio.ok && talent.ok && content.ok && accounting.ok && organic.ok;
+  return NextResponse.json({ ok, meet, am, weenio, talent, content, accounting, organic }, { status: ok ? 200 : 500 });
 }
 
 /** "Sync now" button (admin session). */

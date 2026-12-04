@@ -31,6 +31,8 @@ export type KpiTopic =
   // Marketing (Weenio, team totals)
   | "marketing_leads"
   | "marketing_get_brief"
+  | "marketing_organic_traffic"
+  | "marketing_tiktok_views"
   // SEO
   | "revenue_seo_250k"
   // Influencer
@@ -91,6 +93,8 @@ export const TOPIC_RULES: Record<KpiTopic, TopicRule> = {
   kickoff_new_project: { formula: "จำนวน Lead ที่ถึง Kick Off ในเดือน (และยังอยู่)", source: "Weenio อัตโนมัติ", period: "month", agg: "sum", auto: true },
   marketing_leads: { formula: "Lead ที่สร้างในเดือน ทุกช่องทาง (ยอดทีม)", source: "Weenio อัตโนมัติ", period: "month", agg: "sum", auto: true },
   marketing_get_brief: { formula: "Lead ของเดือนที่ไปถึง Get Brief (ยอดทีม)", source: "Weenio อัตโนมัติ", period: "month", agg: "sum", auto: true },
+  marketing_organic_traffic: { formula: "Sessions ของเว็บ foretoday.asia ที่ Session default channel group = Organic Search ในเดือน (ยอดทีม)", source: "GA4 อัตโนมัติ", period: "month", agg: "sum", auto: true },
+  marketing_tiktok_views: { formula: "ยอดวิววิดีโอ TikTok ของบริษัทรวมในเดือน", source: "กรอกเอง + แนบหลักฐาน (ก.ค.–พ.ย. จาก Sheet)", period: "month", agg: "sum", auto: false },
   revenue_seo_250k: { formula: "บิล SEO ก่อน VAT เฉลี่ยตามเดือนบริการ − ใบลดหนี้ เฉพาะโปรเจกต์ที่มีแถว SEO ใน PARC (ยอดทีม)", source: "PEAK + PARC อัตโนมัติ", period: "month", agg: "sum", auto: true },
   revenue_influencer_200k: { formula: "บิล Influ (รวม Wannabe) ก่อน VAT เฉลี่ยตามเดือนบริการ − ใบลดหนี้ เฉพาะโปรเจกต์ใน PARC (ยอดทีม)", source: "PEAK + PARC อัตโนมัติ", period: "month", agg: "sum", auto: true },
   campaign_per_quarter_30: { formula: "จำนวนแคมเปญที่ปิดในไตรมาส (รวม 3 เดือน) เทียบเป้าไตรมาส", source: "กรอกเอง + แนบหลักฐาน", period: "quarter", agg: "sum", auto: false },
@@ -128,6 +132,8 @@ export const TOPICS: TopicDef[] = [
   { id: "kickoff_new_project", label: "Kickoff new project", kind: "number", defaultGoal: 4, direction: "up_good", accent: "deep" },
   { id: "marketing_leads", label: "Leads (ทุกช่องทาง)", shortLabel: "Leads", kind: "number", defaultGoal: 0, direction: "up_good", accent: "mid", note: "จาก Weenio · Lead ที่สร้างในเดือน · ดึงอัตโนมัติ" },
   { id: "marketing_get_brief", label: "Get Brief (จาก Lead ของเดือน)", shortLabel: "Get Brief", kind: "number", defaultGoal: 0, direction: "up_good", accent: "deep", note: "จาก Weenio · Lead ที่สร้างในเดือนและไปถึง Get Brief · ดึงอัตโนมัติ" },
+  { id: "marketing_organic_traffic", label: "Organic Traffic (เว็บ)", shortLabel: "Organic", kind: "number", defaultGoal: 0, direction: "up_good", accent: "mid", note: "จาก GA4 · Sessions ช่องทาง Organic Search ของ foretoday.asia · ดึงอัตโนมัติ" },
+  { id: "marketing_tiktok_views", label: "TikTok Video Views", shortLabel: "TikTok", kind: "number", defaultGoal: 15000, direction: "up_good", accent: "deep", note: "ยอดวิว TikTok รวมในเดือน · เป้า 15,000 · กรอกเอง" },
   // — SEO —
   { id: "revenue_seo_250k", label: "Revenue (SEO) 250k / month", kind: "currency", defaultGoal: 250000, direction: "up_good", accent: "mid", note: "PEAK: บิล SEO เฉลี่ยตามเดือนบริการแบบ dashboard AM · เฉพาะโปรเจกต์ที่มีแถว SEO ใน PARC 2026 · ยอดทีม · ดึงอัตโนมัติ · Q target 750k" },
   // — Influencer —
@@ -187,7 +193,7 @@ export function defaultTopicsForTeam(teamId: string): KpiTopic[] {
       // (each quarter only shows the topics that have numbers)
       return ["management_fee", "portfolio_retention", "churn_rate", "media_spending"];
     case "marketing":
-      return ["marketing_leads", "marketing_get_brief"];
+      return ["marketing_leads", "marketing_get_brief", "marketing_organic_traffic", "marketing_tiktok_views"];
     case "ad":
       return ["churn_rate", "media_spending", "kpi_hit_100"];
     case "creative":

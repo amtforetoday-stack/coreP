@@ -22,6 +22,8 @@ const INTERNAL_DOMAIN = "@foretoday.asia";
 const REPORTS_SCOPE = "https://www.googleapis.com/auth/admin.reports.audit.readonly";
 /** Also read-only Sheets, so the daily sync can read private sheets the connecting admin can open (PARC 2026). */
 export const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly";
+/** And read-only Analytics, for the Marketing team's Organic Traffic (GA4 of foretoday.asia). */
+export const ANALYTICS_SCOPE = "https://www.googleapis.com/auth/analytics.readonly";
 const TOKEN_KEY = "meet_refresh_token";
 const CONNECTED_BY_KEY = "meet_connected_by";
 const LAST_SYNC_KEY = "meet_last_sync";
@@ -47,12 +49,12 @@ function decrypt(blob: string) {
   return Buffer.concat([d.update(enc), d.final()]).toString("utf8");
 }
 
-async function getSetting(key: string): Promise<string | null> {
+export async function getSetting(key: string): Promise<string | null> {
   const rows = await getSql()<{ value: string }[]>`SELECT value FROM app_settings WHERE key = ${key}`;
   return rows[0]?.value ?? null;
 }
 
-async function setSetting(key: string, value: string) {
+export async function setSetting(key: string, value: string) {
   await getSql()`
     INSERT INTO app_settings (key, value, updated_at) VALUES (${key}, ${value}, now())
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
@@ -65,7 +67,7 @@ export async function saveMeetToken(refreshToken: string, connectedBy: string) {
 }
 
 export function meetOAuthScope() {
-  return `openid email ${REPORTS_SCOPE} ${SHEETS_SCOPE}`;
+  return `openid email ${REPORTS_SCOPE} ${SHEETS_SCOPE} ${ANALYTICS_SCOPE}`;
 }
 
 export type MeetStatus = {

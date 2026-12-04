@@ -25,11 +25,11 @@ type SpRow = {
   lead_this_period: number; get_brief: number;
 };
 type MkRow = { month_key: string; leads: number; get_brief: number; lead_goal: string | null; get_brief_goal: string | null };
-type HrRow = { email: string; hire_date: string | null; employment_status: string | null; department: string | null; job_title: string | null; org_level: string | null };
+export type HrRow = { email: string; hire_date: string | null; employment_status: string | null; department: string | null; job_title: string | null; org_level: string | null };
 
-const MARKETING_DEPARTMENTS = ["marketing executive"];
+export const MARKETING_DEPARTMENTS = ["marketing executive"];
 
-function counts(hr: HrRow | undefined, mk: string, hasActivity: boolean): boolean {
+export function counts(hr: HrRow | undefined, mk: string, hasActivity: boolean): boolean {
   if (hr && isIntern(hr)) return false; // interns are not part of Core Performance
   if (!hr?.hire_date) return hasActivity;
   if (mk <= hr.hire_date.slice(0, 7)) return false; // join month itself is not counted

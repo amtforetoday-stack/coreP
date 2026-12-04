@@ -89,7 +89,7 @@ function MeetPanel({ status }: { status: MeetStatus }) {
   return (
     <div className="ft-card mb-5 flex flex-wrap items-center gap-3 px-5 py-3">
       <Video className="h-4 w-4 text-[#ff582d]" />
-      <span className="text-sm font-medium" title="สิทธิ์ Google เดียวกันใช้อ่าน Meet audit log และชีต PARC 2026 (Revenue SEO)">Google Meet · PARC</span>
+      <span className="text-sm font-medium" title="สิทธิ์ Google เดียวกันใช้อ่าน Meet audit log, ชีต PARC 2026 (Revenue SEO) และ GA4 (Organic Traffic ของทีม Marketing)">Google Meet · PARC · GA4</span>
       {!status.connected ? (
         <span className="text-sm text-muted">ยังไม่ได้เชื่อม</span>
       ) : last && !last.ok ? (
