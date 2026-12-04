@@ -82,7 +82,7 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
                 <tbody>
                   {core.rows.map((row) => (
                     <tr key={row.topic.id} className="border-t border-border align-top">
-                      <td className="px-5 py-3 max-w-[360px]">
+                      <td className="px-5 py-3 min-w-[280px] max-w-[360px]">
                         <div className="font-medium">{row.topic.shortLabel ?? row.topic.label}</div>
                         <div className="text-[11px] text-muted">
                           {row.topic.direction === "down_good" ? "ยิ่งต่ำยิ่งดี" : "ยิ่งสูงยิ่งดี"} · {row.rule.period === "quarter" ? "วัดรายไตรมาส" : "วัดรายเดือน → เฉลี่ยไตรมาส"}
