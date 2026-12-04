@@ -145,7 +145,8 @@ export async function getMyPerformance(
   employeeId: number | null,
   year: number
 ): Promise<MyPerformance> {
-  const core = employeeId ? await getCorePerformance(employeeId, year) : null;
+  // Core P and the HR reads are independent: start Core P now, await it last.
+  const corePromise = employeeId ? getCorePerformance(employeeId, year) : Promise.resolve(null);
 
   let hr: HrEmployee | null = null;
   let hrError: string | null = null;
@@ -158,8 +159,9 @@ export async function getMyPerformance(
     try {
       hr = await getHrEmployeeByEmail(email);
       if (hr) {
-        review = latestReview(await reviewScores(hr.id));
-        attendance = (await getAttendanceRows(year, hr))[0] ?? null;
+        const [scores, rows] = await Promise.all([reviewScores(hr.id), getAttendanceRows(year, hr)]);
+        review = latestReview(scores);
+        attendance = rows[0] ?? null;
       } else {
         hrError = `ไม่พบอีเมล ${email} ในระบบ HR`;
       }
@@ -169,6 +171,7 @@ export async function getMyPerformance(
     }
   }
 
+  const core = await corePromise;
   const reviewScore = reviewTo100(review?.overall_score ?? null);
   const attendanceScore = attendance?.result.total != null ? attendance.result.total * 10 : null;
   const coreScore = core?.score ?? null;
