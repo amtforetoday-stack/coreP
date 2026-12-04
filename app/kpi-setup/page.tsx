@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ChevronLeft, ChevronRight, ClipboardCheck, History } from "lucide-react";
 import { getViewer } from "@/lib/demo";
-import { TOPICS, type KpiTopic } from "@/lib/kpi";
+import { TOPICS, TOPIC_MAP, formatValue, type KpiTopic } from "@/lib/kpi";
 import { TEAMS, getTeam } from "@/lib/teams";
 import { currentQuarter } from "@/lib/kpi-quarter-rules";
 import { KPI_PER_QUARTER, listSetupLogYear, listSetupYear, setupScope, type SetupRow } from "@/lib/kpi-setup";
@@ -56,6 +56,11 @@ export default async function KpiSetupPage({ searchParams }: { searchParams: Pro
     const tm = o.team === undefined ? teamFilter : o.team;
     if (tm) p.set("team", tm);
     return `/kpi-setup?${p}`;
+  };
+  const targetText = (r: SetupRow) => {
+    if (r.target === null) return "เป้าของแต่ละคน";
+    const kind = r.topic ? TOPIC_MAP[r.topic as KpiTopic]?.kind : undefined;
+    return kind ? formatValue(r.target, kind) : r.target.toLocaleString("en-US");
   };
 
   return (
@@ -130,7 +135,7 @@ export default async function KpiSetupPage({ searchParams }: { searchParams: Pro
                             )}
                             {qRows.map((r) => (
                               <KpiYearRow key={r.id} year={year} quarter={qi.q} teamId={t.id} editable={editable} topics={topics}
-                                row={{ id: r.id, topic: r.topic, name: r.name, measure: r.measure, formula: r.formula, target: r.target, draft: r.status !== "approved" }} />
+                                row={{ id: r.id, topic: r.topic, name: r.name, measure: r.measure, formula: r.formula, target: r.target, targetText: targetText(r), draft: r.status !== "approved" }} />
                             ))}
                             {Array.from({ length: slots }, (_, i) => (
                               <KpiYearRow key={`new-${i}`} year={year} quarter={qi.q} teamId={t.id} editable={editable} topics={topics} />
