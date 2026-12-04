@@ -12,6 +12,8 @@ export type SetupRow = {
   name: string;
   measure: string;
   formula: string;
+  measure_when: string | null;
+  source: string | null;
   target: number | null;
   scoring: unknown;
   status: SetupStatus;
@@ -54,6 +56,9 @@ export async function ensureSetupTables() {
   // per-quarter goal + how the KPI turns into % (quarter-score.ts)
   await sql`ALTER TABLE kpi_setup ADD COLUMN IF NOT EXISTS target NUMERIC`;
   await sql`ALTER TABLE kpi_setup ADD COLUMN IF NOT EXISTS scoring JSONB`;
+  // template (owner 2026-12-04): วัดจากอะไร (measure) · วัดอย่างไร (formula) · วัดเมื่อไหร่ · ข้อมูลมาจากไหน
+  await sql`ALTER TABLE kpi_setup ADD COLUMN IF NOT EXISTS measure_when TEXT`;
+  await sql`ALTER TABLE kpi_setup ADD COLUMN IF NOT EXISTS source TEXT`;
   await sql`CREATE UNIQUE INDEX IF NOT EXISTS kpi_setup_topic_uq ON kpi_setup (year, quarter, team_id, topic) WHERE topic IS NOT NULL`;
   await sql`CREATE INDEX IF NOT EXISTS kpi_setup_yq ON kpi_setup (year, quarter)`;
   await sql`
@@ -84,7 +89,7 @@ export async function listSetup(year: number, quarter: number, scope: { all: boo
   const sql = getSql();
   if (!scope.all && !scope.teamId) return [];
   const rows = await sql<SetupRow[]>`
-    SELECT id::int, year, quarter, team_id, topic, name, measure, formula, target::float AS target, scoring, status, created_by, updated_by,
+    SELECT id::int, year, quarter, team_id, topic, name, measure, formula, measure_when, source, target::float AS target, scoring, status, created_by, updated_by,
            ${sql.unsafe(BKK("updated_at"))} AS updated_at, submitted_by, approved_by,
            ${sql.unsafe(BKK("approved_at"))} AS approved_at, return_note
     FROM kpi_setup
@@ -113,7 +118,7 @@ export async function listSetupYear(year: number, scope: { all: boolean; teamId:
   const sql = getSql();
   if (!scope.all && !scope.teamId) return [];
   return sql<SetupRow[]>`
-    SELECT id::int, year, quarter, team_id, topic, name, measure, formula, target::float AS target, scoring, status, created_by, updated_by,
+    SELECT id::int, year, quarter, team_id, topic, name, measure, formula, measure_when, source, target::float AS target, scoring, status, created_by, updated_by,
            ${sql.unsafe(BKK("updated_at"))} AS updated_at, submitted_by, approved_by,
            ${sql.unsafe(BKK("approved_at"))} AS approved_at, return_note
     FROM kpi_setup
@@ -137,3 +142,17 @@ export async function listSetupLogYear(year: number): Promise<(SetupLog & { quar
 
 /** Max KPI per team per quarter (owner 2026-12-04: "ตั้งได้ 3 ข้อ"). */
 export const KPI_PER_QUARTER = 3;
+
+/**
+ * The 4 template answers of a row. Older rows kept "when" inside the measurement text and had no source:
+ * split the when-part out and take the source from the scoring topic.
+ */
+export function templateOf(r: Pick<SetupRow, "measure" | "formula" | "measure_when" | "source">, presetSource?: string) {
+  let what = r.measure;
+  let when = r.measure_when ?? "";
+  if (!r.measure_when) {
+    const i = r.measure.search(/ · วัด(รายเดือน|เป็นไตรมาส)/);
+    if (i >= 0) { when = r.measure.slice(i + 3); what = r.measure.slice(0, i); }
+  }
+  return { what, how: r.formula, when, source: r.source ?? presetSource ?? "" };
+}

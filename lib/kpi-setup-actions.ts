@@ -35,6 +35,8 @@ export async function saveSetupAction(form: FormData): Promise<SetupResult> {
   let name = clip(form.get("name"), 200);
   let measure = clip(form.get("measure"), 1000);
   let formula = clip(form.get("formula"), 2000);
+  const when = clip(form.get("measure_when"), 300);
+  let source = clip(form.get("source"), 300);
 
   if (!Number.isInteger(year) || year < 2025 || year > 2100 || ![1, 2, 3, 4].includes(quarter)) return { ok: false, error: "เลือกไตรมาสให้ถูกต้อง" };
   if (!getTeam(teamId)) return { ok: false, error: "เลือกทีม" };
@@ -44,13 +46,16 @@ export async function saveSetupAction(form: FormData): Promise<SetupResult> {
     name ||= p.name;
     measure ||= p.measure;
     formula ||= p.formula;
+    source ||= p.source;
   }
   const targetRaw = clip(form.get("target"), 40).replace(/[,\s฿%]/g, "");
   const target = targetRaw === "" ? null : Number(targetRaw);
   if (target !== null && !Number.isFinite(target)) return { ok: false, error: "เป้าต้องเป็นตัวเลข" };
   if (!name) return { ok: false, error: "ใส่ชื่อ KPI" };
-  if (!measure) return { ok: false, error: "ใส่การวัด KPI" };
-  if (!formula) return { ok: false, error: "ใส่สูตรการคำนวณ" };
+  if (!measure) return { ok: false, error: "ใส่ว่าวัดจากอะไร" };
+  if (!formula) return { ok: false, error: "ใส่ว่าวัดอย่างไร" };
+  if (!when) return { ok: false, error: "ใส่ว่าวัดเมื่อไหร่" };
+  if (!source) return { ok: false, error: "ใส่ว่าข้อมูลมาจากไหน" };
 
   try {
     if (id) {
@@ -59,7 +64,7 @@ export async function saveSetupAction(form: FormData): Promise<SetupResult> {
       if (!(await quarterOpen(cur.year, cur.quarter))) return { ok: false, error: `Q${cur.quarter}/${cur.year} ปิดแล้ว แก้ไม่ได้` };
       await sql.begin(async (tx) => {
         const [after] = await tx`
-          UPDATE kpi_setup SET name = ${name}, measure = ${measure}, formula = ${formula}, target = ${target},
+          UPDATE kpi_setup SET name = ${name}, measure = ${measure}, formula = ${formula}, measure_when = ${when}, source = ${source}, target = ${target},
                  status = 'approved', approved_by = ${s.email}, approved_at = now(), return_note = NULL,
                  updated_by = ${s.email}, updated_at = now()
           WHERE id = ${id} RETURNING *`;
@@ -71,8 +76,8 @@ export async function saveSetupAction(form: FormData): Promise<SetupResult> {
       const scoring: Scoring = RATIO;
       await sql.begin(async (tx) => {
         const [row] = await tx`
-          INSERT INTO kpi_setup (year, quarter, team_id, topic, name, measure, formula, target, scoring, status, created_by, updated_by, approved_by, approved_at)
-          VALUES (${year}, ${quarter}, ${teamId}, ${topic}, ${name}, ${measure}, ${formula}, ${target}, ${tx.json(scoring)}, 'approved', ${s.email}, ${s.email}, ${s.email}, now()) RETURNING *`;
+          INSERT INTO kpi_setup (year, quarter, team_id, topic, name, measure, formula, measure_when, source, target, scoring, status, created_by, updated_by, approved_by, approved_at)
+          VALUES (${year}, ${quarter}, ${teamId}, ${topic}, ${name}, ${measure}, ${formula}, ${when}, ${source}, ${target}, ${tx.json(scoring)}, 'approved', ${s.email}, ${s.email}, ${s.email}, now()) RETURNING *`;
         await tx`INSERT INTO kpi_setup_log (setup_id, action, by_email, after) VALUES (${row.id}, 'create', ${s.email}, ${tx.json(row)})`;
       });
     }

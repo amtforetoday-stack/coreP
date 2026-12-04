@@ -5,10 +5,11 @@ import { getViewer } from "@/lib/demo";
 import { TOPICS, TOPIC_MAP, formatValue, type KpiTopic } from "@/lib/kpi";
 import { TEAMS, getTeam } from "@/lib/teams";
 import { currentQuarter } from "@/lib/kpi-quarter-rules";
-import { KPI_PER_QUARTER, listSetupLogYear, listSetupYear, setupScope, type SetupRow } from "@/lib/kpi-setup";
+import { KPI_PER_QUARTER, listSetupLogYear, listSetupYear, setupScope, templateOf, type SetupRow } from "@/lib/kpi-setup";
 import { can, topicPreset } from "@/lib/kpi-setup-rules";
 import { DemoNotice, PageHeader } from "@/components/perf-ui";
 import { KpiYearRow, RecalcButton, type TopicOption } from "@/components/kpi-setup-ui";
+import { KPI_QUESTIONS } from "@/lib/kpi-questions";
 import { quarterCloseAt } from "@/lib/quarter-score";
 import { closeInfo } from "@/lib/quarter-store";
 
@@ -122,20 +123,19 @@ export default async function KpiSetupPage({ searchParams }: { searchParams: Pro
                         <table className="w-full text-sm">
                           <thead className="text-left text-xs text-muted">
                             <tr>
-                              <th className="px-4 py-2 font-normal min-w-[180px]">ชื่อ KPI</th>
-                              <th className="px-4 py-2 font-normal min-w-[240px]">การวัด KPI</th>
-                              <th className="px-4 py-2 font-normal min-w-[280px]">สูตรการคำนวณ</th>
-                              <th className="px-4 py-2 font-normal min-w-[120px]">เป้า</th>
+                              <th className="px-4 py-2 font-normal min-w-[170px]">ชื่อ KPI</th>
+                              {KPI_QUESTIONS.map((x) => <th key={x.key} className="px-4 py-2 font-normal min-w-[190px]">{x.label}</th>)}
+                              <th className="px-4 py-2 font-normal min-w-[110px]">เป้า</th>
                               <th className="px-4 py-2 font-normal w-[110px]" />
                             </tr>
                           </thead>
                           <tbody>
                             {qRows.length === 0 && slots === 0 && (
-                              <tr className="border-t border-border"><td colSpan={5} className="px-4 py-3 text-xs text-muted">ยังไม่ได้ตั้ง KPI</td></tr>
+                              <tr className="border-t border-border"><td colSpan={7} className="px-4 py-3 text-xs text-muted">ยังไม่ได้ตั้ง KPI</td></tr>
                             )}
                             {qRows.map((r) => (
                               <KpiYearRow key={r.id} year={year} quarter={qi.q} teamId={t.id} editable={editable} topics={topics}
-                                row={{ id: r.id, topic: r.topic, name: r.name, measure: r.measure, formula: r.formula, target: r.target, targetText: targetText(r), draft: r.status !== "approved" }} />
+                                row={{ id: r.id, topic: r.topic, name: r.name, ...templateOf(r, r.topic ? topicPreset(r.topic as KpiTopic).source : undefined), target: r.target, targetText: targetText(r), draft: r.status !== "approved" }} />
                             ))}
                             {Array.from({ length: slots }, (_, i) => (
                               <KpiYearRow key={`new-${i}`} year={year} quarter={qi.q} teamId={t.id} editable={editable} topics={topics} />

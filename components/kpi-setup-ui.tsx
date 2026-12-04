@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Check, Lock, LockOpen, Pencil, Plus, Save, Send, Trash2, Undo2, X } from "lucide-react";
 import { deleteSetupAction, recalcQuarterAction, saveSetupAction, setupStatusAction } from "@/lib/kpi-setup-actions";
 import type { SetupAction } from "@/lib/kpi-setup-rules";
+import { KPI_QUESTIONS } from "@/lib/kpi-questions";
 
 export type TopicOption = { id: string; name: string; measure: string; formula: string; source: string };
 export type SetupDraft = {
@@ -198,28 +199,33 @@ export function RecalcButton({ year, quarter, label }: { year: number; quarter: 
   );
 }
 
+type Answers = { what: string; how: string; when: string; source: string };
+
 /**
- * One row of the year table (owner 2026-12-04): view, or edit in place — name, measurement, formula, goal —
- * while the quarter is open. With no `row` it is an empty slot ("+ เพิ่ม KPI").
+ * One row of the year table: view, or edit in place (name · 4 questions · goal) while the quarter is open.
+ * With no `row` it is an empty slot ("+ เพิ่ม KPI").
  */
 export function KpiYearRow({ row, year, quarter, teamId, editable, topics }: {
-  row?: { id: number; topic: string | null; name: string; measure: string; formula: string; target: number | null; targetText: string; draft: boolean };
+  row?: { id: number; topic: string | null; name: string; target: number | null; targetText: string; draft: boolean } & Answers;
   year: number;
   quarter: number;
   teamId: string;
   editable: boolean;
   topics: TopicOption[];
 }) {
-  const init = { topic: row?.topic ?? "", name: row?.name ?? "", measure: row?.measure ?? "", formula: row?.formula ?? "", target: row?.target == null ? "" : String(row.target) };
+  const init = () => ({ topic: row?.topic ?? "", name: row?.name ?? "", what: row?.what ?? "", how: row?.how ?? "", when: row?.when ?? "", source: row?.source ?? "", target: row?.target == null ? "" : String(row.target) });
   const [open, setOpen] = useState(false);
   const [d, setD] = useState(init);
   const [r, setR] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const td = "px-4 py-3 align-top";
+  const cols = 7;
 
   function pickTopic(id: string) {
     const t = topics.find((x) => x.id === id);
-    setD(t ? { ...d, topic: t.id, name: t.name, measure: t.measure, formula: t.formula } : { ...d, topic: "" });
+    if (!t) return setD({ ...d, topic: "" });
+    const i = t.measure.search(/ · วัด(รายเดือน|เป็นไตรมาส)/);
+    setD({ ...d, topic: t.id, name: t.name, what: i >= 0 ? t.measure.slice(0, i) : t.measure, when: i >= 0 ? t.measure.slice(i + 3) : d.when, how: t.formula, source: t.source });
   }
   function save() {
     const fd = new FormData();
@@ -229,13 +235,15 @@ export function KpiYearRow({ row, year, quarter, teamId, editable, topics }: {
     fd.set("team_id", teamId);
     fd.set("topic", d.topic);
     fd.set("name", d.name);
-    fd.set("measure", d.measure);
-    fd.set("formula", d.formula);
+    fd.set("measure", d.what);
+    fd.set("formula", d.how);
+    fd.set("measure_when", d.when);
+    fd.set("source", d.source);
     fd.set("target", d.target);
     start(async () => {
       const res = await saveSetupAction(fd);
       setR(res.ok ? null : { ok: false, text: res.error });
-      if (res.ok) { setOpen(false); if (!row) setD(init); }
+      if (res.ok) { setOpen(false); if (!row) setD(init()); }
     });
   }
   function remove() {
@@ -250,9 +258,9 @@ export function KpiYearRow({ row, year, quarter, teamId, editable, topics }: {
     if (!row) {
       return (
         <tr className="border-t border-dashed border-border">
-          <td className={td} colSpan={5}>
+          <td className={td} colSpan={cols}>
             {editable
-              ? <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1 text-xs text-[#ff582d]"><Plus className="h-3.5 w-3.5" /> เพิ่ม KPI</button>
+              ? <button type="button" onClick={() => { setD(init()); setOpen(true); }} className="inline-flex items-center gap-1 text-xs text-[#ff582d]"><Plus className="h-3.5 w-3.5" /> เพิ่ม KPI</button>
               : <span className="text-xs text-muted">—</span>}
           </td>
         </tr>
@@ -261,13 +269,12 @@ export function KpiYearRow({ row, year, quarter, teamId, editable, topics }: {
     return (
       <tr className="border-t border-border">
         <td className={`${td} font-medium`}>{row.name}{row.draft && <span className="ml-1 rounded bg-amber-50 px-1 text-[10px] text-amber-700">ร่าง</span>}</td>
-        <td className={`${td} whitespace-pre-line`}>{row.measure}</td>
-        <td className={`${td} whitespace-pre-line`}>{row.formula}</td>
+        {KPI_QUESTIONS.map((q) => <td key={q.key} className={`${td} whitespace-pre-line`}>{row[q.key] || <span className="text-muted">—</span>}</td>)}
         <td className={`${td} whitespace-nowrap`}>{row.targetText}</td>
         <td className={`${td} whitespace-nowrap`}>
           {editable ? (
             <span className="inline-flex items-center gap-3">
-              <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1 text-xs text-[#ff582d]"><Pencil className="h-3.5 w-3.5" /> แก้ไข</button>
+              <button type="button" onClick={() => { setD(init()); setOpen(true); }} className="inline-flex items-center gap-1 text-xs text-[#ff582d]"><Pencil className="h-3.5 w-3.5" /> แก้ไข</button>
               <button type="button" onClick={remove} disabled={pending} className="text-rose-600 disabled:opacity-50" aria-label="ลบ"><Trash2 className="h-3.5 w-3.5" /></button>
             </span>
           ) : <Lock className="h-3.5 w-3.5 text-muted" aria-label="ล็อก" />}
@@ -277,7 +284,7 @@ export function KpiYearRow({ row, year, quarter, teamId, editable, topics }: {
     );
   }
 
-  const ta = `${field} min-h-[64px]`;
+  const ta = `${field} min-h-[72px]`;
   return (
     <tr className="border-t border-border bg-[#ff582d]/[0.03]">
       <td className={td}>
@@ -289,15 +296,18 @@ export function KpiYearRow({ row, year, quarter, teamId, editable, topics }: {
         )}
         <input className={field} value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="ชื่อ KPI" maxLength={200} />
       </td>
-      <td className={td}><textarea className={ta} value={d.measure} onChange={(e) => setD({ ...d, measure: e.target.value })} placeholder="การวัด KPI" maxLength={1000} /></td>
-      <td className={td}><textarea className={ta} value={d.formula} onChange={(e) => setD({ ...d, formula: e.target.value })} placeholder="สูตรการคำนวณ" maxLength={2000} /></td>
+      {KPI_QUESTIONS.map((q) => (
+        <td key={q.key} className={td}>
+          <textarea className={ta} value={d[q.key]} onChange={(e) => setD({ ...d, [q.key]: e.target.value })} placeholder={q.hint} maxLength={q.key === "how" ? 2000 : 1000} />
+        </td>
+      ))}
       <td className={td}><input className={field} inputMode="decimal" value={d.target} onChange={(e) => setD({ ...d, target: e.target.value })} placeholder="เป้า" /></td>
       <td className={`${td} whitespace-nowrap`}>
         <div className="flex flex-col items-start gap-1.5">
           <button type="button" onClick={save} disabled={pending} className="inline-flex items-center gap-1 rounded-lg bg-[#ff582d] px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-60">
             <Save className="h-3.5 w-3.5" /> {pending ? "กำลังบันทึก…" : "บันทึก"}
           </button>
-          <button type="button" onClick={() => { setOpen(false); setD(init); setR(null); }} className="text-xs text-muted">ยกเลิก</button>
+          <button type="button" onClick={() => { setOpen(false); setR(null); }} className="text-xs text-muted">ยกเลิก</button>
           {r && <p className="max-w-[160px] text-[11px] text-rose-700">{r.text}</p>}
         </div>
       </td>
