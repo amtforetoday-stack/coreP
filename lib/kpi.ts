@@ -168,7 +168,7 @@ export const TOPICS: TopicDef[] = [
   { id: "marketing_organic_traffic", label: "Organic Traffic (เว็บ)", shortLabel: "Organic", kind: "number", defaultGoal: 0, direction: "up_good", accent: "mid", note: "จาก GA4 · Sessions ช่องทาง Organic Search ของ foretoday.asia · ดึงอัตโนมัติ" },
   { id: "marketing_tiktok_views", label: "TikTok Video Views", shortLabel: "TikTok", kind: "number", defaultGoal: 15000, direction: "up_good", accent: "deep", note: "ยอดวิว TikTok รวมในเดือน · เป้า 15,000 · กรอกเอง" },
   // — SEO —
-  { id: "revenue_seo_250k", label: "Revenue (SEO) 250k / month", kind: "currency", defaultGoal: 250000, direction: "up_good", accent: "mid", note: "PEAK: บิล SEO เฉลี่ยตามเดือนบริการแบบ dashboard AM · เฉพาะโปรเจกต์ที่มีแถว SEO ใน PARC 2026 · ยอดทีม · ดึงอัตโนมัติ · Q target 750k" },
+  { id: "revenue_seo_250k", label: "Revenue (SEO) 375k / month", kind: "currency", defaultGoal: 375000, direction: "up_good", accent: "mid", note: "PEAK: บิล SEO เฉลี่ยตามเดือนบริการแบบ dashboard AM · เฉพาะโปรเจกต์ที่มีแถว SEO ใน PARC 2026 · ยอดทีม · ดึงอัตโนมัติ · Q target 1.125M (company goal SEO 4.5M ÷ 4, owner 2026-12-04)" },
   // — Influencer —
   { id: "revenue_influencer_200k", label: "Revenue (Influencer) 200k / month", kind: "currency", defaultGoal: 200000, direction: "up_good", accent: "light", note: "PEAK: บิลประเภท Influ (รวม Wannabe) เฉลี่ยตามเดือนบริการแบบ dashboard AM · เฉพาะโปรเจกต์ที่มีแถว Influ/Wannabe ใน PARC 2026 · ยอดทีม · ดึงอัตโนมัติ" },
   { id: "campaign_per_quarter_30", label: "Campaigns per Quarter", kind: "number", defaultGoal: 30, direction: "up_good", accent: "mid" },
