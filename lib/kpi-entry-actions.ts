@@ -16,7 +16,11 @@ export async function saveKpiEntryAction(form: FormData): Promise<EntryResult> {
   const topic = String(form.get("topic") ?? "") as KpiTopic;
   const monthKey = String(form.get("month_key") ?? "");
   const rawValue = String(form.get("value") ?? "").trim().replace(/,/g, "").replace(/[%฿]/g, "");
-  const link = String(form.get("evidence_link") ?? "").trim();
+  // accept a link pasted without "https://" (e.g. docs.google.com/...) or with text around it
+  let link = String(form.get("evidence_link") ?? "").trim();
+  const found = link.match(/https?:\/\/\S+/i);
+  if (found) link = found[0];
+  else if (link && /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(link)) link = `https://${link}`;
   const note = String(form.get("note") ?? "").trim().slice(0, 1000) || null;
   const file = form.get("evidence_file");
 
@@ -40,7 +44,7 @@ export async function saveKpiEntryAction(form: FormData): Promise<EntryResult> {
       if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error();
       evidenceLink = u.toString().slice(0, 2000);
     } catch {
-      return { ok: false, error: "ลิงก์หลักฐานต้องขึ้นต้นด้วย https://" };
+      return { ok: false, error: "ลิงก์หลักฐานไม่ถูกต้อง — วางลิงก์เต็ม เช่น https://docs.google.com/..." };
     }
   }
 

@@ -120,7 +120,7 @@ export function KpiEntryForm({ people, months, current, defaultEmployeeId }: {
             </label>
             <label className="space-y-1 text-sm">
               <span className="flex items-center gap-1 text-xs text-muted"><Link2 className="h-3 w-3" /> หรือ ลิงก์หลักฐาน</span>
-              <input name="evidence_link" type="url" placeholder="https://docs.google.com/..." className={field} />
+              <input name="evidence_link" type="text" inputMode="url" autoComplete="off" placeholder="https://docs.google.com/..." className={field} />
             </label>
           </div>
           <label className="block space-y-1 text-sm">
