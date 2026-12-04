@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Check, Lock, LockOpen, Pencil, Plus, Save, Send, Trash2, Undo2, X } from "lucide-react";
-import { recalcQuarterAction, saveSetupAction, setupStatusAction } from "@/lib/kpi-setup-actions";
+import { deleteSetupAction, recalcQuarterAction, saveSetupAction, setupStatusAction } from "@/lib/kpi-setup-actions";
 import type { SetupAction } from "@/lib/kpi-setup-rules";
 
 export type TopicOption = { id: string; name: string; measure: string; formula: string; source: string };
@@ -195,5 +195,118 @@ export function RecalcButton({ year, quarter, label }: { year: number; quarter: 
       </button>
       <Msg r={r} />
     </span>
+  );
+}
+
+/**
+ * One row of the year table (owner 2026-12-04): view, or edit in place — name, measurement, formula, goal —
+ * while the quarter is open. With no `row` it is an empty slot ("+ เพิ่ม KPI").
+ */
+export function KpiYearRow({ row, year, quarter, teamId, editable, topics, first, quarterCell }: {
+  row?: { id: number; topic: string | null; name: string; measure: string; formula: string; target: number | null; targetText: string; draft: boolean };
+  year: number;
+  quarter: number;
+  teamId: string;
+  editable: boolean;
+  topics: TopicOption[];
+  first: boolean;
+  quarterCell: React.ReactNode;
+}) {
+  const init = { topic: row?.topic ?? "", name: row?.name ?? "", measure: row?.measure ?? "", formula: row?.formula ?? "", target: row?.target == null ? "" : String(row.target) };
+  const [open, setOpen] = useState(false);
+  const [d, setD] = useState(init);
+  const [r, setR] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  const td = "px-4 py-3 align-top";
+  const qCell = <td className={`${td} whitespace-nowrap text-xs text-muted`}>{first ? quarterCell : null}</td>;
+
+  function pickTopic(id: string) {
+    const t = topics.find((x) => x.id === id);
+    setD(t ? { ...d, topic: t.id, name: t.name, measure: t.measure, formula: t.formula } : { ...d, topic: "" });
+  }
+  function save() {
+    const fd = new FormData();
+    if (row) fd.set("id", String(row.id));
+    fd.set("year", String(year));
+    fd.set("quarter", String(quarter));
+    fd.set("team_id", teamId);
+    fd.set("topic", d.topic);
+    fd.set("name", d.name);
+    fd.set("measure", d.measure);
+    fd.set("formula", d.formula);
+    fd.set("target", d.target);
+    start(async () => {
+      const res = await saveSetupAction(fd);
+      setR(res.ok ? null : { ok: false, text: res.error });
+      if (res.ok) { setOpen(false); if (!row) setD(init); }
+    });
+  }
+  function remove() {
+    if (!row || !window.confirm(`ลบ KPI "${row.name}"?`)) return;
+    start(async () => {
+      const res = await deleteSetupAction(row.id);
+      if (!res.ok) setR({ ok: false, text: res.error });
+    });
+  }
+
+  if (!open) {
+    if (!row) {
+      return (
+        <tr className="border-t border-dashed border-border">
+          {qCell}
+          <td className={td} colSpan={5}>
+            {editable
+              ? <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1 text-xs text-[#ff582d]"><Plus className="h-3.5 w-3.5" /> เพิ่ม KPI</button>
+              : <span className="text-xs text-muted">—</span>}
+          </td>
+        </tr>
+      );
+    }
+    return (
+      <tr className="border-t border-border">
+        {qCell}
+        <td className={`${td} font-medium`}>{row.name}{row.draft && <span className="ml-1 rounded bg-amber-50 px-1 text-[10px] text-amber-700">ร่าง</span>}</td>
+        <td className={`${td} whitespace-pre-line`}>{row.measure}</td>
+        <td className={`${td} whitespace-pre-line`}>{row.formula}</td>
+        <td className={`${td} whitespace-nowrap`}>{row.targetText}</td>
+        <td className={`${td} whitespace-nowrap`}>
+          {editable ? (
+            <span className="inline-flex items-center gap-3">
+              <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1 text-xs text-[#ff582d]"><Pencil className="h-3.5 w-3.5" /> แก้ไข</button>
+              <button type="button" onClick={remove} disabled={pending} className="text-rose-600 disabled:opacity-50" aria-label="ลบ"><Trash2 className="h-3.5 w-3.5" /></button>
+            </span>
+          ) : <Lock className="h-3.5 w-3.5 text-muted" aria-label="ล็อก" />}
+          {r && <p className="mt-1 text-[11px] text-rose-700">{r.text}</p>}
+        </td>
+      </tr>
+    );
+  }
+
+  const ta = `${field} min-h-[64px]`;
+  return (
+    <tr className="border-t border-border bg-[#ff582d]/[0.03]">
+      {qCell}
+      <td className={td}>
+        {!row && (
+          <select className={`${field} mb-2 text-xs`} value={d.topic} onChange={(e) => pickTopic(e.target.value)}>
+            <option value="">KPI ใหม่ (พิมพ์เอง)</option>
+            {topics.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        )}
+        <input className={field} value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="ชื่อ KPI" maxLength={200} />
+      </td>
+      <td className={td}><textarea className={ta} value={d.measure} onChange={(e) => setD({ ...d, measure: e.target.value })} placeholder="การวัด KPI" maxLength={1000} /></td>
+      <td className={td}><textarea className={ta} value={d.formula} onChange={(e) => setD({ ...d, formula: e.target.value })} placeholder="สูตรการคำนวณ" maxLength={2000} /></td>
+      <td className={td}><input className={field} inputMode="decimal" value={d.target} onChange={(e) => setD({ ...d, target: e.target.value })} placeholder="เป้า" /></td>
+      <td className={`${td} whitespace-nowrap`}>
+        <div className="flex flex-col items-start gap-1.5">
+          <button type="button" onClick={save} disabled={pending} className="inline-flex items-center gap-1 rounded-lg bg-[#ff582d] px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-60">
+            <Save className="h-3.5 w-3.5" /> {pending ? "กำลังบันทึก…" : "บันทึก"}
+          </button>
+          <button type="button" onClick={() => { setOpen(false); setD(init); setR(null); }} className="text-xs text-muted">ยกเลิก</button>
+          {r && <p className="max-w-[160px] text-[11px] text-rose-700">{r.text}</p>}
+        </div>
+      </td>
+    </tr>
   );
 }

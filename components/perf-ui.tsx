@@ -46,11 +46,11 @@ export function ScoreRing({ score, size = 120, dark }: { score: number | null; s
   );
 }
 
-export function PageHeader({ eyebrow, title, subtitle, right }: { eyebrow: string; title: string; subtitle?: string; right?: React.ReactNode }) {
+export function PageHeader({ eyebrow, title, subtitle, right }: { eyebrow?: string; title: string; subtitle?: string; right?: React.ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-ft-mid">{eyebrow}</p>
+        {eyebrow && <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-ft-mid">{eyebrow}</p>}
         <h1 className="mt-1 text-2xl md:text-3xl font-semibold tracking-tight">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
       </div>

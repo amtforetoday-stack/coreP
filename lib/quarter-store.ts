@@ -63,3 +63,9 @@ export async function closeInfo(year: number, quarter: number): Promise<CloseInf
     FROM kpi_quarter_close WHERE year = ${year} AND quarter = ${quarter}`;
   return r ?? null;
 }
+
+/** A quarter can still be changed: not closed yet and before its close date (the 10th of the next month). */
+export async function quarterOpen(year: number, quarter: number, now = new Date()): Promise<boolean> {
+  const { quarterCloseAt } = await import("./quarter-score");
+  return !(await closeInfo(year, quarter)) && now < quarterCloseAt(year, quarter);
+}

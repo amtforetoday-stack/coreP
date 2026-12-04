@@ -5,15 +5,20 @@ import { getSession } from "./auth";
 import { getSql } from "./pg";
 import { TOPIC_MAP, type KpiTopic } from "./kpi";
 import { getTeam } from "./teams";
-import { ensureSetupTables } from "./kpi-setup";
+import { ensureSetupTables, KPI_PER_QUARTER } from "./kpi-setup";
+import { quarterOpen } from "./quarter-store";
 import { can, nextStatus, topicPreset, type SetupAction, type SetupStatus } from "./kpi-setup-rules";
-import { parseSteps, RATIO, type Scoring } from "./quarter-score";
+import { RATIO, type Scoring } from "./quarter-score";
 
 export type SetupResult = { ok: true; message: string } | { ok: false; error: string };
 
 const clip = (v: FormDataEntryValue | null, n: number) => String(v ?? "").trim().slice(0, n);
 
-/** Add or edit one KPI (draft only — approved KPI is locked). */
+/**
+ * Add or edit one KPI of a team's quarter (owner 2026-12-04: set at the start of the year, editable —
+ * name, measurement, formula, goal — until the quarter closes; at most 3 per team per quarter).
+ * Saved KPI count straight away (status approved); every change is logged.
+ */
 export async function saveSetupAction(form: FormData): Promise<SetupResult> {
   const s = await getSession();
   if (!s) return { ok: false, error: "กรุณาเข้าสู่ระบบ" };
@@ -28,49 +33,46 @@ export async function saveSetupAction(form: FormData): Promise<SetupResult> {
   const topicRaw = clip(form.get("topic"), 60);
   const topic = topicRaw && TOPIC_MAP[topicRaw as KpiTopic] ? (topicRaw as KpiTopic) : null;
   let name = clip(form.get("name"), 200);
-  const measure = clip(form.get("measure"), 1000);
+  let measure = clip(form.get("measure"), 1000);
   let formula = clip(form.get("formula"), 2000);
 
   if (!Number.isInteger(year) || year < 2025 || year > 2100 || ![1, 2, 3, 4].includes(quarter)) return { ok: false, error: "เลือกไตรมาสให้ถูกต้อง" };
   if (!getTeam(teamId)) return { ok: false, error: "เลือกทีม" };
+  if (!(await quarterOpen(year, quarter))) return { ok: false, error: `Q${quarter}/${year} ปิดแล้ว แก้ไม่ได้` };
   if (topic) {
-    // Existing topic: scored by the engine, so its formula is the engine's.
     const p = topicPreset(topic);
-    formula = p.formula;
     name ||= p.name;
+    measure ||= p.measure;
+    formula ||= p.formula;
   }
-  // goal for this quarter (per month for monthly KPI, per quarter otherwise) + how it turns into %
   const targetRaw = clip(form.get("target"), 40).replace(/[,\s฿%]/g, "");
   const target = targetRaw === "" ? null : Number(targetRaw);
   if (target !== null && !Number.isFinite(target)) return { ok: false, error: "เป้าต้องเป็นตัวเลข" };
-  let scoring: Scoring = RATIO;
-  if (clip(form.get("scoring_kind"), 10) === "steps") {
-    const steps = parseSteps(clip(form.get("steps"), 500));
-    if (!steps) return { ok: false, error: "ขั้นคะแนนต้องเป็นแบบ 3000=100, 4000=50, 5000=0 (อย่างน้อย 2 ขั้น · % อยู่ระหว่าง 0–100)" };
-    scoring = { kind: "steps", steps };
-  }
   if (!name) return { ok: false, error: "ใส่ชื่อ KPI" };
-  if (!measure) return { ok: false, error: "ใส่การวัด KPI (หน่วย / เป้า / ยิ่งมากหรือน้อยยิ่งดี)" };
+  if (!measure) return { ok: false, error: "ใส่การวัด KPI" };
   if (!formula) return { ok: false, error: "ใส่สูตรการคำนวณ" };
 
   try {
     if (id) {
       const [cur] = await sql`SELECT * FROM kpi_setup WHERE id = ${id}`;
       if (!cur) return { ok: false, error: "ไม่พบ KPI นี้" };
-      if (!can(s.role, "edit", cur.status as SetupStatus)) return { ok: false, error: "KPI นี้ส่งอนุมัติหรืออนุมัติแล้ว แก้ไม่ได้ — ให้ Admin ส่งกลับหรือปลดล็อกก่อน" };
+      if (!(await quarterOpen(cur.year, cur.quarter))) return { ok: false, error: `Q${cur.quarter}/${cur.year} ปิดแล้ว แก้ไม่ได้` };
       await sql.begin(async (tx) => {
         const [after] = await tx`
-          UPDATE kpi_setup SET team_id = ${teamId}, topic = ${topic}, name = ${name}, measure = ${measure}, formula = ${formula},
-                 target = ${target}, scoring = ${tx.json(scoring)},
+          UPDATE kpi_setup SET name = ${name}, measure = ${measure}, formula = ${formula}, target = ${target},
+                 status = 'approved', approved_by = ${s.email}, approved_at = now(), return_note = NULL,
                  updated_by = ${s.email}, updated_at = now()
-          WHERE id = ${id} AND status = 'draft' RETURNING *`;
+          WHERE id = ${id} RETURNING *`;
         await tx`INSERT INTO kpi_setup_log (setup_id, action, by_email, before, after) VALUES (${id}, 'edit', ${s.email}, ${tx.json(cur)}, ${tx.json(after)})`;
       });
     } else {
+      const [{ n }] = await sql`SELECT count(*)::int AS n FROM kpi_setup WHERE year = ${year} AND quarter = ${quarter} AND team_id = ${teamId}`;
+      if (n >= KPI_PER_QUARTER) return { ok: false, error: `ทีมนี้มี KPI ครบ ${KPI_PER_QUARTER} ข้อใน Q${quarter} แล้ว` };
+      const scoring: Scoring = RATIO;
       await sql.begin(async (tx) => {
         const [row] = await tx`
-          INSERT INTO kpi_setup (year, quarter, team_id, topic, name, measure, formula, target, scoring, created_by, updated_by)
-          VALUES (${year}, ${quarter}, ${teamId}, ${topic}, ${name}, ${measure}, ${formula}, ${target}, ${tx.json(scoring)}, ${s.email}, ${s.email}) RETURNING *`;
+          INSERT INTO kpi_setup (year, quarter, team_id, topic, name, measure, formula, target, scoring, status, created_by, updated_by, approved_by, approved_at)
+          VALUES (${year}, ${quarter}, ${teamId}, ${topic}, ${name}, ${measure}, ${formula}, ${target}, ${tx.json(scoring)}, 'approved', ${s.email}, ${s.email}, ${s.email}, now()) RETURNING *`;
         await tx`INSERT INTO kpi_setup_log (setup_id, action, by_email, after) VALUES (${row.id}, 'create', ${s.email}, ${tx.json(row)})`;
       });
     }
@@ -80,7 +82,25 @@ export async function saveSetupAction(form: FormData): Promise<SetupResult> {
   }
   revalidatePath("/kpi-setup");
   revalidatePath("/core-performance");
-  return { ok: true, message: id ? "บันทึกการแก้ไขแล้ว" : "เพิ่ม KPI แล้ว (สถานะร่าง)" };
+  return { ok: true, message: id ? "บันทึกแล้ว" : "เพิ่ม KPI แล้ว" };
+}
+
+/** Remove one KPI while its quarter is still open (logged). */
+export async function deleteSetupAction(id: number): Promise<SetupResult> {
+  const s = await getSession();
+  if (!s || !can(s.role, "edit", "draft")) return { ok: false, error: "เฉพาะ C-Level และ Admin" };
+  await ensureSetupTables();
+  const sql = getSql();
+  const [cur] = await sql`SELECT * FROM kpi_setup WHERE id = ${id}`;
+  if (!cur) return { ok: false, error: "ไม่พบ KPI นี้" };
+  if (!(await quarterOpen(cur.year, cur.quarter))) return { ok: false, error: `Q${cur.quarter}/${cur.year} ปิดแล้ว ลบไม่ได้` };
+  await sql.begin(async (tx) => {
+    await tx`DELETE FROM kpi_setup WHERE id = ${id}`;
+    await tx`INSERT INTO kpi_setup_log (setup_id, action, by_email, before) VALUES (${id}, 'delete', ${s.email}, ${tx.json(cur)})`;
+  });
+  revalidatePath("/kpi-setup");
+  revalidatePath("/core-performance");
+  return { ok: true, message: "ลบแล้ว" };
 }
 
 /**

@@ -106,3 +106,34 @@ export async function listSetupLog(year: number, quarter: number): Promise<Setup
       AND coalesce(s.quarter, (l.before->>'quarter')::int, (l.after->>'quarter')::int) = ${quarter}
     ORDER BY l.at DESC LIMIT 100`;
 }
+
+/** Every quarter of `year` at once (the year view). */
+export async function listSetupYear(year: number, scope: { all: boolean; teamId: string | null }): Promise<SetupRow[]> {
+  await ensureSetupTables();
+  const sql = getSql();
+  if (!scope.all && !scope.teamId) return [];
+  return sql<SetupRow[]>`
+    SELECT id::int, year, quarter, team_id, topic, name, measure, formula, target::float AS target, scoring, status, created_by, updated_by,
+           ${sql.unsafe(BKK("updated_at"))} AS updated_at, submitted_by, approved_by,
+           ${sql.unsafe(BKK("approved_at"))} AS approved_at, return_note
+    FROM kpi_setup
+    WHERE year = ${year}
+      ${scope.all ? sql`` : sql`AND team_id = ${scope.teamId} AND status = 'approved'`}
+    ORDER BY team_id, quarter, id`;
+}
+
+export async function listSetupLogYear(year: number): Promise<(SetupLog & { quarter: number | null })[]> {
+  await ensureSetupTables();
+  const sql = getSql();
+  return sql<(SetupLog & { quarter: number | null })[]>`
+    SELECT l.id::int, l.setup_id::int, coalesce(s.name, l.after->>'name', l.before->>'name', '') AS name,
+           coalesce(s.team_id, l.after->>'team_id', l.before->>'team_id', '') AS team_id,
+           coalesce(s.quarter, (l.before->>'quarter')::int, (l.after->>'quarter')::int) AS quarter,
+           l.action, l.by_email, l.note, ${sql.unsafe(BKK("l.at"))} AS at
+    FROM kpi_setup_log l LEFT JOIN kpi_setup s ON s.id = l.setup_id
+    WHERE coalesce(s.year, (l.before->>'year')::int, (l.after->>'year')::int) = ${year}
+    ORDER BY l.at DESC LIMIT 100`;
+}
+
+/** Max KPI per team per quarter (owner 2026-12-04: "ตั้งได้ 3 ข้อ"). */
+export const KPI_PER_QUARTER = 3;
