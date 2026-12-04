@@ -83,7 +83,7 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
                 <tbody>
                   {core.rows.map((row) => (
                     <tr key={row.topic.id} className="border-t border-border align-top">
-                      <td className="px-5 py-3 min-w-[280px] max-w-[360px]">
+                      <td className="px-5 py-3 min-w-[240px] max-w-[320px]">
                         <div className="font-medium">{row.topic.shortLabel ?? row.topic.label}</div>
                         <div className="text-[11px] text-muted">
                           {row.topic.direction === "down_good" ? "ยิ่งต่ำยิ่งดี" : "ยิ่งสูงยิ่งดี"} · {row.rule.agg === "last" ? "วัดรายไตรมาส · ใช้เดือนล่าสุดที่ปิดยอด" : row.rule.period === "quarter" ? "วัดรายไตรมาส" : "วัดรายเดือน → เฉลี่ยไตรมาส"}
@@ -107,8 +107,12 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
                             {c.target !== null && (
                               <div className="text-[10px] text-muted">เป้า {formatValue(c.target, row.topic.kind)}{c.targetCarried ? "*" : ""}</div>
                             )}
-                            <div className="mt-1 text-[10px] text-muted" title="ยอดรายเดือน (% ของเดือน)">
-                              {c.months.map((m) => `${MONTHS[Number(m.month.slice(5)) - 1]} ${m.missing ? "0 (ว่าง)" : formatValue(m.actual, row.topic.kind)}${m.pct !== null && row.rule.period === "month" ? ` (${Math.round(m.pct * 100)}%)` : ""}`).join(" · ")}
+                            <div className="mt-1 text-[10px] leading-snug text-muted" title="ยอดรายเดือน (% ของเดือน)">
+                              {c.months.map((m) => (
+                                <div key={m.month} className={m.missing ? "text-red-500" : undefined}>
+                                  {`${MONTHS[Number(m.month.slice(5)) - 1]} ${m.missing ? "0 (ว่าง)" : formatValue(m.actual, row.topic.kind)}${m.pct !== null && row.rule.period === "month" ? ` (${Math.round(m.pct * 100)}%)` : ""}`}
+                                </div>
+                              ))}
                             </div>
                           </td>
                         );
