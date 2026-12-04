@@ -11,7 +11,8 @@ import { actuals } from "./talent-kpi.vendor";
  *   lead_acquisition_resume = Resume ที่ได้รับ (applications submitted in the month)
  *   recruiting_rate         = (Observe + Recruited) ÷ Request × 100
  *   retention_rate          = passed probation ÷ probations ended in the month × 100 (no row when none ended)
- * Counted from the month after the person's HR start month. Jan–Mar 2026 (by hand) are not overwritten.
+ * Counted from the month after the person's HR start month. ForeTalent owns every month, Jan–Mar 2026 included
+ * (owner 2026-12-04: "ใช้ ForeTalent" — the sheet's March resumes were 172 vs 278 in ForeTalent).
  */
 
 const PEOPLE_DEPARTMENTS = ["people"];
@@ -83,9 +84,9 @@ export async function syncTalentKpis(opts: { year?: number } = {}): Promise<Tale
     if (left) continue;
     for (const f of figures) {
       if (m.hire_date && f.mk <= m.hire_date.slice(0, 7)) continue; // join month not counted
-      await upsertKpi(sql, "kpi_actuals", id, "lead_acquisition_resume", f.mk, f.resumes);
-      if (f.recruiting !== null) await upsertKpi(sql, "kpi_actuals", id, "recruiting_rate", f.mk, f.recruiting);
-      if (f.retention !== null) await upsertKpi(sql, "kpi_actuals", id, "retention_rate", f.mk, f.retention);
+      await upsertKpi(sql, "kpi_actuals", id, "lead_acquisition_resume", f.mk, f.resumes, { overwrite: true });
+      if (f.recruiting !== null) await upsertKpi(sql, "kpi_actuals", id, "recruiting_rate", f.mk, f.recruiting, { overwrite: true });
+      if (f.retention !== null) await upsertKpi(sql, "kpi_actuals", id, "retention_rate", f.mk, f.retention, { overwrite: true });
       rows++;
     }
   }
