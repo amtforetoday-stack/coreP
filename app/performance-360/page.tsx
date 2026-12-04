@@ -48,10 +48,25 @@ export default async function ReviewsPage() {
     employeeId = empByEmail.id;
   }
 
-  const [cycle, closedSummaries] = await Promise.all([
-    getActiveCycle(),
-    getClosedSummariesForEmployee(employeeId),
-  ]);
+  let cycle: Awaited<ReturnType<typeof getActiveCycle>> = null;
+  let closedSummaries: Awaited<ReturnType<typeof getClosedSummariesForEmployee>> = [];
+  try {
+    [cycle, closedSummaries] = await Promise.all([
+      getActiveCycle(),
+      getClosedSummariesForEmployee(employeeId),
+    ]);
+  } catch {
+    // DB tables not yet migrated — show setup message
+    return (
+      <Shell>
+        <EmptyCard
+          icon={<CalendarClock size={32} />}
+          title="ระบบกำลังเตรียมพร้อม"
+          message="ฐานข้อมูล Review ยังไม่ได้ติดตั้ง กรุณาแจ้ง Admin เพื่อ run migration"
+        />
+      </Shell>
+    );
+  }
 
   if (!cycle) {
     return (
@@ -66,7 +81,7 @@ export default async function ReviewsPage() {
     );
   }
 
-  const eligible = await checkEligibility(employeeId, cycle.id);
+  const eligible = await checkEligibility(employeeId, cycle.id).catch(() => false);
 
   if (!eligible) {
     return (
