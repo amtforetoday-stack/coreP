@@ -202,15 +202,13 @@ export function RecalcButton({ year, quarter, label }: { year: number; quarter: 
  * One row of the year table (owner 2026-12-04): view, or edit in place — name, measurement, formula, goal —
  * while the quarter is open. With no `row` it is an empty slot ("+ เพิ่ม KPI").
  */
-export function KpiYearRow({ row, year, quarter, teamId, editable, topics, first, quarterCell }: {
+export function KpiYearRow({ row, year, quarter, teamId, editable, topics }: {
   row?: { id: number; topic: string | null; name: string; measure: string; formula: string; target: number | null; targetText: string; draft: boolean };
   year: number;
   quarter: number;
   teamId: string;
   editable: boolean;
   topics: TopicOption[];
-  first: boolean;
-  quarterCell: React.ReactNode;
 }) {
   const init = { topic: row?.topic ?? "", name: row?.name ?? "", measure: row?.measure ?? "", formula: row?.formula ?? "", target: row?.target == null ? "" : String(row.target) };
   const [open, setOpen] = useState(false);
@@ -218,7 +216,6 @@ export function KpiYearRow({ row, year, quarter, teamId, editable, topics, first
   const [r, setR] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const td = "px-4 py-3 align-top";
-  const qCell = <td className={`${td} whitespace-nowrap text-xs text-muted`}>{first ? quarterCell : null}</td>;
 
   function pickTopic(id: string) {
     const t = topics.find((x) => x.id === id);
@@ -253,7 +250,6 @@ export function KpiYearRow({ row, year, quarter, teamId, editable, topics, first
     if (!row) {
       return (
         <tr className="border-t border-dashed border-border">
-          {qCell}
           <td className={td} colSpan={5}>
             {editable
               ? <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1 text-xs text-[#ff582d]"><Plus className="h-3.5 w-3.5" /> เพิ่ม KPI</button>
@@ -264,7 +260,6 @@ export function KpiYearRow({ row, year, quarter, teamId, editable, topics, first
     }
     return (
       <tr className="border-t border-border">
-        {qCell}
         <td className={`${td} font-medium`}>{row.name}{row.draft && <span className="ml-1 rounded bg-amber-50 px-1 text-[10px] text-amber-700">ร่าง</span>}</td>
         <td className={`${td} whitespace-pre-line`}>{row.measure}</td>
         <td className={`${td} whitespace-pre-line`}>{row.formula}</td>
@@ -285,7 +280,6 @@ export function KpiYearRow({ row, year, quarter, teamId, editable, topics, first
   const ta = `${field} min-h-[64px]`;
   return (
     <tr className="border-t border-border bg-[#ff582d]/[0.03]">
-      {qCell}
       <td className={td}>
         {!row && (
           <select className={`${field} mb-2 text-xs`} value={d.topic} onChange={(e) => pickTopic(e.target.value)}>

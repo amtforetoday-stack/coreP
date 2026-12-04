@@ -102,48 +102,50 @@ export default async function KpiSetupPage({ searchParams }: { searchParams: Pro
                 <h2 className="font-medium">{t.name}</h2>
                 <span className="text-xs text-muted">{year} · {list.length} KPI</span>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="text-left text-xs text-muted">
-                    <tr>
-                      <th className="px-4 py-2 font-normal w-[130px]">Quarter</th>
-                      <th className="px-4 py-2 font-normal min-w-[180px]">ชื่อ KPI</th>
-                      <th className="px-4 py-2 font-normal min-w-[240px]">การวัด KPI</th>
-                      <th className="px-4 py-2 font-normal min-w-[280px]">สูตรการคำนวณ</th>
-                      <th className="px-4 py-2 font-normal min-w-[120px]">เป้า</th>
-                      <th className="px-4 py-2 font-normal w-[110px]" />
-                    </tr>
-                  </thead>
-                  {qInfo.map((qi) => {
-                    const qRows = list.filter((r) => r.quarter === qi.q);
-                    const editable = canSet && qi.open;
-                    const slots = scope.all ? Math.max(0, KPI_PER_QUARTER - qRows.length) : 0;
-                    const quarterCell = (
-                      <div>
-                        <p className="text-sm font-semibold text-foreground">Q{qi.q}</p>
-                        <p>{QUARTER_MONTHS[qi.q - 1]}</p>
-                        <p className="mt-1 text-[11px]">{qi.open ? `แก้ได้ถึง ${qi.until}` : "ปิดแล้ว"}</p>
-                        {qi.closed && isAdmin && <div className="mt-2"><RecalcButton year={year} quarter={qi.q} label="คำนวณใหม่" /></div>}
+              <div className="space-y-4 bg-surface-muted/50 p-4">
+                {qInfo.map((qi) => {
+                  const qRows = list.filter((r) => r.quarter === qi.q);
+                  const editable = canSet && qi.open;
+                  const slots = scope.all ? Math.max(0, KPI_PER_QUARTER - qRows.length) : 0;
+                  return (
+                    <div key={qi.q} className="overflow-hidden rounded-xl border border-border bg-white">
+                      <div className={`flex flex-wrap items-center gap-3 border-b border-border px-4 py-2.5 ${qi.open ? "bg-[#ff582d]/[0.06]" : "bg-surface-muted"}`}>
+                        <span className="text-base font-semibold">Q{qi.q}</span>
+                        <span className="text-xs text-muted">{QUARTER_MONTHS[qi.q - 1]} {year}</span>
+                        <span className={`rounded-full px-2 py-0.5 text-[11px] ${qi.open ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-muted"}`}>
+                          {qi.open ? `แก้ได้ถึง ${qi.until}` : "ปิดแล้ว"}
+                        </span>
+                        <span className="text-xs text-muted">{qRows.length}/{KPI_PER_QUARTER} KPI</span>
+                        {qi.closed && isAdmin && <span className="ml-auto"><RecalcButton year={year} quarter={qi.q} label="คำนวณใหม่" /></span>}
                       </div>
-                    );
-                    return (
-                      <tbody key={qi.q} className="border-t-[6px] border-surface-muted">
-                        {qRows.length === 0 && slots === 0 && (
-                          <tr><td className="px-4 py-3 align-top text-xs text-muted">{quarterCell}</td><td colSpan={5} className="px-4 py-3 text-xs text-muted">ยังไม่ได้ตั้ง KPI</td></tr>
-                        )}
-                        {qRows.map((r, i) => (
-                          <KpiYearRow key={r.id} year={year} quarter={qi.q} teamId={t.id} editable={editable} topics={topics}
-                            first={i === 0} quarterCell={quarterCell}
-                            row={{ id: r.id, topic: r.topic, name: r.name, measure: r.measure, formula: r.formula, target: r.target, targetText: targetText(r), draft: r.status !== "approved" }} />
-                        ))}
-                        {Array.from({ length: slots }, (_, i) => (
-                          <KpiYearRow key={`new-${i}`} year={year} quarter={qi.q} teamId={t.id} editable={editable} topics={topics}
-                            first={qRows.length === 0 && i === 0} quarterCell={quarterCell} />
-                        ))}
-                      </tbody>
-                    );
-                  })}
-                </table>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead className="text-left text-xs text-muted">
+                            <tr>
+                              <th className="px-4 py-2 font-normal min-w-[180px]">ชื่อ KPI</th>
+                              <th className="px-4 py-2 font-normal min-w-[240px]">การวัด KPI</th>
+                              <th className="px-4 py-2 font-normal min-w-[280px]">สูตรการคำนวณ</th>
+                              <th className="px-4 py-2 font-normal min-w-[120px]">เป้า</th>
+                              <th className="px-4 py-2 font-normal w-[110px]" />
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {qRows.length === 0 && slots === 0 && (
+                              <tr className="border-t border-border"><td colSpan={5} className="px-4 py-3 text-xs text-muted">ยังไม่ได้ตั้ง KPI</td></tr>
+                            )}
+                            {qRows.map((r) => (
+                              <KpiYearRow key={r.id} year={year} quarter={qi.q} teamId={t.id} editable={editable} topics={topics}
+                                row={{ id: r.id, topic: r.topic, name: r.name, measure: r.measure, formula: r.formula, target: r.target, targetText: targetText(r), draft: r.status !== "approved" }} />
+                            ))}
+                            {Array.from({ length: slots }, (_, i) => (
+                              <KpiYearRow key={`new-${i}`} year={year} quarter={qi.q} teamId={t.id} editable={editable} topics={topics} />
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </section>
           );
