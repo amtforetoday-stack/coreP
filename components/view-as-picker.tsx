@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Eye, X } from "lucide-react";
 import { setViewAsAction } from "@/lib/demo-actions";
 
-export type ViewAsPerson = { id: number; name: string; teamId: string; teamName: string; role: string };
+export type ViewAsPerson = { id: number; name: string; teamId: string; teamName: string; role: string; hireDate: string | null };
 
 const ROLE_TH: Record<string, string> = { employee: "พนักงาน", supervisor: "หัวหน้าทีม", executive: "ผู้บริหาร", admin: "Admin" };
 
@@ -15,7 +15,9 @@ const ROLE_TH: Record<string, string> = { employee: "พนักงาน", sup
  * KPI are that team's.
  */
 export function representativeOf(people: ViewAsPerson[], teamId: string): ViewAsPerson | null {
-  const members = people.filter((p) => p.teamId === teamId).sort((a, b) => a.name.localeCompare(b.name, "th"));
+  // Longest-serving team member (earliest HR hire date); unknown hire dates go last.
+  const members = people.filter((p) => p.teamId === teamId)
+    .sort((a, b) => (a.hireDate ?? "9999").localeCompare(b.hireDate ?? "9999") || a.name.localeCompare(b.name, "th"));
   return members.find((p) => p.role === "employee") ?? members[0] ?? null;
 }
 

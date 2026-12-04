@@ -224,6 +224,13 @@ export async function getCorePerformance(employeeId: number, year: number, opts:
     // a closed quarter shows only what was frozen
     for (const row of out) row.quarters = row.quarters.filter((x) => !closedQs.has(x.q) || x.closed);
   }
+  // A quarter shows and scores only the KPIs approved for that quarter (owner 2026-12-04: AM Q1–Q2 use
+  // Churn, so Retention must not exist there). A quarter with no approved set uses the nearest one.
+  const setOf = quarterTopicSets(plans);
+  for (const row of out) row.quarters = row.quarters.filter((x) => !setOf(x.q) || setOf(x.q)!.has(row.topic.id));
+  for (const row of out) row.avgPct = avg(row.quarters.map((x) => x.pct).filter((p): p is number => p !== null));
+  const kept = out.filter((row) => row.quarters.length || ([1, 2, 3, 4] as const).some((q) => !setOf(q) || setOf(q)!.has(row.topic.id)));
+  out.length = 0; out.push(...kept);
   out.sort((a, b) => TOPICS.indexOf(a.topic) - TOPICS.indexOf(b.topic));
 
   const quarters = ([1, 2, 3, 4] as const).map((q) => {
@@ -235,6 +242,16 @@ export async function getCorePerformance(employeeId: number, year: number, opts:
   const pick = closedScores.length ? closedScores : anyScores;
   const score = pick.length ? pick.reduce((a, b) => a + b, 0) / pick.length : null;
   return { rows: out, score, quarters };
+}
+
+/** Quarter → topics set for it; a quarter with none borrows the nearest earlier (else later) quarter. */
+export function quarterTopicSets(plans: Map<string, QuarterPlan>): (q: number) => Set<string> | null {
+  const by = new Map<number, Set<string>>();
+  for (const [topic, m] of plans) for (const q of m.keys()) (by.get(q) ?? by.set(q, new Set()).get(q)!).add(topic);
+  return (q) => {
+    for (const x of [q, q - 1, q - 2, q - 3, q + 1, q + 2, q + 3]) if (by.get(x)?.size) return by.get(x)!;
+    return null;
+  };
 }
 
 /** Approved KPI set of a team for the year → topic → quarter → goal + scoring. */

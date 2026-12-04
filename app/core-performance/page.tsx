@@ -14,7 +14,6 @@ const SHEET_URL =
 
 const QUARTERS = [1, 2, 3, 4] as const;
 const QUARTER_MONTHS = ["ม.ค.–มี.ค.", "เม.ย.–มิ.ย.", "ก.ค.–ก.ย.", "ต.ค.–ธ.ค."];
-const MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 
 export default async function CorePerformancePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await getViewer();
@@ -89,15 +88,7 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
                     <tr key={row.topic.id} className="border-t border-border align-top">
                       <td className="px-5 py-3 min-w-[240px] max-w-[320px]">
                         <div className="font-medium">{row.topic.shortLabel ?? row.topic.label}</div>
-                        <div className="text-[11px] text-muted">
-                          {row.topic.direction === "down_good" ? "ยิ่งต่ำยิ่งดี" : "ยิ่งสูงยิ่งดี"} · {row.rule.agg === "last" ? "วัดรายไตรมาส · ใช้เดือนล่าสุดที่ปิดยอด" : row.rule.period === "quarter" ? "วัดรายไตรมาส" : "วัดรายเดือน → เฉลี่ยไตรมาส"}
-                        </div>
                         <div className="mt-1 text-[11px] leading-snug text-muted">สูตร: {row.rule.formula}</div>
-                        <div className="mt-1">
-                          <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] ${row.rule.auto ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
-                            {row.rule.source}
-                          </span>
-                        </div>
                       </td>
                       {QUARTERS.map((q) => {
                         const c = row.quarters.find((x) => x.q === q);
@@ -114,13 +105,6 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
                             {c.steps && (
                               <div className="text-[10px] text-muted">ขั้น: {c.steps.map((x) => `${formatValue(x.at, row.topic.kind)}→${x.pct}%`).join(" · ")}</div>
                             )}
-                            <div className="mt-1 text-[10px] leading-snug text-muted" title="ยอดรายเดือน (% ของเดือน)">
-                              {c.months.map((m) => (
-                                <div key={m.month} className={m.missing ? "text-red-500" : undefined}>
-                                  {`${MONTHS[Number(m.month.slice(5)) - 1]} ${m.missing ? "0 (ว่าง)" : formatValue(m.actual, row.topic.kind)}${m.pct !== null && row.rule.period === "month" ? ` (${Math.round(m.pct * 100)}%)` : ""}`}
-                                </div>
-                              ))}
-                            </div>
                           </td>
                         );
                       })}
@@ -131,7 +115,7 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
                     </tr>
                   ))}
                   <tr className="border-t-2 border-border-strong bg-surface-muted/40">
-                    <td className="px-5 py-3 font-medium">คะแนนไตรมาส <span className="text-[11px] font-normal text-muted">· เฉลี่ย % ทุก KPI</span></td>
+                    <td className="px-5 py-3 font-medium">คะแนนไตรมาส</td>
                     {QUARTERS.map((q) => {
                       const x = core.quarters.find((y) => y.q === q);
                       return (
