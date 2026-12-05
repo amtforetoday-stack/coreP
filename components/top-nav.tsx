@@ -66,7 +66,7 @@ const NAV: NavItem[] = [
     label: "จัดการ",
     icon: Settings2,
     roles: ["admin", "executive", "supervisor"],
-    match: ["/input", "/employees", "/targets"],
+    match: ["/input", "/employees", "/targets", "/admin"],
     menu: [
       {
         title: "จัดการข้อมูล",
@@ -75,6 +75,12 @@ const NAV: NavItem[] = [
           { href: "/employees", label: "พนักงาน", icon: UserCog },
           { href: "/targets", label: "เป้าหมาย (Targets)", icon: Target },
           { href: "/kpi-quarter", label: "ปรับ KPI รายไตรมาส", icon: Target },
+        ],
+      },
+      {
+        title: "Performance 360",
+        items: [
+          { href: "/admin/cycles", label: "Review Cycles", icon: ClipboardCheck },
         ],
       },
     ],
