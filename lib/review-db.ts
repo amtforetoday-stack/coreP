@@ -49,7 +49,7 @@ export type EmployeeRow = {
 };
 
 export type EmployeeWithTeam = EmployeeRow & {
-  team_id: number | null;
+  team_id: string | null;
   team_name: string | null;
 };
 
@@ -171,9 +171,8 @@ export async function getEmployeeById(id: number): Promise<EmployeeWithTeam | nu
   const sql = getSql();
   const rows = await sql<EmployeeWithTeam[]>`
     select e.id, e.name, e.email, e.supervisor_id, e.role, e.job_title,
-           t.id as team_id, t.name as team_name
+           e.team_id, null::text as team_name
     from employees e
-    left join teams t on t.id = e.team_id
     where e.id = ${id}
   `;
   return rows[0] ?? null;
@@ -183,9 +182,8 @@ export async function getEmployeeByEmail(email: string): Promise<EmployeeWithTea
   const sql = getSql();
   const rows = await sql<EmployeeWithTeam[]>`
     select e.id, e.name, e.email, e.supervisor_id, e.role, e.job_title,
-           t.id as team_id, t.name as team_name
+           e.team_id, null::text as team_name
     from employees e
-    left join teams t on t.id = e.team_id
     where lower(e.email) = lower(${email})
   `;
   return rows[0] ?? null;
@@ -281,9 +279,8 @@ export async function getAllEligibleEmployees(cycleId: string): Promise<Employee
   const sql = getSql();
   return sql<EmployeeWithTeam[]>`
     select e.id, e.name, e.email, e.supervisor_id, e.role, e.job_title,
-           t.id as team_id, t.name as team_name
+           e.team_id, null::text as team_name
     from employees e
-    left join teams t on t.id = e.team_id
     where e.active = 1
       and public.is_employee_eligible_for_cycle(e.id, ${cycleId}::uuid) = true
     order by e.name

@@ -8,7 +8,7 @@ type Candidate = {
   id: number;
   name: string;
   job_title: string | null;
-  team_id: number | null;
+  team_id: string | null;
   team_name: string | null;
 };
 
@@ -25,7 +25,7 @@ export function PeerPickerV2Client({
 }: {
   cycleId: string;
   myEmployeeId: number;
-  myTeamId: number | null;
+  myTeamId: string | null;
   candidates: Candidate[];
   initialPicks: number[];
 }) {
