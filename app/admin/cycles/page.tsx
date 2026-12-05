@@ -41,7 +41,7 @@ export default async function AdminCyclesPage() {
   const cycles = await getCycles();
 
   return (
-    <div className="space-y-8 max-w-3xl">
+    <div className="space-y-8 max-w-3xl mx-auto w-full">
       <header>
         <h1 className="font-display text-2xl font-medium tracking-tight mb-1">
           จัดการ Review Cycles

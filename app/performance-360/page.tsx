@@ -288,7 +288,7 @@ function Shell({
   };
 }) {
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-2xl mx-auto w-full">
       <header>
         <h1 className="font-display text-2xl sm:text-3xl font-medium tracking-tight mb-1">
           Performance 360
