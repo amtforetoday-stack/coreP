@@ -27,7 +27,7 @@ const NEXT_PHASE: Record<string, string> = {
 async function getCycles() {
   const sql = getSql();
   return sql<ReviewCycleRow[]>`
-    SELECT id, name, status, phase, probation_cutoff_date,
+    SELECT id, name, status, phase, probation_cutoff_date::text,
            start_date::text, end_date::text, notes
     FROM review_cycles
     ORDER BY created_at DESC
