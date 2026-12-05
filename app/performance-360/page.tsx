@@ -48,13 +48,16 @@ export default async function ReviewsPage() {
     employeeId = empByEmail.id;
   }
 
+  type SummaryRow = { cycle_id: string; overall_score: number | null; computed_at: Date; cycle_name: string; cycle_end_date: string };
   let cycle: Awaited<ReturnType<typeof getActiveCycle>> = null;
-  let closedSummaries: Awaited<ReturnType<typeof getClosedSummariesForEmployee>> = [];
+  let closedSummaries: SummaryRow[] = [];
   try {
-    [cycle, closedSummaries] = await Promise.all([
+    const [c, s] = await Promise.all([
       getActiveCycle(),
       getClosedSummariesForEmployee(employeeId),
     ]);
+    cycle = c;
+    closedSummaries = Array.from(s);
   } catch {
     // DB tables not yet migrated — show setup message
     return (
