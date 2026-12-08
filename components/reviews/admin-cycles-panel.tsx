@@ -2,7 +2,7 @@
 
 import { useTransition, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, BarChart3, CalendarClock, CheckCircle2, ClipboardCheck, Lock, PlayCircle, RefreshCw, RotateCcw, Sparkles, Trash2 } from "lucide-react";
+import { ArrowRight, BarChart3, Bot, CalendarClock, CheckCircle2, ClipboardCheck, Lock, PlayCircle, RefreshCw, RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import {
   activateReviewCycle,
   advanceCyclePhase,
@@ -10,6 +10,7 @@ import {
   createReviewCycle,
   deleteReviewCycle,
   recomputeCycleSummaries,
+  rerunPeerBot,
   rewindCyclePhase,
 } from "@/app/performance-360/actions";
 import { PHASE_LABEL_TH, type ReviewCyclePhase, type ReviewCycleStatus } from "@/lib/review-constants";
@@ -36,13 +37,14 @@ export type AdminCycle = {
 type Action = (fd: FormData) => Promise<void>;
 
 const NEXT_HINT: Record<ReviewCyclePhase, string> = {
-  peer_pick: "เลื่อนไปขั้นหัวหน้าคัด peer",
+  peer_pick: "เลื่อนไปขั้นหัวหน้าคอนเฟิร์ม peer",
   peer_curate: "เลื่อนไปขั้นกำลังประเมิน — ระบบจะสร้างแบบประเมินให้ทุกคน",
   in_review: "",
 };
 
 const CONFIRM: Partial<Record<string, string>> = {
-  activate: "เปิดรอบนี้? พนักงานที่เข้าเกณฑ์จะเริ่มเลือก peer ได้",
+  activate: "เปิดรอบนี้? Bot จะดึงงานจาก ClickUp แล้วเลือก peer ให้ทุกคนที่ผ่านโปร จากนั้นหัวหน้าคอนเฟิร์ม",
+  rerun: "รัน Bot ใหม่? จะดึง ClickUp ใหม่และเลือก peer ใหม่ให้ทุกคนที่หัวหน้ายังไม่คอนเฟิร์ม (ที่คอนเฟิร์มแล้วไม่เปลี่ยน)",
   advance_peer_curate: "เลื่อนไปขั้นกำลังประเมิน? ระบบจะสร้างแบบประเมิน (ตัวเอง / หัวหน้า / ลูกน้อง / peer) ให้ทุกคน",
   close: "ปิดรอบนี้? ระบบจะคำนวณคะแนนสรุป และจะแก้คำตอบไม่ได้อีก",
   delete: "ลบรอบนี้? ข้อมูลทั้งหมดของรอบนี้จะหายไป",
@@ -92,7 +94,8 @@ export function AdminCyclesPanel({ cycles, aiEnabled }: { cycles: AdminCycle[]; 
         <h2 className="text-lg font-bold">รอบการประเมิน (Review cycles)</h2>
       </div>
       <p className="text-xs leading-relaxed text-text-secondary">
-        สร้างรอบเป็น <strong>draft</strong> → <strong>เปิดรอบ</strong> (พนักงานเลือก peer 5 คน) → <strong>หัวหน้าคัด peer</strong> เหลือ 3 →{" "}
+        สร้างรอบเป็น <strong>draft</strong> → <strong>เปิดรอบ</strong> (Bot เลือก peer คนละ 3 จาก ClickUp · คนหนึ่งประเมิน peer ไม่เกิน 4) →{" "}
+        <strong>หัวหน้าคอนเฟิร์ม peer</strong> (เลือกเพิ่มถ้า Bot หาไม่ครบ) →{" "}
         <strong>กำลังประเมิน</strong> (ระบบสร้างแบบประเมินให้ทุกคน) → <strong>ปิดรอบ</strong> (คำนวณคะแนน: หัวหน้า 60% · ลูกน้อง+เพื่อน 30% · ตัวเอง 10%).
         ทุกคนที่ผ่านทดลองงานภายในวันตัดจะเข้าร่วมอัตโนมัติ.
       </p>
@@ -187,7 +190,7 @@ function CycleRow({
             {cycle.probation_cutoff_date && <> · ผ่านทดลองงานภายใน {cycle.probation_cutoff_date}</>}
           </p>
           <p className="text-[11px] text-text-secondary">
-            เข้าเกณฑ์ {cycle.eligible} คน · เลือก peer แล้ว {cycle.pickers} · หัวหน้าคัดแล้ว {cycle.curated} · แบบประเมินส่งแล้ว {cycle.submitted}/{cycle.assignments}
+            เข้าเกณฑ์ {cycle.eligible} คน · Bot เลือกให้ {cycle.pickers} · หัวหน้าคอนเฟิร์มแล้ว {cycle.curated} · แบบประเมินส่งแล้ว {cycle.submitted}/{cycle.assignments}
             {isClosed && <> · สรุปคะแนน {cycle.summaries} คน</>}
           </p>
         </div>
@@ -195,7 +198,8 @@ function CycleRow({
           {isDraft && !cycle.is_test && form(activateReviewCycle, <><PlayCircle size={12} /> เปิดรอบ</>, "text-green-700 hover:bg-green-50", "activate")}
           {isActive && cycle.phase && cycle.phase !== "in_review" &&
             form(advanceCyclePhase, <><ArrowRight size={12} /> เลื่อนขั้น</>, "text-primary hover:bg-primary/10", cycle.phase === "peer_curate" ? "advance_peer_curate" : undefined, NEXT_HINT[cycle.phase])}
-          {isActive && cycle.phase && cycle.phase !== "peer_pick" && form(rewindCyclePhase, <RotateCcw size={12} />, "text-text-secondary hover:bg-primary/10", undefined, "ย้อนกลับหนึ่งขั้น (ถ้าเลื่อนเร็วไป)")}
+          {isActive && cycle.phase === "peer_curate" && form(rerunPeerBot, <><Bot size={12} /> รัน Bot ใหม่</>, "text-blue-700 hover:bg-blue-50", "rerun", "ดึง ClickUp ใหม่ แล้วเลือก peer ใหม่ให้คนที่ยังไม่คอนเฟิร์ม")}
+          {isActive && cycle.phase === "in_review" && form(rewindCyclePhase, <RotateCcw size={12} />, "text-text-secondary hover:bg-primary/10", undefined, "ย้อนกลับหนึ่งขั้น (ถ้าเลื่อนเร็วไป)")}
           {isActive && cycle.phase === "in_review" && (
             <>
               <Link href="/performance-360/progress" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-bold text-text-secondary hover:bg-primary/10">

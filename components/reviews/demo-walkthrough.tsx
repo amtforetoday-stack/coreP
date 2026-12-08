@@ -1,19 +1,18 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CheckCircle2, ChevronLeft, ChevronRight, Clock, FlaskConical, Sparkles, UserCheck } from "lucide-react";
-import { PeerPicker, type PeerCandidate } from "./peer-picker";
+import { Bot, CheckCircle2, ChevronLeft, ChevronRight, Clock, FlaskConical, Sparkles, UserCheck } from "lucide-react";
+import { matchPeers, pairKey } from "@/lib/peer-match";
 import { ManagerCuration, type CurationCandidate, type CurationReport } from "./manager-curation";
 import { ReviewForm, type FormQuestion } from "./review-form";
 import { SummaryCard, type SummaryCompetency } from "./summary-card";
 import {
   CURATE_TARGET,
-  PEER_TOTAL,
+  PEER_REVIEW_MAX,
   REVIEWER_LABEL_TH,
   REVIEW_TYPE_COLOR,
   REVIEW_TYPE_LABEL_TH,
   REVIEW_WEIGHT_GROUPS,
-  SAME_TEAM_MAX,
   computeEffectiveRating,
   formKeyFor,
   type Rating,
@@ -38,7 +37,7 @@ type Answers = Record<string, { rating: Rating; comment: string }>;
 type Texts = Record<string, string>;
 type Received = { reviewerId: number; type: ReviewType; formKey: ReviewFormKey; answers: Answers; texts: Texts; fromYou?: boolean };
 
-const STEPS = ["ใครได้ประเมิน (ผ่านโปร)", "เลือกเพื่อนร่วมงาน", "หัวหน้าคัด peer", "แบบประเมินที่ต้องทำ", "คนอื่นประเมินเรา", "ผลลัพธ์"];
+const STEPS = ["ใครได้ประเมิน (ผ่านโปร)", "Bot เลือก peer (ClickUp)", "หัวหน้าคอนเฟิร์ม", "แบบประเมินที่ต้องทำ", "คนอื่นประเมินเรา", "ผลลัพธ์"];
 
 // ---------------------------------------------------------------------------
 // Deterministic simulated data
@@ -94,22 +93,6 @@ function simulateAnswers(seed: number, scale: DemoQuestion[], text: DemoQuestion
   return { answers, texts };
 }
 
-/** 5 picks, at most SAME_TEAM_MAX from the subject's own team. */
-function autoPicks(subject: DemoPerson, pool: DemoPerson[], seed: number): number[] {
-  const r = rng(seed);
-  const others = shuffle(pool.filter((p) => p.id !== subject.id), r);
-  const out: number[] = [];
-  let same = 0;
-  for (const p of others) {
-    if (out.length >= PEER_TOTAL) break;
-    const isSame = !!subject.team_id && p.team_id === subject.team_id;
-    if (isSame && same >= SAME_TEAM_MAX) continue;
-    if (isSame) same++;
-    out.push(p.id);
-  }
-  return out;
-}
-
 const fmtDate = (d: string | null) => (d ? new Date(d + "T00:00:00").toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" }) : "—");
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
@@ -145,7 +128,7 @@ export function DemoWalkthrough({
       rng(me.id * 7),
     )
       .slice(0, 2 - real.length)
-      .map((p) => ({ ...p, simulated: true }));
+      .map((p) => ({ ...p, supervisor_id: me.id, simulated: true }));
     return [...real, ...extra];
   }, [eligible, me, boss]);
 
@@ -155,33 +138,68 @@ export function DemoWalkthrough({
   });
   const myManages = reports.length > 0;
 
+  // ---- Simulated ClickUp: shared tasks per pair (same team works together more). The last report is "new" with
+  // a single collaborator, so the manager has to fill the gap.
+  const matchPeople = useMemo(() => {
+    const rep = new Map(reports.map((r) => [r.id, r]));
+    return eligible.map((p) => rep.get(p.id) ?? p);
+  }, [eligible, reports]);
+  const sharedTasks = useMemo(() => {
+    const r = rng(me.id * 101);
+    const m = new Map<string, number>();
+    const lonely = reports.length ? reports[reports.length - 1].id : -1;
+    for (const a of matchPeople)
+      for (const b of matchPeople) {
+        if (a.id >= b.id) continue;
+        const same = !!a.team_id && a.team_id === b.team_id;
+        let n = same ? Math.floor(r() * 12) : r() < 0.25 ? 1 + Math.floor(r() * 4) : 0;
+        if (a.id === lonely || b.id === lonely) n = 0;
+        if (n > 0) m.set(pairKey(a.id, b.id), n);
+      }
+    if (lonely > 0) {
+      const buddy = matchPeople.find((p) => p.id !== lonely && p.id !== me.id && p.team_id === me.team_id && !reports.some((x) => x.id === p.id));
+      if (buddy) m.set(pairKey(lonely, buddy.id), 6);
+    }
+    return m;
+  }, [matchPeople, reports, me]);
+  const baseLoad = useMemo(() => {
+    const ids = new Set(matchPeople.map((p) => p.id));
+    return new Map(
+      matchPeople.map((p) => [
+        p.id,
+        1 + (p.supervisor_id && ids.has(p.supervisor_id) ? 1 : 0) + matchPeople.filter((x) => x.supervisor_id === p.id && x.id !== p.id).length,
+      ]),
+    );
+  }, [matchPeople]);
+  const proposals = useMemo(() => matchPeers({ people: matchPeople, scores: sharedTasks, baseLoad }), [matchPeople, sharedTasks, baseLoad]);
+
   const [step, setStep] = useState(0);
-  const [myPicks, setMyPicks] = useState<number[] | null>(null);
   const [reportCuration, setReportCuration] = useState<Record<number, number[]>>({});
   const [myForms, setMyForms] = useState<Record<string, { answers: Answers; texts: Texts }>>({});
 
-  const picks = useMemo(() => myPicks ?? autoPicks(me, eligible, me.id), [myPicks, me, eligible]);
-  // My boss narrows my 5 picks to 3 (simulated).
-  const bossKeeps = useMemo(() => shuffle(picks, rng(me.id * 13)).slice(0, CURATE_TARGET), [picks, me.id]);
-
-  // People who will review me as a peer = the 3 my boss kept. People I review as a peer = 2 who picked me (simulated).
-  const pickedMe = useMemo(
-    () =>
-      shuffle(eligible.filter((p) => p.id !== me.id && p.id !== boss?.id && !reports.some((x) => x.id === p.id)), rng(me.id * 31))
-        .slice(0, 2)
-        .map((p) => p.id),
-    [eligible, me.id, boss, reports],
-  );
+  const effective = useMemo(() => {
+    const m = new Map(proposals);
+    for (const [k, v] of Object.entries(reportCuration)) m.set(Number(k), v);
+    return m;
+  }, [proposals, reportCuration]);
+  const loads = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const ids of effective.values()) for (const id of ids) m.set(id, (m.get(id) ?? 0) + 1);
+    return m;
+  }, [effective]);
+  const myPeers = useMemo(() => effective.get(me.id) ?? [], [effective, me.id]);
+  // People I review as a peer = everyone whose peer set contains me.
+  const iReview = [...effective].filter(([, ids]) => ids.includes(me.id)).map(([s]) => s);
 
   type MyForm = { key: string; type: ReviewType; formKey: ReviewFormKey; subjectId: number; note?: string };
   const forms: MyForm[] = [
     { key: "self", type: "self", formKey: formKeyFor("self", myManages), subjectId: me.id },
     ...(boss ? [{ key: `up-${boss.id}`, type: "upward" as const, formKey: "upward" as const, subjectId: boss.id }] : []),
     ...reports.map((r) => ({ key: `down-${r.id}`, type: "downward" as const, formKey: "downward" as const, subjectId: r.id, note: r.simulated ? "ลูกน้องสมมติ" : undefined })),
-    ...pickedMe.map((id) => ({ key: `peer-${id}`, type: "peer" as const, formKey: "peer" as const, subjectId: id, note: "เขาเลือกคุณเป็น peer (จำลอง)" })),
+    ...iReview.map((id) => ({ key: `peer-${id}`, type: "peer" as const, formKey: "peer" as const, subjectId: id, note: "Bot จับคู่จาก ClickUp" })),
   ];
 
-  // What I receive: boss (downward), reports (upward), the 3 kept peers (peer), and my own self form.
+  // What I receive: boss (downward), reports (upward), my 3 peers, and my own self form.
   const received: Received[] = useMemo(() => {
     const out: Received[] = [];
     const add = (reviewerId: number, type: ReviewType, formKey: ReviewFormKey) => {
@@ -190,31 +208,31 @@ export function DemoWalkthrough({
     };
     if (boss) add(boss.id, "downward", "downward");
     for (const r of reports) add(r.id, "upward", "upward");
-    for (const id of bossKeeps) add(id, "peer", "peer");
+    for (const id of myPeers) add(id, "peer", "peer");
     const selfKey = formKeyFor("self", myManages);
     const mine = myForms.self;
     if (mine) out.push({ reviewerId: me.id, type: "self", formKey: selfKey, answers: mine.answers, texts: mine.texts, fromYou: true });
     else add(me.id, "self", selfKey);
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boss, reports, bossKeeps, myForms.self, me.id, myManages, questions]);
+  }, [boss, reports, myPeers, myForms.self, me.id, myManages, questions]);
 
   const result = useMemo(() => computeResult(received, questions), [received, questions]);
 
-  const candidates: PeerCandidate[] = eligible
+  const curationPool: CurationCandidate[] = eligible
     .filter((p) => p.id !== me.id)
-    .map((p) => ({ id: p.id, name: p.name, job_title: p.job_title, team_id: p.team_id, team_name: p.team_name, pick_count: Math.floor(rng(p.id)() * 4) }));
-  const curationPool: CurationCandidate[] = candidates.map((c) => ({ id: c.id, name: c.name, job_title: c.job_title, team_name: c.team_name, pick_count: c.pick_count }));
+    .map((p) => ({ id: p.id, name: p.name, job_title: p.job_title, team_name: p.team_name, pick_count: loads.get(p.id) ?? 0 }));
   const curationReports: CurationReport[] = reports.map((r) => ({
     id: r.id,
     name: r.simulated ? `${r.name} (ลูกน้องสมมติ)` : r.name,
     job_title: r.job_title,
     team_name: r.team_name,
-    employee_picks: autoPicks(r, eligible, r.id * 3)
-      .map((id) => curationPool.find((c) => c.id === id))
-      .filter((c): c is CurationCandidate => !!c),
+    employee_picks: (proposals.get(r.id) ?? []).map((id) => curationPool.find((c) => c.id === id)).filter((c): c is CurationCandidate => !!c),
     manager_picks: reportCuration[r.id] ?? [],
+    exclude: matchPeople.filter((p) => p.id === r.supervisor_id || p.supervisor_id === r.id).map((p) => p.id),
   }));
+  const loadValues = matchPeople.map((p) => loads.get(p.id) ?? 0);
+  const shortCount = [...proposals.values()].filter((ids) => ids.length < CURATE_TARGET).length;
 
   return (
     <div className="space-y-5">
@@ -279,41 +297,66 @@ export function DemoWalkthrough({
 
       {step === 1 && (
         <div className="space-y-3">
-          <Card title={`${me.name} เลือกเพื่อนร่วมงาน 5 คน`}>
-            <p className="text-xs text-text-secondary">
-              เลือกได้ทุกคนที่ผ่านโปรแล้ว ({candidates.length} คน) · ทีมเดียวกัน ({me.team_name ?? "—"}) ไม่เกิน {SAME_TEAM_MAX} คน · ที่เหลือจากทีมไหนก็ได้
+          <Card title="Bot เลือก peer ให้ทุกคนจาก ClickUp" icon={<Bot size={18} className="text-primary" />}>
+            <p className="text-xs leading-relaxed text-text-secondary">
+              พนักงานไม่ต้องเลือกเอง — ตอนเปิดรอบ Bot ดึงงานใน ClickUp ช่วงรอบประเมิน นับว่าใครทำงานเดียวกันกี่งาน (assignee / คนสร้างงาน) แล้วเลือกคนที่ทำงานด้วยกันมากที่สุด{" "}
+              {CURATE_TARGET} คนต่อคน · ไม่เลือกหัวหน้า/ลูกน้องของตัวเอง (ประเมินกันอยู่แล้ว) · <strong>กฎเหล็ก: คนหนึ่งประเมิน peer ไม่เกิน {PEER_REVIEW_MAX} คน</strong>{" "}
+              ถ้าใครเต็มแล้ว Bot ข้ามไปคนถัดไป และเลือกคนที่ภาระน้อยกว่าก่อน
             </p>
-            <button type="button" onClick={() => setMyPicks(autoPicks(me, eligible, Date.now() % 100000))} className="self-start rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-bold">
-              <Sparkles size={12} className="mr-1 inline" /> สุ่มเลือกให้ (ข้ามขั้นนี้)
-            </button>
+            <p className="text-[11px] text-amber-700">ในหน้า Demo จำนวนงานที่ทำร่วมกันเป็นตัวเลขจำลอง — ของจริงดึงจาก ClickUp</p>
           </Card>
-          <PeerPicker
-            key={myPicks?.join(",") ?? "empty"}
-            cycleId={demoId}
-            myEmployeeId={me.id}
-            myTeamId={me.team_id}
-            myTeamName={me.team_name}
-            demo
-            candidates={candidates}
-            initialPicks={myPicks ?? []}
-            onDemoSubmit={(ids) => setMyPicks(ids)}
-          />
+          <Card title={`peer ที่ Bot เลือกให้ ${me.name}`}>
+            <ul className="space-y-1.5">
+              {(proposals.get(me.id) ?? []).map((id) => {
+                const p = byId.get(id);
+                return (
+                  <li key={id} className="flex items-center gap-2 rounded-lg border border-blue-100 bg-blue-50/50 px-3 py-2 text-xs">
+                    <span className="font-bold">{p?.name}</span>
+                    <span className="text-text-secondary">{p?.team_name ?? ""}</span>
+                    <span className="ml-auto text-[10px] font-bold text-blue-700">ทำงานร่วมกัน {sharedTasks.get(pairKey(me.id, id)) ?? 0} งาน</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+          <Card title="ภาระการประเมิน peer ของทุกคน (หลัง Bot เลือก)">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Stat label={`มากสุด (เพดาน ${PEER_REVIEW_MAX})`} value={Math.max(0, ...loadValues)} tone="green" />
+              <Stat label="เฉลี่ยต่อคน" value={(loadValues.reduce((a, b) => a + b, 0) / Math.max(1, loadValues.length)).toFixed(1)} />
+              <Stat label="คนที่ Bot หาไม่ครบ" value={shortCount} tone="amber" />
+            </div>
+            <ul className="grid grid-cols-2 gap-1 text-[11px] sm:grid-cols-3">
+              {[...matchPeople]
+                .sort((a, b) => (loads.get(b.id) ?? 0) - (loads.get(a.id) ?? 0))
+                .map((p) => {
+                  const n = loads.get(p.id) ?? 0;
+                  return (
+                    <li key={p.id} className="flex items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                      <span className="flex shrink-0 gap-0.5">
+                        {Array.from({ length: PEER_REVIEW_MAX }, (_, i) => (
+                          <span key={i} className={`h-2 w-3 rounded-sm ${i < n ? "bg-primary" : "bg-border"}`} />
+                        ))}
+                      </span>
+                    </li>
+                  );
+                })}
+            </ul>
+          </Card>
         </div>
       )}
 
       {step === 2 && (
         <div className="space-y-4">
-          <Card title={boss ? `หัวหน้าของคุณ (${boss.name}) คัด peer ให้คุณเหลือ ${CURATE_TARGET} คน` : "ไม่มีหัวหน้า — 5 คนที่เลือกใช้ได้เลย"}>
-            {!myPicks && <p className="text-xs font-bold text-amber-700">ยังไม่ได้เลือกในขั้นที่ 2 — ใช้รายชื่อสุ่มแทน</p>}
+          <Card title={boss ? `หัวหน้าของคุณ (${boss.name}) คอนเฟิร์ม peer ของคุณ` : "ไม่มีหัวหน้า — ผู้บริหารเป็นคนคอนเฟิร์ม"}>
             <ul className="space-y-1.5">
-              {picks.map((id) => {
+              {myPeers.map((id) => {
                 const p = byId.get(id);
-                const kept = bossKeeps.includes(id);
                 return (
-                  <li key={id} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${kept ? "border-green-200 bg-green-50" : "border-border bg-background opacity-60"}`}>
+                  <li key={id} className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-xs">
                     <span className="font-bold">{p?.name}</span>
                     <span className="text-text-secondary">{p?.team_name ?? ""}</span>
-                    <span className={`ml-auto text-[10px] font-bold ${kept ? "text-green-700" : "text-text-secondary"}`}>{kept ? "หัวหน้าคัดไว้ → จะประเมินคุณ" : "ไม่ได้ถูกคัด"}</span>
+                    <span className="ml-auto text-[10px] font-bold text-green-700">คอนเฟิร์มแล้ว (จำลอง) → จะประเมินคุณ</span>
                   </li>
                 );
               })}
@@ -585,7 +628,7 @@ function Card({ title, icon, children }: { title: string; icon?: React.ReactNode
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: number; tone?: "green" | "amber" }) {
+function Stat({ label, value, tone }: { label: string; value: number | string; tone?: "green" | "amber" }) {
   const c = tone === "green" ? "text-green-700" : tone === "amber" ? "text-amber-700" : "text-foreground";
   return (
     <div className="rounded-xl border border-border bg-background p-3">

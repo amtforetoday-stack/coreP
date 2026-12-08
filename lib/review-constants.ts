@@ -13,14 +13,16 @@ export type Rating = 1 | 2 | 3 | 4 | 5;
 export const PEER_TOTAL = 5;
 export const SAME_TEAM_MAX = 3;
 export const PEER_PICK_CAP = 5;
-/** Manager curation narrows the picks to 3. */
+/** Each person is reviewed by 3 peers (bot proposes from ClickUp, manager confirms). */
 export const CURATE_TARGET = 3;
+/** Iron rule (owner): nobody reviews more than 4 people as a peer — spread the load. */
+export const PEER_REVIEW_MAX = 4;
 
 export const PHASE_ORDER: ReviewCyclePhase[] = ["peer_pick", "peer_curate", "in_review"];
 
 export const PHASE_LABEL_TH: Record<ReviewCyclePhase, string> = {
   peer_pick: "เลือก peer",
-  peer_curate: "หัวหน้าคัด peer",
+  peer_curate: "หัวหน้าคอนเฟิร์ม peer",
   in_review: "กำลังประเมิน",
 };
 

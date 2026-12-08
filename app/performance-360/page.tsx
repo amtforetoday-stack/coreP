@@ -152,22 +152,22 @@ async function PeerCuratePhase({ cycle, me, leadership }: { cycle: CycleRow; me:
     <>
       {showCurate && (
         <div className="space-y-2 rounded-2xl border border-primary/20 bg-primary/5 p-5">
-          <p className="text-sm font-bold">{leadership ? "คุณคัดรายชื่อ peer ได้ (ผู้บริหาร)" : "คุณมีลูกน้องที่ต้องคัดรายชื่อ peer"}</p>
+          <p className="text-sm font-bold">{leadership ? "คุณคอนเฟิร์ม peer ได้ (ผู้บริหาร)" : "คุณมีลูกน้องที่ต้องคอนเฟิร์ม peer"}</p>
           <p className="text-xs text-text-secondary">
             {leadership
-              ? "ในฐานะผู้บริหาร คุณคัดจาก 5 → 3 (หรือแทนที่) ให้ใครก็ได้ในบริษัท"
-              : `รอบนี้คุณเป็นหัวหน้าให้ ${reports} คน — กดปุ่มด้านล่างเพื่อคัดจาก 5 → 3 (หรือแทนที่ด้วยคนอื่น) ต่อลูกน้องแต่ละคน`}
+              ? "Bot เลือก peer ให้ทุกคนจาก ClickUp แล้ว — ในฐานะผู้บริหาร คุณคอนเฟิร์ม/แก้ให้ใครก็ได้ในบริษัท"
+              : `Bot เลือก peer ให้ลูกน้อง ${reports} คนของคุณจาก ClickUp แล้ว — กดปุ่มด้านล่างเพื่อคอนเฟิร์ม หรือเลือกเพิ่มถ้า Bot หาไม่ครบ`}
           </p>
           <Link href="/performance-360/curate" className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-white hover:opacity-90">
             <UserPlus size={13} />
-            ไปที่หน้าคัด peer
+            ไปที่หน้าคอนเฟิร์ม peer
           </Link>
         </div>
       )}
       <EmptyCard
         icon={<Clock size={32} />}
-        title="รอหัวหน้าคัดรายชื่อ peer"
-        message="รายชื่อ peer ของคุณส่งไปแล้ว — หัวหน้ากำลังคัดเลือก 3 จาก 5 คน เมื่อ HR เลื่อนไปขั้นถัดไป คุณจะเห็นรายการที่ต้องประเมินที่นี่"
+        title="รอหัวหน้าคอนเฟิร์มรายชื่อ peer"
+        message="Bot เลือกเพื่อนร่วมงาน 3 คนที่จะประเมินคุณจากงานใน ClickUp แล้ว — หัวหน้ากำลังคอนเฟิร์ม เมื่อ HR เลื่อนไปขั้นถัดไป คุณจะเห็นรายการที่ต้องประเมินที่นี่"
       />
     </>
   );

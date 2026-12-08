@@ -3,13 +3,14 @@
 import { useMemo, useState, useTransition } from "react";
 import { CheckCircle2, Plus, Search, UserPlus, X } from "lucide-react";
 import { submitManagerCuration } from "@/app/performance-360/actions";
-import { CURATE_TARGET } from "@/lib/review-constants";
+import { CURATE_TARGET, PEER_REVIEW_MAX } from "@/lib/review-constants";
 
 export type CurationCandidate = {
   id: number;
   name: string;
   job_title: string | null;
   team_name: string | null;
+  /** How many people this person already reviews as a peer this round (cap PEER_REVIEW_MAX). */
   pick_count: number;
 };
 
@@ -18,10 +19,12 @@ export type CurationReport = {
   name: string;
   job_title: string | null;
   team_name: string | null;
-  /** The (up to 5) people this report picked — by hand or auto-matched. */
+  /** The bot's proposal from ClickUp (up to 3). */
   employee_picks: CurationCandidate[];
-  /** What has been saved by a curator already. */
+  /** What the manager confirmed (empty = not confirmed yet). */
   manager_picks: number[];
+  /** Boss + direct reports — they already review each other, so not allowed as peers. */
+  exclude?: number[];
 };
 
 const line = (c: { job_title: string | null; team_name: string | null }) => [c.job_title, c.team_name].filter(Boolean).join(" · ") || "—";
@@ -50,12 +53,13 @@ export function ManagerCuration({
       <div className="space-y-1 rounded-2xl border border-border bg-surface p-5">
         <div className="flex items-center gap-2">
           <UserPlus size={18} className="text-primary" />
-          <h2 className="text-lg font-bold">คัดรายชื่อ peer (Manager curation)</h2>
+          <h2 className="text-lg font-bold">คอนเฟิร์ม peer ให้ลูกน้อง</h2>
         </div>
         <p className="text-xs leading-relaxed text-text-secondary">
-          รอบ <strong>{cycleName}</strong> · คัดจาก 5 คนที่ลูกน้องเลือกให้เหลือ <strong>{CURATE_TARGET} คน</strong>. ถ้าคิดว่าคนอื่นเหมาะกว่า
-          <strong> เพิ่มจากภายนอก</strong>ได้ (เอาคนใน 5 คนออกก่อน แล้วเพิ่มคนอื่น).
-          {isLeadership && " ในฐานะผู้บริหาร คุณคัดให้ใครก็ได้ในบริษัท"}
+          รอบ <strong>{cycleName}</strong> · Bot เลือก peer ให้คนละ <strong>{CURATE_TARGET} คน</strong> จากคนที่ทำงานร่วมกันใน ClickUp. ถ้าถูกต้องกด
+          <strong> คอนเฟิร์ม</strong> · ถ้า Bot หาไม่ครบหรือไม่เหมาะ เอาออกแล้ว<strong>เพิ่มคนอื่น</strong>ได้. กฎ: คนหนึ่งประเมิน peer ได้ไม่เกิน {PEER_REVIEW_MAX} คน
+          และหัวหน้า/ลูกน้องของคนนั้นเลือกเป็น peer ไม่ได้.
+          {isLeadership && " ในฐานะผู้บริหาร คุณคอนเฟิร์มให้ใครก็ได้ในบริษัท"}
         </p>
         {readOnly && <p className="text-xs font-bold text-amber-700">โหมดดูแทน — ดูได้อย่างเดียว</p>}
       </div>
@@ -86,8 +90,14 @@ function ReportCard({
   onDemoSave?: (reportId: number, ids: number[]) => void;
 }) {
   const target = Math.min(CURATE_TARGET, pool.filter((c) => c.id !== report.id).length);
-  const [selected, setSelected] = useState<Set<number>>(() => new Set(report.manager_picks));
+  const [initial] = useState(() => (report.manager_picks.length ? report.manager_picks : report.employee_picks.map((p) => p.id)));
+  const [selected, setSelected] = useState<Set<number>>(() => new Set(initial));
   const [saved, setSaved] = useState(report.manager_picks.length > 0);
+  const initialSet = useMemo(() => new Set(initial), [initial]);
+  const exclude = useMemo(() => new Set(report.exclude ?? []), [report.exclude]);
+  /** peer reviews this person already has for OTHER subjects */
+  const loadOf = (c: CurationCandidate) => c.pick_count - (initialSet.has(c.id) ? 1 : 0);
+  const isFull = (c: CurationCandidate) => loadOf(c) >= PEER_REVIEW_MAX;
   const [showAdd, setShowAdd] = useState(false);
   const [filter, setFilter] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -126,6 +136,11 @@ function ReportCard({
 
   function addOutsider(id: number) {
     if (selected.has(id)) return;
+    const c = poolById.get(id);
+    if (c && isFull(c)) {
+      setErr(`${c.name} ประเมิน peer ครบ ${PEER_REVIEW_MAX} คนแล้ว — เลือกคนอื่น`);
+      return;
+    }
     if (selected.size >= target) {
       setErr(`เลือกได้ ${target} คนเท่านั้น — เอาคนอื่นออกก่อน`);
       return;
@@ -138,10 +153,10 @@ function ReportCard({
   const outsideFiltered = useMemo(() => {
     const needle = filter.trim().toLowerCase();
     return pool
-      .filter((c) => c.id !== report.id && !employeePickIds.has(c.id) && !selected.has(c.id))
+      .filter((c) => c.id !== report.id && !exclude.has(c.id) && !employeePickIds.has(c.id) && !selected.has(c.id))
       .filter((c) => !needle || [c.name, c.job_title ?? "", c.team_name ?? ""].join(" ").toLowerCase().includes(needle))
       .slice(0, 30);
-  }, [pool, filter, employeePickIds, selected, report.id]);
+  }, [pool, filter, employeePickIds, selected, report.id, exclude]);
 
   function save() {
     if (selected.size !== target) {
@@ -150,14 +165,14 @@ function ReportCard({
     }
     if (onDemoSave) {
       onDemoSave(report.id, [...selected]);
-      setMsg("บันทึกการคัดเรียบร้อย (จำลอง)");
+      setMsg("คอนเฟิร์มเรียบร้อย (จำลอง)");
       setSaved(true);
       return;
     }
     startTransition(async () => {
       const res = await submitManagerCuration(cycleId, report.id, [...selected]);
       if (res.ok) {
-        setMsg("บันทึกการคัดเรียบร้อย");
+        setMsg("คอนเฟิร์มเรียบร้อย");
         setSaved(true);
       } else setErr(res.error ?? "บันทึกไม่สำเร็จ");
     });
@@ -172,7 +187,15 @@ function ReportCard({
           <p className="truncate text-sm font-bold">{report.name}</p>
           <p className="truncate text-[11px] text-text-secondary">{line(report)}</p>
         </div>
-        {saved && !msg && <span className="shrink-0 rounded-full bg-green-50 px-1.5 py-0.5 text-[10px] font-bold text-green-700">คัดแล้ว</span>}
+        {saved ? (
+          <span className="shrink-0 rounded-full bg-green-50 px-1.5 py-0.5 text-[10px] font-bold text-green-700">คอนเฟิร์มแล้ว</span>
+        ) : report.employee_picks.length >= target ? (
+          <span className="shrink-0 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">Bot เลือกครบ · รอคอนเฟิร์ม</span>
+        ) : (
+          <span className="shrink-0 rounded-full bg-orange-50 px-1.5 py-0.5 text-[10px] font-bold text-orange-700">
+            Bot หาได้ {report.employee_picks.length}/{target} · เลือกเพิ่ม
+          </span>
+        )}
         <div className="shrink-0 text-xs">
           <span className={selected.size === target ? "font-bold text-green-700" : "font-bold"}>{selected.size}</span> / {target}
         </div>
@@ -183,7 +206,7 @@ function ReportCard({
           className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
         >
           <CheckCircle2 size={12} />
-          {pending ? "กำลังบันทึก…" : "บันทึก"}
+          {pending ? "กำลังบันทึก…" : "คอนเฟิร์ม"}
         </button>
       </div>
 
@@ -191,7 +214,7 @@ function ReportCard({
       {msg && <p className="rounded-lg border border-green-100 bg-green-50 px-3 py-2 text-xs font-medium text-green-700">{msg}</p>}
 
       {combined.length === 0 ? (
-        <p className="text-xs italic text-text-secondary">ลูกน้องยังไม่ได้เลือก peer — เพิ่มคนเองจากด้านล่าง</p>
+        <p className="text-xs italic text-text-secondary">Bot ไม่เจอคนที่ทำงานร่วมกันใน ClickUp — เลือกเองจากด้านล่าง</p>
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border bg-background">
           {combined.map((c) => {
@@ -209,13 +232,15 @@ function ReportCard({
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-bold">
                     {c.name}
-                    {isOutsider && <span className="ml-1.5 rounded-full bg-orange-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-orange-700">เพิ่มจากภายนอก</span>}
+                    {isOutsider ? (
+                      <span className="ml-1.5 rounded-full bg-orange-50 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-orange-700">หัวหน้าเพิ่ม</span>
+                    ) : (
+                      <span className="ml-1.5 rounded-full bg-blue-50 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-blue-700">Bot · ClickUp</span>
+                    )}
                   </p>
                   <p className="truncate text-[10px] text-text-secondary">{line(c)}</p>
                 </div>
-                <span className="shrink-0 rounded-full bg-surface-muted px-1.5 py-0.5 text-[9px] font-bold tabular-nums text-text-secondary" title={`มีคนเลือก ${c.pick_count} คน`}>
-                  {c.pick_count} picks
-                </span>
+                <LoadChip load={loadOf(c) + (isPicked ? 1 : 0)} />
               </li>
             );
           })}
@@ -232,7 +257,7 @@ function ReportCard({
               className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline disabled:opacity-40"
             >
               <Plus size={12} />
-              เพิ่มคนนอก 5 คนที่เลือก
+              เพิ่มคนอื่น
             </button>
           ) : (
             <div className="space-y-2 rounded-xl border border-border bg-background p-2">
@@ -255,12 +280,12 @@ function ReportCard({
               {outsideFiltered.length > 0 ? (
                 <ul className="max-h-[220px] divide-y divide-border overflow-y-auto">
                   {outsideFiltered.map((c) => (
-                    <li key={c.id} onClick={() => addOutsider(c.id)} className="flex cursor-pointer items-center gap-2 p-2 hover:bg-surface">
+                    <li key={c.id} onClick={() => addOutsider(c.id)} className={`flex items-center gap-2 p-2 ${isFull(c) ? "cursor-not-allowed opacity-40" : "cursor-pointer hover:bg-surface"}`}>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-bold">{c.name}</p>
                         <p className="truncate text-[10px] text-text-secondary">{line(c)}</p>
                       </div>
-                      <span className="shrink-0 rounded-full bg-surface-muted px-1.5 py-0.5 text-[9px] font-bold tabular-nums text-text-secondary">{c.pick_count} picks</span>
+                      <LoadChip load={loadOf(c)} />
                     </li>
                   ))}
                 </ul>
@@ -272,5 +297,17 @@ function ReportCard({
         </div>
       )}
     </div>
+  );
+}
+
+function LoadChip({ load }: { load: number }) {
+  const full = load >= PEER_REVIEW_MAX;
+  return (
+    <span
+      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold tabular-nums ${full ? "bg-red-50 text-red-700" : "bg-surface-muted text-text-secondary"}`}
+      title={`ประเมิน peer ${load} จากสูงสุด ${PEER_REVIEW_MAX} คน`}
+    >
+      ประเมิน {load}/{PEER_REVIEW_MAX}
+    </span>
   );
 }

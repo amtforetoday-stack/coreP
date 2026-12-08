@@ -3,11 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { getSql } from "@/lib/pg";
 import { syncHireDatesFromHr } from "@/lib/hire-date-sync";
+import { peerSets, runPeerBot } from "@/lib/peer-bot";
 import { getSession } from "@/lib/auth";
 import { getViewer, type Viewer } from "@/lib/demo";
 import { analyzeReviewComment, aiReviewConfigured, type AiReviewAnalysis } from "@/lib/ai-review";
 import {
   CURATE_TARGET,
+  PEER_REVIEW_MAX,
   PEER_PICK_CAP,
   PEER_TOTAL,
   PHASE_ORDER,
@@ -97,15 +99,25 @@ export async function activateReviewCycle(fd: FormData) {
     SELECT name FROM review_cycles WHERE status = 'active' AND NOT is_test AND id <> ${id} LIMIT 1`;
   if (other) throw new Error(`มีรอบ "${other.name}" เปิดอยู่แล้ว — ปิดรอบนั้นก่อน`);
   await sql`
-    UPDATE review_cycles SET status = 'active', phase = 'peer_pick', activated_at = now(),
-      peer_pick_started_at = now(), updated_at = now()
+    UPDATE review_cycles SET status = 'active', phase = 'peer_curate', activated_at = now(),
+      peer_pick_started_at = now(), peer_curate_started_at = now(), updated_at = now()
     WHERE id = ${id} AND status = 'draft'`;
+  // Bot proposes 3 peers per person from ClickUp; managers confirm / fill the gaps.
   try {
-    await sql`SELECT public.auto_match_peers_for_cycle(${id}::uuid)`;
+    await runPeerBot(id);
   } catch (e) {
-    // Non-fatal — people without auto-matched peers pick manually.
-    console.error("[reviews] auto_match_peers_for_cycle failed:", e instanceof Error ? e.message : e);
+    console.error("[reviews] peer bot failed:", e instanceof Error ? e.message : e);
   }
+  revalidateAll();
+}
+
+/** Admin: re-sync ClickUp and re-propose peers for everyone a manager hasn't confirmed yet. */
+export async function rerunPeerBot(fd: FormData) {
+  await requireAdmin();
+  const id = str(fd, "id");
+  const cycle = await getCycle(id);
+  if (!cycle || cycle.status !== "active" || cycle.phase !== "peer_curate") throw new Error("รัน Bot ได้เฉพาะช่วงหัวหน้าคอนเฟิร์ม peer");
+  await runPeerBot(id);
   revalidateAll();
 }
 
@@ -119,7 +131,14 @@ export async function advanceCyclePhase(fd: FormData) {
   const idx = PHASE_ORDER.indexOf(cycle.phase);
   if (idx < 0 || idx === PHASE_ORDER.length - 1) throw new Error("อยู่ขั้นสุดท้ายแล้ว — ใช้ปุ่มปิดรอบแทน");
   const next = PHASE_ORDER[idx + 1];
-  if (next === "in_review") await syncHireDatesFromHr();
+  if (next === "in_review") {
+    await syncHireDatesFromHr();
+    const people = await eligiblePeople(id);
+    const { effective } = await peerSets(id);
+    const short = people.filter((p) => (effective.get(p.id)?.length ?? 0) < Math.min(CURATE_TARGET, people.length - 1));
+    if (short.length)
+      throw new Error(`ยังมี ${short.length} คนที่ peer ไม่ครบ ${CURATE_TARGET} คน (${short.slice(0, 5).map((p) => p.name).join(", ")}${short.length > 5 ? " …" : ""}) — ให้หัวหน้าเลือกเพิ่มก่อน`);
+  }
   const sql = getSql();
 
   await sql.begin(async (tx) => {
@@ -152,7 +171,7 @@ export async function rewindCyclePhase(fd: FormData) {
   const cycle = await getCycle(id);
   if (!cycle || cycle.status !== "active" || !cycle.phase) throw new Error("ย้อนขั้นได้เฉพาะรอบที่เปิดอยู่");
   const idx = PHASE_ORDER.indexOf(cycle.phase);
-  if (idx <= 0) throw new Error("อยู่ขั้นแรกแล้ว");
+  if (idx <= 0 || cycle.phase === "peer_curate") throw new Error("ย้อนกลับไม่ได้ — ใช้ปุ่มรัน Bot ใหม่แทน");
   const sql = getSql();
   if (cycle.phase === "in_review") {
     const [r] = await sql<{ n: number }[]>`
@@ -289,6 +308,11 @@ export async function submitManagerCuration(
     if (unique.length !== target) return { ok: false, error: `ต้องเลือก ${target} คนพอดี` };
     if (unique.includes(subjectId)) return { ok: false, error: "peer ต้องไม่ใช่ตัวพนักงานเอง" };
     if (unique.some((id) => !pool.has(id))) return { ok: false, error: "มีคนที่เลือกไม่เข้าเกณฑ์รอบนี้" };
+    const related = unique.find((id) => id === subject.supervisor_id || pool.get(id)?.supervisor_id === subjectId);
+    if (related) return { ok: false, error: `${pool.get(related)?.name} เป็นหัวหน้า/ลูกน้องของคนนี้อยู่แล้ว — เลือกคนอื่น` };
+    const { loadOf } = await peerSets(cycleId);
+    const full = unique.find((id) => loadOf(id, subjectId) >= PEER_REVIEW_MAX);
+    if (full) return { ok: false, error: `${pool.get(full)?.name} ต้องประเมิน peer ครบ ${PEER_REVIEW_MAX} คนแล้ว — เลือกคนอื่น` };
 
     await getSql().begin(async (tx) => {
       await tx`DELETE FROM peer_selections WHERE cycle_id = ${cycleId} AND subject_id = ${subjectId} AND source = 'manager_pick'`;
