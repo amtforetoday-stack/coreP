@@ -64,6 +64,10 @@
   --color-ft-mid:        var(--jr-orange);
   --color-ft-light:      var(--jr-orange-light);
   --color-ft-charcoal:   var(--ft-charcoal);
+  /* used by the Performance 360 / admin cycle pages */
+  --color-primary:        var(--jr-orange);
+  --color-text:           var(--foreground);
+  --color-text-secondary: var(--muted);
 
   --font-sans: "Inter", "Noto Sans Thai", ui-sans-serif, system-ui, sans-serif;
   --font-thai: "Noto Sans Thai", "Inter", ui-sans-serif, system-ui, sans-serif;
