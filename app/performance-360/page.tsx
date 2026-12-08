@@ -27,6 +27,7 @@ import {
 import { REVIEW_TYPE_LABEL_TH, type ReviewType } from "@/lib/review-utils";
 import { PeerPickerV2Client } from "@/components/reviews/peer-picker-v2-client";
 import { EnvelopeOnboarding } from "@/components/reviews/envelope-onboarding";
+import { getTeam } from "@/lib/teams";
 
 export const metadata = { title: "Performance 360 · ForeToday" };
 
@@ -127,7 +128,7 @@ export default async function ReviewsPage() {
               name: e.name,
               job_title: e.job_title,
               team_id: e.team_id,
-              team_name: e.team_name,
+              team_name: e.team_name ?? (e.team_id ? getTeam(e.team_id)?.name ?? null : null),
             }))}
             initialPicks={myPickIds}
           />
