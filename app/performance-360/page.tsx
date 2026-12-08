@@ -11,7 +11,7 @@ import {
   Info,
   UserPlus,
 } from "lucide-react";
-import { getSession } from "@/lib/auth";
+import { getViewer } from "@/lib/demo";
 import {
   getActiveCycle,
   checkEligibility,
@@ -32,7 +32,8 @@ import { getTeam } from "@/lib/teams";
 export const metadata = { title: "Performance 360 · ForeToday" };
 
 export default async function ReviewsPage() {
-  const session = await getSession();
+  // view-as (demo) shows the page as that person, like the rest of the site
+  const session = await getViewer();
   if (!session) redirect("/login");
 
   let employeeId = session.employeeId;
@@ -123,6 +124,8 @@ export default async function ReviewsPage() {
             cycleId={cycle.id}
             myEmployeeId={employeeId}
             myTeamId={myTeamId}
+            myTeamName={myTeamId ? getTeam(myTeamId)?.name ?? myTeamId : null}
+            demo={!!session.demoOf}
             candidates={peerPool.map((e) => ({
               id: e.id,
               name: e.name,

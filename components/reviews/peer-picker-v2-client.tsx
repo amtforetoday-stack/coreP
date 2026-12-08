@@ -24,12 +24,17 @@ export function PeerPickerV2Client({
   cycleId,
   myEmployeeId,
   myTeamId,
+  myTeamName,
+  demo = false,
   candidates,
   initialPicks,
 }: {
   cycleId: string;
   myEmployeeId: number;
   myTeamId: string | null;
+  myTeamName: string | null;
+  /** view-as mode: try the picker, but nothing is saved for the other person */
+  demo?: boolean;
   candidates: Candidate[];
   initialPicks: number[];
 }) {
@@ -55,14 +60,18 @@ export function PeerPickerV2Client({
 
   const canAdd = (c: Candidate) => picks.length < TOTAL && (isSame(c) ? sameLeft > 0 : otherLeft > 0);
 
-  const { sameList, otherList } = useMemo(() => {
+  const teamLabel = (c: Candidate) => c.team_name ?? "ไม่ระบุทีม";
+  const { sameList, teamGroups } = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = candidates.filter(
       (c) =>
         !picks.includes(c.id) &&
         (!q || c.name.toLowerCase().includes(q) || (c.job_title ?? "").toLowerCase().includes(q) || (c.team_name ?? "").toLowerCase().includes(q)),
     );
-    return { sameList: list.filter(isSame), otherList: list.filter((c) => !isSame(c)) };
+    const byTeam = new Map<string, Candidate[]>();
+    for (const c of list) if (!isSame(c)) byTeam.set(teamLabel(c), [...(byTeam.get(teamLabel(c)) ?? []), c]);
+    const teamGroups = [...byTeam.entries()].sort(([a], [b]) => (a === "ไม่ระบุทีม" ? 1 : b === "ไม่ระบุทีม" ? -1 : a.localeCompare(b, "th")));
+    return { sameList: list.filter(isSame), teamGroups };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [candidates, picks, query, myTeamId]);
 
@@ -90,6 +99,10 @@ export function PeerPickerV2Client({
 
   function handleSubmit() {
     if (picks.length !== TOTAL) return;
+    if (demo) {
+      setError("โหมด Demo — ลองเลือกได้ แต่ไม่บันทึกแทนพนักงานคนนี้");
+      return;
+    }
     startTransition(async () => {
       try {
         await savePeerPicks(cycleId, myEmployeeId, picks);
@@ -103,11 +116,11 @@ export function PeerPickerV2Client({
   const ready = picks.length === TOTAL;
   const ordered = [...picked.filter(isSame), ...picked.filter((c) => !isSame(c))];
 
-  const group = (title: string, left: number, list: Candidate[]) => (
-    <div>
+  const group = (title: string, left: number | null, list: Candidate[], key = title) => (
+    <div key={key}>
       <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-surface px-4 py-2 text-[11px]">
         <span className="font-bold">{title}</span>
-        <span className={left > 0 ? "text-text-secondary" : "font-bold text-orange-600"}>{left > 0 ? `เลือกได้อีก ${left} คน` : "ครบแล้ว"}</span>
+        {left !== null && <span className={left > 0 ? "text-text-secondary" : "font-bold text-orange-600"}>{left > 0 ? `เลือกได้อีก ${left} คน` : "ครบแล้ว"}</span>}
       </div>
       {list.length === 0 ? (
         <p className="px-4 py-4 text-center text-xs text-text-secondary">{query ? "ไม่พบชื่อ" : "ไม่มีรายชื่อ"}</p>
@@ -126,7 +139,7 @@ export function PeerPickerV2Client({
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">{c.name[0]?.toUpperCase()}</div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold">{c.name}</p>
-                    <p className="truncate text-[11px] text-text-secondary">{[c.job_title, c.team_name].filter(Boolean).join(" · ") || "—"}</p>
+                    <p className="truncate text-[11px] text-text-secondary">{c.job_title || "—"}</p>
                   </div>
                   {addable && <Plus size={14} className="shrink-0 text-primary" />}
                 </button>
@@ -143,7 +156,7 @@ export function PeerPickerV2Client({
       <div>
         <h2 className="text-lg font-bold">เลือก peer ที่ประเมินคุณ</h2>
         <p className="mt-1 text-sm text-text-secondary">
-          เลือก 5 คนที่ทำงานด้วยบ่อย — ทีมเดียวกัน {sameCount}/{sameMax} · ทีมอื่น {otherCount}/{otherMax}
+          เลือก 5 คนที่ทำงานด้วยบ่อย — {myTeamName ?? "ทีมของคุณ"} {sameCount}/{sameMax} · ทีมอื่น ๆ {otherCount}/{otherMax}
         </p>
         {sameMax < SAME_TEAM_MAX && (
           <p className="mt-1 text-xs text-text-secondary">ทีมคุณมีคนให้เลือก {sameAvailable} คน — ที่เหลือเลือกจากทีมอื่นได้</p>
@@ -173,8 +186,8 @@ export function PeerPickerV2Client({
             <div key={c.id} className="relative flex flex-col items-center gap-1.5 rounded-2xl border border-primary/40 bg-primary/5 p-3 text-center">
               <div className="jr-gradient flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white">{c.name[0]?.toUpperCase()}</div>
               <p className="line-clamp-2 w-full text-[10px] font-bold leading-tight">{c.name.split(" ")[0]}</p>
-              <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${same ? "bg-blue-50 text-blue-700" : "bg-purple-50 text-purple-700"}`}>
-                {same ? "ทีมเดียวกัน" : "ทีมอื่น"}
+              <span className={`line-clamp-2 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${same ? "bg-blue-50 text-blue-700" : "bg-purple-50 text-purple-700"}`}>
+                {c.team_name ?? (same ? "ทีมของคุณ" : "ไม่ระบุทีม")}
               </span>
               <button
                 type="button"
@@ -195,7 +208,7 @@ export function PeerPickerV2Client({
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
               <div>
                 <p className="font-bold">เลือกคนที่ {Math.min(picks.length + 1, TOTAL)} จาก {TOTAL}</p>
-                <p className="text-[11px] text-text-secondary">ทีมเดียวกัน {sameCount}/{sameMax} · ทีมอื่น {otherCount}/{otherMax}</p>
+                <p className="text-[11px] text-text-secondary">{myTeamName ?? "ทีมของคุณ"} {sameCount}/{sameMax} · ทีมอื่น ๆ {otherCount}/{otherMax}</p>
               </div>
               <button type="button" onClick={() => setOpen(false)} aria-label="ปิด" className="rounded-full p-1.5 hover:bg-surface"><X size={16} /></button>
             </div>
@@ -206,8 +219,14 @@ export function PeerPickerV2Client({
               </div>
             </div>
             <div className="overflow-y-auto">
-              {sameMax > 0 && group("ทีมเดียวกัน", sameLeft, sameList)}
-              {group("ทีมอื่น", otherLeft, otherList)}
+              {sameMax > 0 && group(`${myTeamName ?? "ทีมของคุณ"} · ทีมของคุณ`, sameLeft, sameList)}
+              {teamGroups.length > 0 && (
+                <p className={`border-b border-border px-4 py-2 text-[11px] font-bold ${otherLeft > 0 ? "bg-surface text-text-secondary" : "bg-orange-50 text-orange-700"}`}>
+                  {otherLeft > 0 ? `ทีมอื่น ๆ เลือกได้อีก ${otherLeft} คน (รวมทุกทีม)` : `เลือกคนจากทีมอื่นครบ ${otherMax} คนแล้ว`}
+                </p>
+              )}
+              {teamGroups.map(([team, list]) => group(team, null, list, team))}
+              {query && sameList.length === 0 && teamGroups.length === 0 && <p className="px-4 py-6 text-center text-sm text-text-secondary">ไม่พบชื่อ</p>}
             </div>
           </div>
         </div>
