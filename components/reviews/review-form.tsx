@@ -188,7 +188,7 @@ export function ReviewForm({
                 disabled={readOnly}
                 rows={3}
                 placeholder="พิมพ์คำตอบ…"
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs"
+                className="w-full rounded-lg border border-border-strong bg-white px-3 py-2 text-xs shadow-sm focus:border-primary focus:outline-none"
               />
               {!readOnly && (
                 <div className="flex items-center justify-end gap-2 text-xs">
@@ -278,7 +278,7 @@ function ScaleCard({
         <p className={`mb-1.5 text-[11px] font-bold ${commentRequired && commentBlank ? "text-orange-700" : "text-text-secondary"}`}>
           {commentRequired ? "เหตุผล (จำเป็นสำหรับคะแนนนี้ — ไม่งั้นระบบนับเป็น 3)" : "เหตุผลเพิ่มเติม (ไม่บังคับ)"}
         </p>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 rounded-xl border border-border-strong bg-surface-muted p-3 sm:grid-cols-2">
           {REASON_PARTS.map((part) => {
             const parts = splitReason(state.comment);
             return (
@@ -290,7 +290,7 @@ function ScaleCard({
                   disabled={readOnly}
                   rows={2}
                   placeholder={part.hint}
-                  className={`w-full rounded-lg border bg-background px-3 py-2 text-xs ${commentRequired && commentBlank ? "border-orange-300 bg-orange-50/50" : "border-border"}`}
+                  className={`w-full rounded-lg border bg-white px-3 py-2 text-xs shadow-sm focus:border-primary focus:outline-none ${commentRequired && commentBlank ? "border-orange-400" : "border-border-strong"}`}
                 />
               </label>
             );
