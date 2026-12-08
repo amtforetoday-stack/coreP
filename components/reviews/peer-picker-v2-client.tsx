@@ -75,6 +75,19 @@ export function PeerPickerV2Client({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [candidates, picks, query, myTeamId]);
 
+  const demoKey = `cp-demo-peers:${cycleId}:${myEmployeeId}`;
+  useEffect(() => {
+    if (!demo) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(demoKey) ?? "null");
+      if (Array.isArray(saved) && saved.every((x) => typeof x === "number")) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setPicks(saved.slice(0, TOTAL));
+        setSubmitted(saved.length === TOTAL);
+      }
+    } catch {}
+  }, [demo, demoKey]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -100,7 +113,10 @@ export function PeerPickerV2Client({
   function handleSubmit() {
     if (picks.length !== TOTAL) return;
     if (demo) {
-      setError("โหมด Demo — ลองเลือกได้ แต่ไม่บันทึกแทนพนักงานคนนี้");
+      // demo: behave exactly like a real save, but keep the picks only in this browser
+      try { localStorage.setItem(demoKey, JSON.stringify(picks)); } catch {}
+      setError(null);
+      setSubmitted(true);
       return;
     }
     startTransition(async () => {
