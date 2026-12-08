@@ -95,3 +95,29 @@ export async function syncCollaborationFromClickup(from: string, to: string): Pr
   });
   return { tasks, pairs: a.length, people: seen.size };
 }
+
+export type ClickupStatus =
+  | { ok: true; workspaces: { name: string; members: number; matched: number }[]; corePActive: number }
+  | { ok: false; error: string };
+
+/** Connection check for the admin page: can the token list workspaces, and how many members match Core P by email. */
+export async function clickupStatus(): Promise<ClickupStatus> {
+  if (!clickupConfigured()) return { ok: false, error: "ยังไม่ได้ตั้งค่า CLICKUP_API_TOKEN ใน Vercel" };
+  try {
+    const { teams } = await cu<{ teams: { name: string; members?: { user: CuUser }[] }[] }>("/team");
+    const emps = await getSql()<{ email: string }[]>`SELECT lower(email) AS email FROM employees WHERE active = 1 AND email IS NOT NULL`;
+    const set = new Set(emps.map((e) => e.email));
+    return {
+      ok: true,
+      corePActive: set.size,
+      workspaces: teams.map((t) => ({
+        name: t.name,
+        members: t.members?.length ?? 0,
+        matched: (t.members ?? []).filter((m) => m.user.email && set.has(m.user.email.toLowerCase())).length,
+      })),
+    };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    return { ok: false, error: /OAUTH|401/.test(msg) ? `token ใช้ไม่ได้ (${msg.slice(0, 80)}) — สร้างใหม่ใน ClickUp แล้ววางใน Vercel อีกครั้ง` : msg };
+  }
+}

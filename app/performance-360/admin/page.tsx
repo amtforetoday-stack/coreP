@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { FileText, FlaskConical } from "lucide-react";
+import { CheckCircle2, FileText, FlaskConical, XCircle } from "lucide-react";
+import { clickupStatus } from "@/lib/clickup";
 import { getSql } from "@/lib/pg";
 import { aiReviewConfigured } from "@/lib/ai-review";
 import { isRealAdmin } from "@/lib/review-360";
@@ -15,7 +16,8 @@ export const dynamic = "force-dynamic";
 export default async function ReviewAdminPage() {
   if (!(await isRealAdmin())) redirect("/");
   const sql = getSql();
-  const [cycles, [collab]] = await Promise.all([
+  const [cu, cycles, [collab]] = await Promise.all([
+    clickupStatus(),
     sql<AdminCycle[]>`
       SELECT c.id::text, c.name, c.start_date::text, c.end_date::text, c.status::text, c.phase::text,
              c.probation_cutoff_date::text, c.notes, c.is_test,
@@ -45,6 +47,27 @@ export default async function ReviewAdminPage() {
           <span className="block text-xs text-text-secondary">เดินทุกขั้นตอนด้วยข้อมูลจำลอง — ไม่บันทึกอะไรลงระบบ</span>
         </span>
       </Link>
+      {cu.ok ? (
+        <div className="flex items-start gap-3 rounded-2xl border border-green-200 bg-green-50 p-4 text-xs text-green-900">
+          <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-green-700" />
+          <div>
+            <p className="text-sm font-bold">เชื่อม ClickUp แล้ว — Bot ใช้เลือก peer ได้</p>
+            {cu.workspaces.map((w) => (
+              <p key={w.name}>
+                Workspace <strong>{w.name}</strong> · สมาชิก {w.members} คน · email ตรงกับ Core P {w.matched} จาก {cu.corePActive} คน
+              </p>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-900">
+          <XCircle size={18} className="mt-0.5 shrink-0 text-red-700" />
+          <div>
+            <p className="text-sm font-bold">ยังเชื่อม ClickUp ไม่ได้ — Bot จะหา peer ให้ไม่ได้ หัวหน้าต้องเลือกเองทั้งหมด</p>
+            <p>{cu.error}</p>
+          </div>
+        </div>
+      )}
       <AdminCyclesPanel cycles={cycles} aiEnabled={aiReviewConfigured()} />
       <AdminCollaborationPanel summary={collab} />
       <Link href="/performance-360/admin/jd" className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 transition-colors hover:border-primary/60">
