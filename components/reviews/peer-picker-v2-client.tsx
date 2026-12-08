@@ -50,13 +50,13 @@ export function PeerPickerV2Client({
   const picked = picks.map((id) => candidateMap.get(id)).filter((c): c is Candidate => !!c);
 
   // seats: 3 same-team (fewer if my team is smaller) + the rest from other teams
-  const sameAvailable = candidates.filter(isSame).length;
-  const sameMax = Math.min(SAME_TEAM_MAX, sameAvailable);
-  const otherMax = TOTAL - sameMax;
+  // own team: at most 3 (0–3 is fine); every other seat can be anyone from other teams
+  const sameMax = SAME_TEAM_MAX;
   const sameCount = picked.filter(isSame).length;
   const otherCount = picked.length - sameCount;
-  const sameLeft = Math.max(0, sameMax - sameCount);
-  const otherLeft = Math.max(0, otherMax - otherCount);
+  const free = TOTAL - picks.length;
+  const sameLeft = Math.min(free, Math.max(0, sameMax - sameCount));
+  const otherLeft = free;
 
   const canAdd = (c: Candidate) => picks.length < TOTAL && (isSame(c) ? sameLeft > 0 : otherLeft > 0);
 
@@ -156,11 +156,8 @@ export function PeerPickerV2Client({
       <div>
         <h2 className="text-lg font-bold">เลือก peer ที่ประเมินคุณ</h2>
         <p className="mt-1 text-sm text-text-secondary">
-          เลือก 5 คนที่ทำงานด้วยบ่อย — {myTeamName ?? "ทีมของคุณ"} {sameCount}/{sameMax} · ทีมอื่น ๆ {otherCount}/{otherMax}
+          เลือก 5 คนที่ทำงานด้วยบ่อย — {myTeamName ?? "ทีมของคุณ"} ไม่เกิน {sameMax} คน (เลือกแล้ว {sameCount}) · ที่เหลือจากทีมอื่น (เลือกแล้ว {otherCount})
         </p>
-        {sameMax < SAME_TEAM_MAX && (
-          <p className="mt-1 text-xs text-text-secondary">ทีมคุณมีคนให้เลือก {sameAvailable} คน — ที่เหลือเลือกจากทีมอื่นได้</p>
-        )}
       </div>
 
       <div className="grid grid-cols-5 gap-2">
@@ -208,7 +205,7 @@ export function PeerPickerV2Client({
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
               <div>
                 <p className="font-bold">เลือกคนที่ {Math.min(picks.length + 1, TOTAL)} จาก {TOTAL}</p>
-                <p className="text-[11px] text-text-secondary">{myTeamName ?? "ทีมของคุณ"} {sameCount}/{sameMax} · ทีมอื่น ๆ {otherCount}/{otherMax}</p>
+                <p className="text-[11px] text-text-secondary">{myTeamName ?? "ทีมของคุณ"} {sameCount}/{sameMax} · ทีมอื่น {otherCount} · รวม {picks.length}/{TOTAL}</p>
               </div>
               <button type="button" onClick={() => setOpen(false)} aria-label="ปิด" className="rounded-full p-1.5 hover:bg-surface"><X size={16} /></button>
             </div>
@@ -219,10 +216,10 @@ export function PeerPickerV2Client({
               </div>
             </div>
             <div className="overflow-y-auto">
-              {sameMax > 0 && group(`${myTeamName ?? "ทีมของคุณ"} · ทีมของคุณ`, sameLeft, sameList)}
+              {group(`${myTeamName ?? "ทีมของคุณ"} · ทีมของคุณ`, sameLeft, sameList)}
               {teamGroups.length > 0 && (
                 <p className={`border-b border-border px-4 py-2 text-[11px] font-bold ${otherLeft > 0 ? "bg-surface text-text-secondary" : "bg-orange-50 text-orange-700"}`}>
-                  {otherLeft > 0 ? `ทีมอื่น ๆ เลือกได้อีก ${otherLeft} คน (รวมทุกทีม)` : `เลือกคนจากทีมอื่นครบ ${otherMax} คนแล้ว`}
+                  {otherLeft > 0 ? `ทีมอื่น ๆ เลือกได้อีก ${otherLeft} คน` : "เลือกครบ 5 คนแล้ว"}
                 </p>
               )}
               {teamGroups.map(([team, list]) => group(team, null, list, team))}
