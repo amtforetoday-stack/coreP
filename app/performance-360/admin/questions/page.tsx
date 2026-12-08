@@ -4,9 +4,9 @@ import { Lock } from "lucide-react";
 import { getSql } from "@/lib/pg";
 import { isRealAdmin } from "@/lib/review-360";
 import { ReviewShell } from "@/components/reviews/shell";
-import { allQuestions, scaleLabels, type LiveQuestion } from "@/lib/review-questions";
+import { allQuestions, anchorHints, questionsForSubject, scaleLabels, type LiveQuestion } from "@/lib/review-questions";
 import { SECTION_LABEL, type QSection } from "@/lib/review-question-bank";
-import { JOB_FAMILIES, JOB_LEVELS, type JobLevel } from "@/lib/job-profile";
+import { JOB_FAMILIES, JOB_LEVELS, familyLabel, levelLabel, type JobFamily, type JobLevel } from "@/lib/job-profile";
 import { REVIEW_TYPE_LABEL_TH, type ReviewFormKey } from "@/lib/review-constants";
 import { saveQuestionGroup, saveScaleLabel, setJobProfile } from "./actions";
 
@@ -27,7 +27,8 @@ const field = "rounded-lg border border-border-strong bg-white px-2.5 py-1.5 tex
 const input = "w-full rounded-lg border border-border-strong bg-white px-2.5 py-1.5 text-xs shadow-sm focus:border-primary focus:outline-none";
 const btn = "rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-white hover:opacity-90";
 
-export default async function QuestionAdminPage() {
+export default async function QuestionAdminPage(props: { searchParams: Promise<{ person?: string; form?: string }> }) {
+  const sp = await props.searchParams;
   if (!(await isRealAdmin())) redirect("/");
   const sql = getSql();
   const [rows, labels, people] = await Promise.all([
@@ -51,6 +52,14 @@ export default async function QuestionAdminPage() {
   const missing = people.filter((p) => !p.job_family || !p.job_level);
   const countIn = (fam: string) => people.filter((p) => p.job_family === fam).length;
 
+  // Preview: what one person sees in one form.
+  const pv = people.find((p) => p.id === Number(sp.person));
+  const pvForm = (Object.keys(FORM_LABEL) as ReviewFormKey[]).includes(sp.form as ReviewFormKey) ? (sp.form as ReviewFormKey) : "downward";
+  const pvKey: ReviewFormKey = pvForm === "self_ic" || pvForm === "self_manager" ? (pv?.manages ? "self_manager" : "self_ic") : pvForm;
+  const pvQs = pv
+    ? questionsForSubject(rows.filter((q) => q.active && q.form_key === pvKey), { family: pv.job_family as JobFamily | null, level: pv.job_level, manages: pv.manages })
+    : [];
+
   return (
     <ReviewShell
       title="คำถามและสเกล 360"
@@ -65,6 +74,55 @@ export default async function QuestionAdminPage() {
           Demo
         </Link>
       </div>
+
+      {/* ---------------------------------------------------------------- Preview */}
+      <section className="space-y-3 rounded-2xl border border-border bg-surface p-4">
+        <h2 className="text-base font-bold">ดูว่าแต่ละคนจะเจอคำถามอะไร</h2>
+        <form className="flex flex-wrap items-center gap-2 text-xs">
+          <span>เมื่อ</span>
+          <select name="person" defaultValue={pv?.id ?? ""} className={field} aria-label="คนที่ถูกประเมิน">
+            <option value="">— เลือกคน —</option>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <span>ถูกประเมินโดย</span>
+          <select name="form" defaultValue={pvForm} className={field} aria-label="ใครประเมิน">
+            <option value="downward">หัวหน้า</option>
+            <option value="peer">Peer</option>
+            <option value="self_ic">ตัวเอง</option>
+            <option value="upward">ลูกน้อง</option>
+          </select>
+          <button className={btn}>ดู</button>
+        </form>
+        {pv && (
+          <div className="space-y-2">
+            <p className="text-xs text-text-secondary">
+              {pv.name} · {familyLabel(pv.job_family)} · {levelLabel(pv.job_level)}
+              {pv.manages ? " · มีลูกน้อง" : ""} — {pvQs.filter((q) => q.question_type === "scale").length} ข้อให้คะแนน + {pvQs.filter((q) => q.question_type === "text").length} ข้อเขียนตอบ
+              {pvForm === "upward" && !pv.manages && <strong className="ml-1 text-orange-700">(คนนี้ไม่มีลูกน้อง จึงไม่มีใครได้ฟอร์มนี้)</strong>}
+            </p>
+            <ol className="space-y-1.5">
+              {pvQs.map((q, i) => (
+                <li key={q.id} className="rounded-lg border border-border bg-background px-3 py-2 text-xs">
+                  <p className="font-bold">
+                    <span className="text-text-secondary">{i + 1}. </span>
+                    {q.prompt_th}
+                    <span className="ml-2 font-mono text-[10px] font-normal text-text-secondary">{q.code}</span>
+                  </p>
+                  {anchorHints(q, pv.job_level).map((h) => (
+                    <p key={h.score} className="text-[11px] text-text-secondary">
+                      ได้ {h.score}: {h.text}
+                    </p>
+                  ))}
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </section>
 
       {/* ---------------------------------------------------------------- Scale */}
       <section className="space-y-3 rounded-2xl border border-border bg-surface p-4">

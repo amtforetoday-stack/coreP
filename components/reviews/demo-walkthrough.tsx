@@ -20,7 +20,10 @@ import {
   type ReviewFormKey,
   type ReviewType,
 } from "@/lib/review-constants";
-import { anchorHints, questionsForSubject, type QSection } from "@/lib/review-question-bank";
+import { anchorHints, questionsForSubject, type QAxis, type QSection } from "@/lib/review-question-bank";
+import { buildReport } from "@/lib/review-report";
+import { RadarReport } from "./radar-report";
+import { familyLabel, levelLabel } from "@/lib/job-profile";
 import type { JobFamily, JobLevel } from "@/lib/job-profile";
 import type { ScaleLabels } from "@/lib/review-questions";
 
@@ -43,6 +46,8 @@ export type DemoQuestion = {
   type: "scale" | "text";
   prompt: string;
   section?: QSection | null;
+  code?: string | null;
+  axis?: QAxis | null;
   job_family?: string | null;
   scaleKind?: "level" | "agree";
   countsInScore?: boolean;
@@ -242,6 +247,22 @@ export function DemoWalkthrough({
   }, [boss, reports, myPeers, myForms.self, me.id, myManages, questions]);
 
   const result = useMemo(() => computeResult(received, questions), [received, questions]);
+  const report = useMemo(() => {
+    const qById = new Map(questions.map((q) => [q.id, q]));
+    return buildReport(
+      received.flatMap((r) =>
+        Object.entries(r.answers).flatMap(([qid, a]) => {
+          const q = qById.get(qid);
+          if (!q || a.rating === "na") return [];
+          return [{
+            type: r.type, code: q.code ?? q.id, axis: q.axis ?? null, prompt: q.prompt, rating: computeEffectiveRating(a.rating, a.comment),
+            comment: a.comment || null, countsInScore: q.countsInScore !== false, anchors: q.anchors ?? null, section: q.section ?? null,
+          }];
+        }),
+      ),
+      me.job_level ?? null,
+    );
+  }, [received, questions, me.job_level]);
 
   const curationPool: CurationCandidate[] = eligible
     .filter((p) => p.id !== me.id)
@@ -411,7 +432,7 @@ export function DemoWalkthrough({
 
       {step === 4 && <ReceivedStep received={received} byId={byId} questions={questions} />}
 
-      {step === 5 && <ResultStep me={me} result={result} />}
+      {step === 5 && <ResultStep me={me} result={result} report={report} />}
 
       <div className="flex items-center justify-between">
         <button type="button" disabled={step === 0} onClick={() => setStep((s) => s - 1)} className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-bold disabled:opacity-40">
@@ -611,7 +632,7 @@ function computeResult(received: Received[], questions: DemoQuestion[]) {
 
 const GROUP_LABEL: Record<string, string> = { boss: "หัวหน้า", others: "ลูกน้อง + เพื่อนร่วมงาน", self: "ตัวเอง" };
 
-function ResultStep({ me, result }: { me: DemoPerson; result: Result }) {
+function ResultStep({ me, result, report }: { me: DemoPerson; result: Result; report: ReturnType<typeof buildReport> }) {
   return (
     <div className="space-y-4">
       <Card title="คิดคะแนนอย่างไร">
@@ -645,6 +666,7 @@ function ResultStep({ me, result }: { me: DemoPerson; result: Result }) {
         </table>
         <p className="text-[11px] text-text-secondary">ถ้ากลุ่มไหนไม่มีคนประเมิน น้ำหนักของกลุ่มนั้นจะแบ่งให้กลุ่มที่เหลือตามสัดส่วน · ระบบจริงคิดด้วยสูตรเดียวกันใน DB</p>
       </Card>
+      <RadarReport report={report} levelNote={me.job_family ? `${familyLabel(me.job_family)} · ${levelLabel(me.job_level)}` : null} />
       <SummaryCard
         subjectName={me.name}
         subjectRole={me.team_name}

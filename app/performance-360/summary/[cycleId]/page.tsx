@@ -10,6 +10,11 @@ import { flagAnswer } from "@/lib/review-heuristics";
 import type { ReviewType } from "@/lib/review-constants";
 import type { AiReviewAnalysis } from "@/lib/ai-review";
 import { getCycle, isLeadership, peopleByIds, requireViewer, roleLine } from "@/lib/review-360";
+import { RadarReport } from "@/components/reviews/radar-report";
+import { buildReport, type ReportAnswer } from "@/lib/review-report";
+import { subjectProfile } from "@/lib/review-questions";
+import { familyLabel, levelLabel } from "@/lib/job-profile";
+import type { QAxis } from "@/lib/review-question-bank";
 
 export const metadata = { title: "ผลการประเมิน · Performance 360" };
 export const dynamic = "force-dynamic";
@@ -137,6 +142,29 @@ export default async function SummaryPage(props: { params: Promise<{ cycleId: st
     .map(([id, score]) => ({ id, name: qById.get(id)?.prompt_th ?? id, name_th: null, score: Number(score) }))
     .sort((a, b) => qSort(a.id) - qSort(b.id) || a.name.localeCompare(b.name, "th"));
 
+  const [reportRows, profile] = await Promise.all([
+    asgs.length
+      ? sql<{ review_type: ReviewType; code: string | null; question_id: string; axis: QAxis | null; section: string | null; prompt_th: string; anchors: Record<string, string> | null; counts_in_score: boolean; er: number; comment: string | null }[]>`
+          SELECT ra.review_type::text, q.code, q.id::text AS question_id, q.axis, q.section, q.prompt_th, q.anchors, q.counts_in_score,
+                 coalesce(a.override_rating, a.effective_rating) AS er, a.comment
+          FROM review_answers a
+          JOIN review_assignments ra ON ra.id = a.assignment_id
+          JOIN review_questions q ON q.id = a.question_id
+          WHERE ra.id = ANY(${asgs.map((a) => a.id)}::uuid[]) AND coalesce(a.override_rating, a.effective_rating) IS NOT NULL`
+      : Promise.resolve([]),
+    subjectProfile(subjectId),
+  ]);
+  const report = buildReport(
+    reportRows.map(
+      (r): ReportAnswer => ({
+        type: r.review_type, code: r.code ?? r.question_id, axis: r.axis, prompt: r.prompt_th, rating: r.er,
+        comment: r.comment, countsInScore: r.counts_in_score, anchors: r.anchors, section: r.section,
+      }),
+    ),
+    profile.level,
+  );
+  const levelNote = profile.family ? `${familyLabel(profile.family)} · ${levelLabel(profile.level)}` : null;
+
   const names = await peopleByIds([...asgs.map((a) => a.reviewer_id), ...history.map((h) => h.changed_by ?? 0)]);
   const nameOf = (id: number | null | undefined) => (id ? names.get(id)?.name : null) ?? "—";
   const fmt = (iso: string) => new Date(iso).toLocaleString("th-TH", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" });
@@ -176,6 +204,7 @@ export default async function SummaryPage(props: { params: Promise<{ cycleId: st
   return shell(
     <>
       {backToList}
+      <RadarReport report={report} levelNote={levelNote} />
       <SummaryCard
         subjectName={subject.name}
         subjectRole={roleLine(subject)}

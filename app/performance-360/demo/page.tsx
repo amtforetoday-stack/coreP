@@ -43,7 +43,7 @@ export default async function ReviewDemoPage(props: { searchParams: Promise<{ as
     .filter((q) => q.active)
     .map((q) => ({
       id: q.id, formKey: q.form_key, type: q.question_type, prompt: q.prompt_th,
-      section: q.section, job_family: q.job_family, scaleKind: q.scale_kind, countsInScore: q.counts_in_score, anchors: q.anchors,
+      section: q.section, code: q.code, axis: q.axis, job_family: q.job_family, scaleKind: q.scale_kind, countsInScore: q.counts_in_score, anchors: q.anchors,
     }));
 
   return (

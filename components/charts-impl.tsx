@@ -12,6 +12,11 @@ import {
   LineChart,
   Pie,
   PieChart,
+  PolarAngleAxis,
+  PolarGrid,
+  PolarRadiusAxis,
+  Radar,
+  RadarChart,
   Tooltip,
   XAxis,
   YAxis,
@@ -187,6 +192,28 @@ export function DonutImpl({
             <div className="text-xl font-medium">{total}</div>
           </div>
         </>
+      )}
+    />
+  );
+}
+
+export type RadarPoint = { label: string; others: number | null; self: number | null; bar: number };
+
+/** 360 spider chart: others (solid), self (dashed), the level bar of 3 (grey). */
+export function ScoreRadarImpl({ data, height = 300 }: { data: RadarPoint[]; height?: number }) {
+  return (
+    <SizedChart
+      height={height}
+      render={(w, h) => (
+        <RadarChart data={data} width={w} height={h} outerRadius={Math.min(w, h) / 2 - 44} margin={{ top: 8, right: 24, bottom: 8, left: 24 }}>
+          <PolarGrid stroke="#e7e7e7" />
+          <PolarAngleAxis dataKey="label" tick={{ fontSize: 12, fill: "#666666" }} />
+          <PolarRadiusAxis domain={[1, 5]} tickCount={5} angle={90} tick={{ fontSize: 10, fill: "#878787" }} axisLine={false} />
+          <Radar name="มาตรฐานระดับตำแหน่ง (3)" dataKey="bar" stroke="#b4b2a9" strokeWidth={1} fill="none" isAnimationActive={false} />
+          <Radar name="คนอื่นประเมิน" dataKey="others" stroke="#257de0" strokeWidth={2} fill="#257de0" fillOpacity={0.12} dot={{ r: 3, fill: "#257de0" }} isAnimationActive={false} />
+          <Radar name="ประเมินตัวเอง" dataKey="self" stroke="#f47230" strokeWidth={2} strokeDasharray="6 4" fill="none" dot={{ r: 3, fill: "#f47230" }} isAnimationActive={false} />
+          <Tooltip contentStyle={tooltipStyle} formatter={(v) => (typeof v === "number" ? v.toFixed(2) : "—")} />
+        </RadarChart>
       )}
     />
   );
