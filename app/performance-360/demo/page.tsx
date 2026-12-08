@@ -4,7 +4,8 @@ import { getSql } from "@/lib/pg";
 import { isRealAdmin, teamNameOf } from "@/lib/review-360";
 import { ReviewShell } from "@/components/reviews/shell";
 import { DemoWalkthrough, type DemoPerson, type DemoQuestion } from "@/components/reviews/demo-walkthrough";
-import type { ReviewFormKey } from "@/lib/review-constants";
+import type { JobLevel } from "@/lib/job-profile";
+import { allQuestions, scaleLabels } from "@/lib/review-questions";
 
 export const metadata = { title: "Demo จำลอง · Performance 360" };
 export const dynamic = "force-dynamic";
@@ -23,8 +24,8 @@ export default async function ReviewDemoPage(props: { searchParams: Promise<{ as
   const sql = getSql();
 
   const cutoff = new Date().toISOString().slice(0, 10);
-  const rows = await sql<{ id: number; name: string; job_title: string | null; team_id: string | null; supervisor_id: number | null; hire_date: string | null; passed_on: string | null; eligible: boolean }[]>`
-    SELECT id::int, name, job_title, team_id, supervisor_id::int, hire_date::text,
+  const rows = await sql<{ id: number; name: string; job_title: string | null; job_family: string | null; job_level: JobLevel | null; team_id: string | null; supervisor_id: number | null; hire_date: string | null; passed_on: string | null; eligible: boolean }[]>`
+    SELECT id::int, name, job_title, job_family, job_level, team_id, supervisor_id::int, hire_date::text,
            (hire_date + ${PROBATION_DAYS}::int)::text AS passed_on,
            (hire_date IS NULL OR hire_date + ${PROBATION_DAYS}::int <= ${cutoff}::date) AS eligible
     FROM employees WHERE active = 1 ORDER BY name`;
@@ -37,9 +38,13 @@ export default async function ReviewDemoPage(props: { searchParams: Promise<{ as
     people[0];
   if (!me) redirect("/performance-360/admin");
 
-  const qRows = await sql<{ id: string; form_key: ReviewFormKey; question_type: "scale" | "text"; prompt_th: string }[]>`
-    SELECT id::text, form_key, question_type, prompt_th FROM review_questions WHERE active ORDER BY form_key, sort_order`;
-  const questions: DemoQuestion[] = qRows.map((q) => ({ id: q.id, formKey: q.form_key, type: q.question_type, prompt: q.prompt_th }));
+  const [qRows, labels] = await Promise.all([allQuestions(), scaleLabels()]);
+  const questions: DemoQuestion[] = qRows
+    .filter((q) => q.active)
+    .map((q) => ({
+      id: q.id, formKey: q.form_key, type: q.question_type, prompt: q.prompt_th,
+      section: q.section, job_family: q.job_family, scaleKind: q.scale_kind, countsInScore: q.counts_in_score, anchors: q.anchors,
+    }));
 
   return (
     <ReviewShell
@@ -48,7 +53,7 @@ export default async function ReviewDemoPage(props: { searchParams: Promise<{ as
       back={{ href: "/performance-360/admin", label: "กลับไปจัดการรอบประเมิน" }}
       wide
     >
-      <DemoWalkthrough demoId={randomUUID()} meId={me.id} people={people} questions={questions} cutoff={cutoff} probationDays={PROBATION_DAYS} />
+      <DemoWalkthrough demoId={randomUUID()} meId={me.id} people={people} questions={questions} scaleLabels={labels} cutoff={cutoff} probationDays={PROBATION_DAYS} />
     </ReviewShell>
   );
 }

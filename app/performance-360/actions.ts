@@ -24,9 +24,9 @@ import {
   getCycle,
   isEligible,
   isLeadership,
-  managesPeople,
   peopleByIds,
 } from "@/lib/review-360";
+import { formQuestions, subjectProfile } from "@/lib/review-questions";
 
 /**
  * Performance 360 server actions (port of the HR app's reviews/actions.ts).
@@ -364,16 +364,26 @@ const storableAi = (ai: AiReviewAnalysis | null) => (ai && ai.skipped_reason !==
 export async function saveScaleAnswer(
   assignmentId: string,
   questionId: string,
-  rating: Rating,
+  rating: Rating | null,
   comment: string | null,
+  notSeen = false,
 ): Promise<{ ok: true; ai: AiReviewAnalysis | null }> {
   const me = await requireActor();
   const a = await loadEditableAssignment(assignmentId, me.employeeId);
-  if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw new Error("คะแนนต้องเป็น 1–5");
   const sql = getSql();
   const [q] = await sql<{ prompt_th: string; question_type: string }[]>`
     SELECT prompt_th, question_type FROM review_questions WHERE id = ${questionId} AND active`;
   if (!q || q.question_type !== "scale") throw new Error("ไม่พบคำถามนี้");
+  if (notSeen) {
+    // "ไม่ได้เห็น" — no rating, left out of every score.
+    await sql`
+      INSERT INTO review_answers (assignment_id, question_id, rating, comment, text_answer, not_seen)
+      VALUES (${assignmentId}, ${questionId}, NULL, NULL, NULL, true)
+      ON CONFLICT (assignment_id, question_id) DO UPDATE
+        SET rating = NULL, comment = NULL, text_answer = NULL, ai_analysis = NULL, not_seen = true`;
+    return { ok: true, ai: null };
+  }
+  if (rating == null || !Number.isInteger(rating) || rating < 1 || rating > 5) throw new Error("คะแนนต้องเป็น 1–5");
   const trimmed = (comment ?? "").trim();
 
   let ai: AiReviewAnalysis | null = null;
@@ -389,10 +399,10 @@ export async function saveScaleAnswer(
   }
   const stored = storableAi(ai);
   await sql`
-    INSERT INTO review_answers (assignment_id, question_id, rating, comment, text_answer, ai_analysis)
-    VALUES (${assignmentId}, ${questionId}, ${rating}, ${trimmed || null}, NULL, ${stored ? sql.json(stored) : null})
+    INSERT INTO review_answers (assignment_id, question_id, rating, comment, text_answer, ai_analysis, not_seen)
+    VALUES (${assignmentId}, ${questionId}, ${rating}, ${trimmed || null}, NULL, ${stored ? sql.json(stored) : null}, false)
     ON CONFLICT (assignment_id, question_id) DO UPDATE
-      SET rating = EXCLUDED.rating, comment = EXCLUDED.comment, text_answer = NULL, ai_analysis = EXCLUDED.ai_analysis`;
+      SET rating = EXCLUDED.rating, comment = EXCLUDED.comment, text_answer = NULL, ai_analysis = EXCLUDED.ai_analysis, not_seen = false`;
   return { ok: true, ai: stored };
 }
 
@@ -411,18 +421,20 @@ export async function saveTextAnswer(assignmentId: string, questionId: string, t
   return { ok: true };
 }
 
-/** Mark a form submitted — every scale question must have a rating (text questions are optional). */
+/** Mark a form submitted — every scale question that applies must be rated or marked "ไม่ได้เห็น" (text questions are optional). */
 export async function submitAssignment(assignmentId: string): Promise<{ ok: true }> {
   const me = await requireActor();
   const a = await loadEditableAssignment(assignmentId, me.employeeId);
-  const formKey = formKeyFor(a.review_type, a.review_type === "self" ? await managesPeople(a.subject_id) : false);
+  const profile = await subjectProfile(a.subject_id);
+  const formKey = formKeyFor(a.review_type, profile.manages);
+  const qs = (await formQuestions(formKey, profile)).filter((q) => q.question_type === "scale");
   const sql = getSql();
-  const [r] = await sql<{ missing: number }[]>`
-    SELECT count(*)::int AS missing FROM review_questions q
-    WHERE q.form_key = ${formKey} AND q.question_type = 'scale' AND q.active
-      AND NOT EXISTS (SELECT 1 FROM review_answers ans
-                      WHERE ans.assignment_id = ${assignmentId} AND ans.question_id = q.id AND ans.rating IS NOT NULL)`;
-  if ((r?.missing ?? 0) > 0) throw new Error(`กรุณาให้คะแนนครบทุกข้อก่อน submit (ยังขาด ${r.missing} ข้อ)`);
+  const answered = await sql<{ question_id: string }[]>`
+    SELECT question_id::text FROM review_answers
+    WHERE assignment_id = ${assignmentId} AND (rating IS NOT NULL OR not_seen)`;
+  const done = new Set(answered.map((r) => r.question_id));
+  const missing = qs.filter((q) => !done.has(q.id)).length;
+  if (missing > 0) throw new Error(`กรุณาตอบครบทุกข้อก่อน submit (ยังขาด ${missing} ข้อ)`);
   await sql`UPDATE review_assignments SET submitted_at = now(), updated_at = now() WHERE id = ${assignmentId} AND submitted_at IS NULL`;
   revalidateAll();
   return { ok: true };

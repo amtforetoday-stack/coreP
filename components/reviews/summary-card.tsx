@@ -67,8 +67,10 @@ export function SummaryCard({
         </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {(["self", "peer", "upward", "downward"] as ReviewType[]).map((t) => {
-            const score = perReviewType[t];
             const count = submittedByType[t] ?? 0;
+            // Reports' view of their boss only shows with 3+ answers, so no one can tell who said what.
+            const hidden = t === "upward" && count > 0 && count < 3;
+            const score = hidden ? null : perReviewType[t];
             return (
               <div
                 key={t}
@@ -81,7 +83,7 @@ export function SummaryCard({
                   {score != null ? score.toFixed(2) : "—"}
                 </p>
                 <p className="text-[10px] text-text-secondary mt-0.5">
-                  {count} reviewer{count === 1 ? "" : "s"}
+                  {hidden ? "ซ่อนไว้ — ต้องมีลูกน้องตอบอย่างน้อย 3 คน" : `${count} reviewer${count === 1 ? "" : "s"}`}
                 </p>
               </div>
             );

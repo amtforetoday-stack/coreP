@@ -20,6 +20,49 @@
 alter table public.review_questions
   add column if not exists updated_at timestamptz not null default now();
 
+-- v2 question set (Culture + JD, 2026-12): sections A–E, role questions per job family,
+-- behaviour anchors per score / per level, "ไม่ได้เห็น" answers, overall item kept out of the score.
+alter table public.review_questions
+  add column if not exists code text,
+  add column if not exists section text,
+  add column if not exists job_family text,
+  add column if not exists axis text,
+  add column if not exists anchors jsonb not null default '{}'::jsonb,
+  add column if not exists scale_kind text not null default 'level',
+  add column if not exists counts_in_score boolean not null default true;
+
+create unique index if not exists review_questions_form_code_uidx
+  on public.review_questions (form_key, code);
+
+alter table public.review_answers
+  add column if not exists not_seen boolean not null default false;
+
+alter table public.employees
+  add column if not exists job_family text,
+  add column if not exists job_level text,
+  add column if not exists job_profile_locked boolean not null default false;
+
+-- Scale wording, editable by admin. kind 'level' = behaviour scale, 'agree' = reports rating their boss.
+create table if not exists public.review_scale_labels (
+  kind     text not null,
+  value    int  not null check (value between 1 and 5),
+  label_th text not null,
+  hint_th  text not null default '',
+  primary key (kind, value)
+);
+insert into public.review_scale_labels (kind, value, label_th, hint_th) values
+  ('level', 1, 'ต่ำกว่าความคาดหวังมาก', 'ต้องมีคนตามหรือแก้ให้บ่อย กระทบทีมหรือลูกค้า'),
+  ('level', 2, 'ยังไม่สม่ำเสมอ', 'ทำได้บางครั้ง ยังต้องมีคนช่วยหรือเตือน'),
+  ('level', 3, 'ตามความคาดหวัง', 'ทำได้ตามมาตรฐานของระดับตำแหน่งอย่างสม่ำเสมอ (= ดี)'),
+  ('level', 4, 'เกินความคาดหวัง', 'เกินมาตรฐานของระดับตัวเองบ่อยครั้ง'),
+  ('level', 5, 'เป็นแบบอย่าง', 'ทำได้เหนือระดับตำแหน่งอย่างสม่ำเสมอ คนอื่นเอาไปใช้ต่อ'),
+  ('agree', 1, 'ไม่เห็นด้วยอย่างยิ่ง', ''),
+  ('agree', 2, 'ไม่เห็นด้วย', ''),
+  ('agree', 3, 'เฉย ๆ', ''),
+  ('agree', 4, 'เห็นด้วย', ''),
+  ('agree', 5, 'เห็นด้วยอย่างยิ่ง', '')
+on conflict (kind, value) do nothing;
+
 -- 0045: free-text answers (question_type = 'text') live next to the ratings
 alter table public.review_answers
   add column if not exists text_answer text;
@@ -207,8 +250,10 @@ begin
            coalesce(ans.override_rating, ans.effective_rating) as er
       from public.review_assignments ra
       join public.review_answers ans on ans.assignment_id = ra.id
+      join public.review_questions q on q.id = ans.question_id
      where ra.cycle_id = p_cycle_id
        and ra.submitted_at is not null
+       and q.counts_in_score
        and coalesce(ans.override_rating, ans.effective_rating) is not null
   ),
   type_avgs as (
@@ -308,8 +353,10 @@ as $$
            coalesce(ans.override_rating, ans.effective_rating) as er
       from public.review_assignments ra
       join public.review_answers ans on ans.assignment_id = ra.id
+      join public.review_questions q on q.id = ans.question_id
      where ra.cycle_id = p_cycle_id
        and ra.submitted_at is not null
+       and q.counts_in_score
        and coalesce(ans.override_rating, ans.effective_rating) is not null
   ),
   lens as (select sid, rt, avg(er)::numeric as a from base group by 1, 2),

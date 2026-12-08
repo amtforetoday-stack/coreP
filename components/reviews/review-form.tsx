@@ -7,10 +7,22 @@ import { saveScaleAnswer, saveTextAnswer, submitAssignment } from "@/app/perform
 import { RATING_SCALE, computeEffectiveRating, ratingRequiresComment, type Rating } from "@/lib/review-constants";
 import type { AiReviewAnalysis } from "@/lib/ai-review";
 import { REASON_PARTS, joinReason, splitReason } from "@/lib/review-reason";
+import type { ScaleLabels } from "@/lib/review-questions";
+import { SECTION_LABEL, type QSection } from "@/lib/review-question-bank";
 
-export type FormQuestion = { id: string; prompt: string };
+export type FormQuestion = {
+  id: string;
+  prompt: string;
+  section?: QSection | null;
+  scaleKind?: "level" | "agree";
+  countsInScore?: boolean;
+  /** behaviour hints shown under the question: score → what it looks like */
+  hints?: { score: string; text: string }[];
+};
 
-type ScaleState = { rating: Rating | null; comment: string; saved: boolean; ai: AiReviewAnalysis | null };
+type Choice = Rating | "na";
+
+type ScaleState = { rating: Choice | null; comment: string; saved: boolean; ai: AiReviewAnalysis | null };
 type TextState = { value: string; saved: boolean };
 
 export function ReviewForm({
@@ -19,6 +31,8 @@ export function ReviewForm({
   textQuestions,
   initialScale,
   initialText,
+  scaleLabels,
+  levelNote,
   alreadySubmitted,
   locked,
   onDemoSubmit,
@@ -26,13 +40,17 @@ export function ReviewForm({
   assignmentId: string;
   scaleQuestions: FormQuestion[];
   textQuestions: FormQuestion[];
-  initialScale: Record<string, { rating: Rating; comment: string | null; ai_analysis: AiReviewAnalysis | null }>;
+  initialScale: Record<string, { rating: Choice; comment: string | null; ai_analysis: AiReviewAnalysis | null }>;
   initialText: Record<string, string>;
+  /** scale wording from review_scale_labels (falls back to RATING_SCALE) */
+  scaleLabels?: ScaleLabels;
+  /** e.g. "Performance (PPM) · L2 Specialist" — the bar the role questions use */
+  levelNote?: string | null;
   alreadySubmitted: boolean;
   /** Cycle not in review, or "view as" — show answers read-only. */
   locked: boolean;
   /** demo walkthrough: nothing is saved; called with the answers on submit */
-  onDemoSubmit?: (answers: Record<string, { rating: Rating; comment: string }>, text: Record<string, string>) => void;
+  onDemoSubmit?: (answers: Record<string, { rating: Choice; comment: string }>, text: Record<string, string>) => void;
 }) {
   const [scale, setScale] = useState<Record<string, ScaleState>>(() => {
     const m: Record<string, ScaleState> = {};
@@ -52,7 +70,7 @@ export function ReviewForm({
   const [pendingSubmit, startSubmit] = useTransition();
   const readOnly = locked || done;
 
-  const rateQ = (qid: string, r: Rating) => setScale((p) => ({ ...p, [qid]: { ...p[qid], rating: r, saved: false, ai: null } }));
+  const rateQ = (qid: string, r: Choice) => setScale((p) => ({ ...p, [qid]: { ...p[qid], rating: r, saved: false, ai: null } }));
   const commentQ = (qid: string, v: string) => setScale((p) => ({ ...p, [qid]: { ...p[qid], comment: v, saved: false, ai: null } }));
   const textQ = (qid: string, v: string) => setText((p) => ({ ...p, [qid]: { value: v, saved: false } }));
 
@@ -69,11 +87,17 @@ export function ReviewForm({
     }
     try {
       setErr(null);
-      const r = await saveScaleAnswer(assignmentId, qid, row.rating, row.comment.trim() || null);
+      const r = await persist(qid, row);
       setScale((p) => ({ ...p, [qid]: { ...p[qid], saved: true, ai: r.ai } }));
     } catch (e) {
       setErr(e instanceof Error ? e.message : "บันทึกไม่สำเร็จ");
     }
+  }
+
+  function persist(qid: string, row: ScaleState) {
+    return row.rating === "na"
+      ? saveScaleAnswer(assignmentId, qid, null, null, true)
+      : saveScaleAnswer(assignmentId, qid, row.rating as Rating, row.comment.trim() || null);
   }
 
   async function saveTextRow(qid: string) {
@@ -92,7 +116,7 @@ export function ReviewForm({
 
   function handleSubmit() {
     if (onDemoSubmit) {
-      const answers: Record<string, { rating: Rating; comment: string }> = {};
+      const answers: Record<string, { rating: Choice; comment: string }> = {};
       for (const q of scaleQuestions) {
         const row = scale[q.id];
         if (row.rating !== null) answers[q.id] = { rating: row.rating, comment: row.comment.trim() };
@@ -110,7 +134,7 @@ export function ReviewForm({
         for (const q of scaleQuestions) {
           const row = scale[q.id];
           if (row.rating !== null && !row.saved) {
-            const r = await saveScaleAnswer(assignmentId, q.id, row.rating, row.comment.trim() || null);
+            const r = await persist(q.id, row);
             setScale((p) => ({ ...p, [q.id]: { ...p[q.id], saved: true, ai: r.ai } }));
           }
         }
@@ -130,6 +154,8 @@ export function ReviewForm({
   }
 
   const filled = Object.values(scale).filter((s) => s.rating !== null).length;
+  const levelScale = scaleLabels?.level ?? RATING_SCALE;
+  const agreeScale = scaleLabels?.agree ?? RATING_SCALE;
   const total = scaleQuestions.length;
 
   if (done) {
@@ -147,31 +173,44 @@ export function ReviewForm({
   return (
     <div className="space-y-4">
       <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4">
-        <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-primary">ระดับคะแนน — 1, 4, 5 ต้องใส่คำอธิบาย ไม่งั้นระบบนับเป็น 3</p>
+        <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-primary">ระดับคะแนน — 1, 4, 5 ต้องใส่เหตุผล ไม่งั้นระบบนับเป็น 3</p>
         <ul className="space-y-0.5 text-[11px] text-text-secondary">
-          {RATING_SCALE.map((r) => (
+          {levelScale.map((r) => (
             <li key={r.value}>
-              <strong className="text-foreground">{r.value}.</strong> {r.label_th}
-              {r.requires_comment && <span className="ml-1 font-bold text-orange-700">(ต้องมีคำอธิบาย)</span>}
+              <strong className="text-foreground">{r.value}. {r.label_th}</strong>
+              {r.hint_th && <span> — {r.hint_th}</span>}
             </li>
           ))}
+          <li>
+            <strong className="text-foreground">ไม่ได้เห็น</strong> — ไม่เคยเห็นพฤติกรรมนี้ ไม่นับเข้าคะแนน
+          </li>
         </ul>
+        {levelNote && (
+          <p className="mt-2 text-[11px] text-text-secondary">
+            คำถามงานตามตำแหน่งวัดเทียบกับ <strong className="text-foreground">{levelNote}</strong> — ทำได้ตามที่ระดับนี้ควรทำ = 3
+          </p>
+        )}
       </div>
 
       <div className="space-y-3">
-        {scaleQuestions.map((q, i) => (
-          <ScaleCard
-            key={q.id}
-            index={i + 1}
-            qid={q.id}
-            prompt={q.prompt}
-            state={scale[q.id]}
-            readOnly={readOnly}
-            onRate={(r) => rateQ(q.id, r)}
-            onComment={(v) => commentQ(q.id, v)}
-            onSave={() => saveScaleRow(q.id)}
-          />
-        ))}
+        {scaleQuestions.map((q, i) => {
+          const header = q.section && q.section !== scaleQuestions[i - 1]?.section ? SECTION_LABEL[q.section] : null;
+          return (
+            <div key={q.id} className="space-y-3">
+              {header && <p className="pt-2 text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">{header}</p>}
+              <ScaleCard
+                index={i + 1}
+                question={q}
+                labels={q.scaleKind === "agree" ? agreeScale : levelScale}
+                state={scale[q.id]}
+                readOnly={readOnly}
+                onRate={(r) => rateQ(q.id, r)}
+                onComment={(v) => commentQ(q.id, v)}
+                onSave={() => saveScaleRow(q.id)}
+              />
+            </div>
+          );
+        })}
       </div>
 
       {textQuestions.length > 0 && (
@@ -231,8 +270,8 @@ export function ReviewForm({
 
 function ScaleCard({
   index,
-  qid,
-  prompt,
+  question,
+  labels,
   state,
   readOnly,
   onRate,
@@ -240,26 +279,40 @@ function ScaleCard({
   onSave,
 }: {
   index: number;
-  qid: string;
-  prompt: string;
+  question: FormQuestion;
+  labels: { value: number; label_th: string }[];
   state: ScaleState;
   readOnly: boolean;
-  onRate: (r: Rating) => void;
+  onRate: (r: Choice) => void;
   onComment: (v: string) => void;
   onSave: () => void;
 }) {
-  const commentRequired = state.rating !== null && ratingRequiresComment(state.rating);
+  const qid = question.id;
+  const rated = state.rating !== null && state.rating !== "na" ? state.rating : null;
+  const commentRequired = rated !== null && ratingRequiresComment(rated);
   const commentBlank = state.comment.trim().length === 0;
-  const wouldDowngrade = state.rating !== null && computeEffectiveRating(state.rating, state.comment) !== state.rating;
+  const wouldDowngrade = rated !== null && computeEffectiveRating(rated, state.comment) !== rated;
+  const hints = question.hints ?? [];
 
   return (
     <div className="space-y-3 rounded-2xl border border-border bg-surface p-4">
       <h3 className="text-sm font-bold">
-        <span className="text-text-secondary">{index}.</span> {prompt}
+        <span className="text-text-secondary">{index}.</span> {question.prompt}
+        {question.countsInScore === false && <span className="ml-2 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">ไม่นับเข้าคะแนน</span>}
       </h3>
 
+      {hints.length > 0 && (
+        <ul className="space-y-0.5 rounded-lg bg-surface-muted px-3 py-2 text-[11px] text-text-secondary">
+          {hints.map((h) => (
+            <li key={h.score} className={rated !== null && String(rated) === h.score ? "font-bold text-primary" : ""}>
+              <strong className="text-foreground">ได้ {h.score}:</strong> {h.text}
+            </li>
+          ))}
+        </ul>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
-        {RATING_SCALE.map((r) => (
+        {labels.map((r) => (
           <label
             key={r.value}
             title={r.label_th}
@@ -267,14 +320,24 @@ function ScaleCard({
               state.rating === r.value ? "border-primary bg-primary/10 text-primary" : "border-border bg-background hover:border-primary/40"
             }`}
           >
-            <input type="radio" name={`q-${qid}`} value={r.value} checked={state.rating === r.value} disabled={readOnly} onChange={() => onRate(r.value)} className="sr-only" />
+            <input type="radio" name={`q-${qid}`} value={r.value} checked={state.rating === r.value} disabled={readOnly} onChange={() => onRate(r.value as Rating)} className="sr-only" />
             <div className="text-lg font-bold">{r.value}</div>
             <div className="hidden text-[9px] leading-tight text-text-secondary sm:block">{r.label_th}</div>
           </label>
         ))}
+        <label
+          title="ไม่เคยเห็นพฤติกรรมนี้ — ไม่นับเข้าคะแนน"
+          className={`block min-w-[56px] rounded-lg border border-dashed px-2 py-2 text-center transition-colors ${readOnly ? "cursor-default" : "cursor-pointer"} ${
+            state.rating === "na" ? "border-slate-500 bg-slate-100 text-slate-700" : "border-border bg-background text-text-secondary hover:border-slate-400"
+          }`}
+        >
+          <input type="radio" name={`q-${qid}`} value="na" checked={state.rating === "na"} disabled={readOnly} onChange={() => onRate("na")} className="sr-only" />
+          <div className="text-sm font-bold leading-7">–</div>
+          <div className="hidden text-[9px] leading-tight sm:block">ไม่ได้เห็น</div>
+        </label>
       </div>
 
-      <div>
+      {state.rating !== "na" && <div>
         <p className={`mb-1.5 text-[11px] font-bold ${commentRequired && commentBlank ? "text-orange-700" : "text-text-secondary"}`}>
           {commentRequired ? "เหตุผล (จำเป็นสำหรับคะแนนนี้ — ไม่งั้นระบบนับเป็น 3)" : "เหตุผลเพิ่มเติม (ไม่บังคับ)"}
         </p>
@@ -302,9 +365,9 @@ function ScaleCard({
             คะแนนจะถูกนับเป็น 3 เพราะคะแนนนี้ต้องมีคำอธิบาย
           </p>
         )}
-      </div>
+      </div>}
 
-      {state.saved && state.ai && !state.ai.skipped && state.rating !== null && <AiFeedbackCard analysis={state.ai} raterRating={state.rating} />}
+      {state.saved && state.ai && !state.ai.skipped && rated !== null && <AiFeedbackCard analysis={state.ai} raterRating={rated} />}
 
       {!readOnly && (
         <div className="flex items-center justify-end gap-2 text-xs">

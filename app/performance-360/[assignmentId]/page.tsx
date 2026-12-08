@@ -4,7 +4,9 @@ import { DemoNotice, Notice } from "@/components/perf-ui";
 import { ReviewForm, type FormQuestion } from "@/components/reviews/review-form";
 import { ReviewShell } from "@/components/reviews/shell";
 import { REVIEW_TYPE_LABEL_TH, formKeyFor, type Rating } from "@/lib/review-constants";
-import { getAssignment, getCycle, managesPeople, peopleByIds, requireViewer, roleLine } from "@/lib/review-360";
+import { anchorHints, formQuestions, scaleLabels, subjectProfile } from "@/lib/review-questions";
+import { familyLabel, levelLabel } from "@/lib/job-profile";
+import { getAssignment, getCycle, peopleByIds, requireViewer, roleLine } from "@/lib/review-360";
 import type { AiReviewAnalysis } from "@/lib/ai-review";
 
 export const metadata = { title: "แบบประเมิน · Performance 360" };
@@ -17,32 +19,37 @@ export default async function FillReviewPage(props: { params: Promise<{ assignme
   // Only the reviewer may open a form — 404 rather than leak that it exists.
   if (!a || a.reviewer_id !== viewer.employeeId) notFound();
 
-  const [cycle, people, manages] = await Promise.all([
+  const [cycle, people, profile, labels] = await Promise.all([
     getCycle(a.cycle_id),
     peopleByIds([a.subject_id]),
-    a.review_type === "self" ? managesPeople(a.subject_id) : Promise.resolve(false),
+    subjectProfile(a.subject_id),
+    scaleLabels(),
   ]);
   const subject = people.get(a.subject_id);
   if (!cycle || !subject) notFound();
 
-  const formKey = formKeyFor(a.review_type, manages);
+  const formKey = formKeyFor(a.review_type, profile.manages);
   const sql = getSql();
   const [questions, existing] = await Promise.all([
-    sql<{ id: string; question_type: "scale" | "text"; prompt_th: string }[]>`
-      SELECT id::text, question_type, prompt_th FROM review_questions
-      WHERE form_key = ${formKey} AND active ORDER BY sort_order`,
-    sql<{ question_id: string; rating: number | null; comment: string | null; text_answer: string | null; ai_analysis: AiReviewAnalysis | null }[]>`
-      SELECT question_id::text, rating, comment, text_answer, ai_analysis FROM review_answers WHERE assignment_id = ${assignmentId}`,
+    formQuestions(formKey, profile),
+    sql<{ question_id: string; rating: number | null; not_seen: boolean; comment: string | null; text_answer: string | null; ai_analysis: AiReviewAnalysis | null }[]>`
+      SELECT question_id::text, rating, not_seen, comment, text_answer, ai_analysis FROM review_answers WHERE assignment_id = ${assignmentId}`,
   ]);
 
-  const scaleQuestions: FormQuestion[] = questions.filter((q) => q.question_type === "scale").map((q) => ({ id: q.id, prompt: q.prompt_th }));
+  const scaleQuestions: FormQuestion[] = questions
+    .filter((q) => q.question_type === "scale")
+    .map((q) => ({ id: q.id, prompt: q.prompt_th, section: q.section, scaleKind: q.scale_kind, countsInScore: q.counts_in_score, hints: anchorHints(q, profile.level) }));
   const textQuestions: FormQuestion[] = questions.filter((q) => q.question_type === "text").map((q) => ({ id: q.id, prompt: q.prompt_th }));
-  const initialScale: Record<string, { rating: Rating; comment: string | null; ai_analysis: AiReviewAnalysis | null }> = {};
+  const initialScale: Record<string, { rating: Rating | "na"; comment: string | null; ai_analysis: AiReviewAnalysis | null }> = {};
   const initialText: Record<string, string> = {};
   for (const e of existing) {
     if (e.rating != null) initialScale[e.question_id] = { rating: e.rating as Rating, comment: e.comment, ai_analysis: e.ai_analysis?.skipped ? null : e.ai_analysis };
+    else if (e.not_seen) initialScale[e.question_id] = { rating: "na", comment: null, ai_analysis: null };
     else if (e.text_answer != null) initialText[e.question_id] = e.text_answer;
   }
+  const levelNote = profile.family && profile.family !== "management"
+    ? `${familyLabel(profile.family)} · ${levelLabel(profile.level)}`
+    : null;
 
   const submitted = !!a.submitted_at;
   const open = cycle.status === "active" && cycle.phase === "in_review";
@@ -69,6 +76,8 @@ export default async function FillReviewPage(props: { params: Promise<{ assignme
         textQuestions={textQuestions}
         initialScale={initialScale}
         initialText={initialText}
+        scaleLabels={labels}
+        levelNote={levelNote}
         alreadySubmitted={submitted}
         locked={locked}
       />

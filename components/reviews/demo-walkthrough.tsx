@@ -20,11 +20,16 @@ import {
   type ReviewFormKey,
   type ReviewType,
 } from "@/lib/review-constants";
+import { anchorHints, questionsForSubject, type QSection } from "@/lib/review-question-bank";
+import type { JobFamily, JobLevel } from "@/lib/job-profile";
+import type { ScaleLabels } from "@/lib/review-questions";
 
 export type DemoPerson = {
   id: number;
   name: string;
   job_title: string | null;
+  job_family?: string | null;
+  job_level?: JobLevel | null;
   team_id: string | null;
   team_name: string | null;
   supervisor_id: number | null;
@@ -32,9 +37,19 @@ export type DemoPerson = {
   passed_on: string | null;
   eligible: boolean;
 };
-export type DemoQuestion = { id: string; formKey: ReviewFormKey; type: "scale" | "text"; prompt: string };
+export type DemoQuestion = {
+  id: string;
+  formKey: ReviewFormKey;
+  type: "scale" | "text";
+  prompt: string;
+  section?: QSection | null;
+  job_family?: string | null;
+  scaleKind?: "level" | "agree";
+  countsInScore?: boolean;
+  anchors?: Record<string, string>;
+};
 
-type Answers = Record<string, { rating: Rating; comment: string }>;
+type Answers = Record<string, { rating: Rating | "na"; comment: string }>;
 type Texts = Record<string, string>;
 type Received = { reviewerId: number; type: ReviewType; formKey: ReviewFormKey; answers: Answers; texts: Texts; fromYou?: boolean };
 
@@ -104,6 +119,7 @@ export function DemoWalkthrough({
   meId,
   people,
   questions,
+  scaleLabels,
   cutoff,
   probationDays,
 }: {
@@ -111,6 +127,7 @@ export function DemoWalkthrough({
   meId: number;
   people: DemoPerson[];
   questions: DemoQuestion[];
+  scaleLabels?: ScaleLabels;
   cutoff: string;
   probationDays: number;
 }) {
@@ -133,11 +150,17 @@ export function DemoWalkthrough({
     return [...real, ...extra];
   }, [eligible, me, boss]);
 
-  const qsFor = (k: ReviewFormKey) => ({
-    scale: questions.filter((q) => q.formKey === k && q.type === "scale"),
-    text: questions.filter((q) => q.formKey === k && q.type === "text"),
-  });
   const myManages = reports.length > 0;
+  /** Questions this form shows for this subject: role questions by team, leadership only for people with reports. */
+  const qsFor = (k: ReviewFormKey, subjectId: number) => {
+    const p = byId.get(subjectId);
+    const manages = subjectId === me.id ? myManages : people.some((x) => x.supervisor_id === subjectId);
+    const rows = questionsForSubject(
+      questions.filter((q) => q.formKey === k).map((q) => ({ ...q, form_key: q.formKey, section: q.section ?? null, job_family: q.job_family ?? null })),
+      { family: (p?.job_family ?? null) as JobFamily | null, level: p?.job_level ?? null, manages },
+    );
+    return { scale: rows.filter((q) => q.type === "scale"), text: rows.filter((q) => q.type === "text"), level: p?.job_level ?? null };
+  };
 
   // ---- Simulated ClickUp: shared tasks per pair (same team works together more). The last report is "new" with
   // a single collaborator, so the manager has to fill the gap.
@@ -204,7 +227,7 @@ export function DemoWalkthrough({
   const received: Received[] = useMemo(() => {
     const out: Received[] = [];
     const add = (reviewerId: number, type: ReviewType, formKey: ReviewFormKey) => {
-      const q = qsFor(formKey);
+      const q = qsFor(formKey, me.id);
       out.push({ reviewerId, type, formKey, ...simulateAnswers(reviewerId * 1009 + me.id, q.scale, q.text) });
     };
     if (boss) add(boss.id, "downward", "downward");
@@ -380,6 +403,7 @@ export function DemoWalkthrough({
           forms={forms}
           byId={byId}
           qsFor={qsFor}
+          scaleLabels={scaleLabels}
           done={myForms}
           onDone={(key, v) => setMyForms((p) => ({ ...p, [key]: v }))}
         />
@@ -412,20 +436,30 @@ function FormsStep({
   forms,
   byId,
   qsFor,
+  scaleLabels,
   done,
   onDone,
 }: {
   forms: { key: string; type: ReviewType; formKey: ReviewFormKey; subjectId: number; note?: string }[];
   byId: Map<number, DemoPerson>;
-  qsFor: (k: ReviewFormKey) => { scale: DemoQuestion[]; text: DemoQuestion[] };
+  qsFor: (k: ReviewFormKey, subjectId: number) => { scale: DemoQuestion[]; text: DemoQuestion[]; level: JobLevel | null };
+  scaleLabels?: ScaleLabels;
   done: Record<string, { answers: Answers; texts: Texts }>;
   onDone: (key: string, v: { answers: Answers; texts: Texts }) => void;
 }) {
   const [open, setOpen] = useState<string>(forms[0]?.key ?? "");
   const [prefill, setPrefill] = useState<Record<string, number>>({});
   const f = forms.find((x) => x.key === open);
-  const q = f ? qsFor(f.formKey) : null;
-  const toFQ = (xs: DemoQuestion[]): FormQuestion[] => xs.map((x) => ({ id: x.id, prompt: x.prompt }));
+  const q = f ? qsFor(f.formKey, f.subjectId) : null;
+  const toFQ = (xs: DemoQuestion[]): FormQuestion[] =>
+    xs.map((x) => ({
+      id: x.id,
+      prompt: x.prompt,
+      section: x.section ?? null,
+      scaleKind: x.scaleKind,
+      countsInScore: x.countsInScore,
+      hints: anchorHints({ section: x.section ?? null, anchors: x.anchors ?? null }, q?.level ?? null),
+    }));
   const seed = prefill[open];
   const sim = f && q && seed ? simulateAnswers(seed, q.scale, q.text) : null;
 
@@ -467,6 +501,7 @@ function FormsStep({
             textQuestions={toFQ(q.text)}
             initialScale={Object.fromEntries(Object.entries(done[f.key]?.answers ?? sim?.answers ?? {}).map(([k, v]) => [k, { rating: v.rating, comment: v.comment || null, ai_analysis: null }]))}
             initialText={done[f.key]?.texts ?? sim?.texts ?? {}}
+            scaleLabels={scaleLabels}
             alreadySubmitted={!!done[f.key]}
             locked={false}
             onDemoSubmit={(answers, texts) => onDone(f.key, { answers, texts })}
@@ -485,7 +520,7 @@ function ReceivedStep({ received, byId, questions }: { received: Received[]; byI
       <p className="text-xs text-text-secondary">ตัวจริงพนักงานจะไม่เห็นชื่อผู้ประเมิน — หน้านี้แสดงเพื่อ demo เท่านั้น · คะแนนที่ขีดฆ่า = ให้ 1/4/5 แต่ไม่เขียนเหตุผล ระบบนับเป็น 3</p>
       <div className="space-y-2">
         {received.map((r, i) => {
-          const vals = Object.values(r.answers);
+          const vals = Object.values(r.answers).flatMap((v) => (v.rating === "na" ? [] : [{ rating: v.rating, comment: v.comment }]));
           const eff = vals.map((v) => computeEffectiveRating(v.rating, v.comment));
           const downgraded = vals.filter((v) => computeEffectiveRating(v.rating, v.comment) !== v.rating).length;
           return (
@@ -503,7 +538,7 @@ function ReceivedStep({ received, byId, questions }: { received: Received[]; byI
               {open === i && (
                 <ul className="space-y-1 border-t border-border px-3 py-2 text-[11px]">
                   {Object.entries(r.answers).map(([qid, a]) => {
-                    const e = computeEffectiveRating(a.rating, a.comment);
+                    const e = a.rating === "na" ? "ไม่ได้เห็น" : computeEffectiveRating(a.rating, a.comment);
                     return (
                       <li key={qid} className="flex gap-2">
                         <span className="w-10 shrink-0 font-bold tabular-nums">
@@ -541,7 +576,12 @@ type Result = ReturnType<typeof computeResult>;
 
 /** Mirror of _recompute_cycle_summaries: boss 60 · reports+peers pooled 30 · self 10, missing groups re-weighted. */
 function computeResult(received: Received[], questions: DemoQuestion[]) {
-  const base = received.flatMap((r) => Object.entries(r.answers).map(([qid, a]) => ({ type: r.type, qid, er: computeEffectiveRating(a.rating, a.comment) })));
+  const counts = new Map(questions.map((q) => [q.id, q.countsInScore !== false]));
+  const base = received.flatMap((r) =>
+    Object.entries(r.answers).flatMap(([qid, a]) =>
+      a.rating === "na" || counts.get(qid) === false ? [] : [{ type: r.type, qid, er: computeEffectiveRating(a.rating, a.comment) }],
+    ),
+  );
   const groupOf = (t: ReviewType) => (t === "self" ? "self" : t === "downward" ? "boss" : "others") as keyof typeof REVIEW_WEIGHT_GROUPS;
   const groups = (Object.keys(REVIEW_WEIGHT_GROUPS) as (keyof typeof REVIEW_WEIGHT_GROUPS)[]).map((g) => ({
     g,

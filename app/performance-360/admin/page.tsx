@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CheckCircle2, FileText, FlaskConical, XCircle } from "lucide-react";
+import { CheckCircle2, FileText, FlaskConical, ListChecks, XCircle } from "lucide-react";
 import { clickupStatus } from "@/lib/clickup";
 import { getSql } from "@/lib/pg";
 import { aiReviewConfigured } from "@/lib/ai-review";
@@ -45,6 +45,15 @@ export default async function ReviewAdminPage() {
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-bold">Demo จำลองรอบประเมิน (Pangpond)</span>
           <span className="block text-xs text-text-secondary">เดินทุกขั้นตอนด้วยข้อมูลจำลอง — ไม่บันทึกอะไรลงระบบ</span>
+        </span>
+      </Link>
+      <Link href="/performance-360/admin/questions" className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 transition-colors hover:border-primary/40">
+        <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <ListChecks size={18} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-bold">คำถามและสเกล</span>
+          <span className="block text-xs text-text-secondary">ตรวจและแก้คำถาม คำอธิบายคะแนน และทีม/ระดับของแต่ละคน</span>
         </span>
       </Link>
       {cu.ok ? (

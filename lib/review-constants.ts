@@ -45,11 +45,11 @@ export type RatingLevel = {
 };
 
 export const RATING_SCALE: RatingLevel[] = [
-  { value: 1, label_th: "ทำผิดบ่อย · ยังไม่แก้ไข", label_en: "Repeated mistakes, uncorrected", hint_th: "ต้องอธิบายเหตุผลที่กดคะแนนต่ำ ไม่งั้นระบบจะปรับเป็น 3", requires_comment: true },
-  { value: 2, label_th: "ทำผิดบ่อย · แก้ไขแล้ว", label_en: "Repeated mistakes, corrected", hint_th: "แสดงว่ายอมรับ feedback และปรับปรุงตัวได้", requires_comment: false },
-  { value: 3, label_th: "ครบตามหน้าที่", label_en: "Meets responsibilities per JD", hint_th: "ทำหน้าที่ครบถ้วนตาม Job Description ที่ได้รับ", requires_comment: false },
-  { value: 4, label_th: "สร้างผลลัพธ์ระดับทีม", label_en: "Creates team-level impact", hint_th: "ต้องอธิบายผลลัพธ์ที่ทีมได้ประโยชน์ ไม่งั้นระบบจะปรับเป็น 3", requires_comment: true },
-  { value: 5, label_th: "สร้างผลลัพธ์ระดับองค์กร", label_en: "Creates org-level impact", hint_th: "ต้องอธิบายผลลัพธ์ที่ทั้งองค์กรได้ประโยชน์ ไม่งั้นระบบจะปรับเป็น 3", requires_comment: true },
+  { value: 1, label_th: "ต่ำกว่าความคาดหวังมาก", label_en: "Well below expectations", hint_th: "ต้องมีคนตามหรือแก้ให้บ่อย กระทบทีมหรือลูกค้า", requires_comment: true },
+  { value: 2, label_th: "ยังไม่สม่ำเสมอ", label_en: "Inconsistent", hint_th: "ทำได้บางครั้ง ยังต้องมีคนช่วยหรือเตือน", requires_comment: false },
+  { value: 3, label_th: "ตามความคาดหวัง", label_en: "Meets expectations", hint_th: "ทำได้ตามมาตรฐานของระดับตำแหน่งอย่างสม่ำเสมอ (= ดี)", requires_comment: false },
+  { value: 4, label_th: "เกินความคาดหวัง", label_en: "Exceeds expectations", hint_th: "เกินมาตรฐานของระดับตัวเองบ่อยครั้ง", requires_comment: true },
+  { value: 5, label_th: "เป็นแบบอย่าง", label_en: "Role model", hint_th: "ทำได้เหนือระดับตำแหน่งอย่างสม่ำเสมอ คนอื่นเอาไปใช้ต่อ", requires_comment: true },
 ];
 
 export function ratingRequiresComment(rating: number): boolean {
@@ -91,9 +91,9 @@ export const REVIEW_TYPE_COLOR: Record<ReviewType, string> = {
 export const REVIEW_WEIGHT_GROUPS = { boss: 0.6, others: 0.3, self: 0.1 } as const;
 
 export function scoreTier(score: number): string {
-  if (score >= 4.5) return "Outstanding · สร้างผลลัพธ์ระดับองค์กร";
-  if (score >= 3.5) return "Exceeds expectations · เกินเกณฑ์";
-  if (score >= 2.5) return "Meets expectations · ครบตามหน้าที่";
-  if (score >= 1.5) return "Below expectations · ต่ำกว่าเกณฑ์";
-  return "Needs improvement · ต้องปรับปรุง";
+  if (score >= 4.5) return "Outstanding · เป็นแบบอย่าง";
+  if (score >= 3.5) return "Exceeds expectations · เกินความคาดหวัง";
+  if (score >= 2.5) return "Meets expectations · ตามความคาดหวัง";
+  if (score >= 1.5) return "Below expectations · ยังไม่สม่ำเสมอ";
+  return "Needs improvement · ต่ำกว่าความคาดหวังมาก";
 }
