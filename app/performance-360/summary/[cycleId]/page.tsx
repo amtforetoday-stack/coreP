@@ -1,7 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { getSession } from "@/lib/auth";
+import { getViewer } from "@/lib/demo";
+import { SCORE_WEIGHTS } from "@/lib/review-test";
 import {
   getCycleById,
   getSummaryForCycle,
@@ -16,7 +17,7 @@ export default async function ReviewSummaryPage(props: {
 }) {
   const { cycleId } = await props.params;
 
-  const session = await getSession();
+  const session = await getViewer();
   if (!session) redirect("/login");
 
   const employeeId = session.employeeId;
@@ -78,6 +79,28 @@ export default async function ReviewSummaryPage(props: {
             </p>
             <p className="text-xs text-text-secondary mt-1">จาก 5.00</p>
           </div>
+
+          {/* Score groups with their weights (lib/review-test.ts) */}
+          {summary.per_competency && Object.keys(summary.per_competency).length > 0 && (
+            <div className="bg-surface border border-border rounded-2xl p-5 space-y-3">
+              <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">
+                คิดคะแนนรวมจาก
+              </h2>
+              {SCORE_WEIGHTS.map((g) => {
+                const v = summary.per_competency[g.key];
+                return (
+                  <div key={g.key} className="flex items-center gap-3">
+                    <span className="text-sm flex-1">{g.label} <span className="text-text-secondary">· {Math.round(g.weight * 100)}%</span></span>
+                    <div className="flex-1 bg-background rounded-full h-2 overflow-hidden">
+                      <div className="h-full bg-primary rounded-full" style={{ width: `${v === undefined ? 0 : (Number(v) / 5) * 100}%` }} />
+                    </div>
+                    <span className="text-sm font-bold w-16 text-right">{v === undefined ? "ไม่มี" : Number(v).toFixed(2)}</span>
+                  </div>
+                );
+              })}
+              <p className="text-[11px] text-text-secondary">กลุ่มที่ไม่มีคนประเมิน น้ำหนักจะแบ่งให้กลุ่มอื่นตามสัดส่วน</p>
+            </div>
+          )}
 
           {/* Per review type */}
           {summary.per_review_type && Object.keys(summary.per_review_type).length > 0 && (

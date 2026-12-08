@@ -13,8 +13,7 @@ import {
 } from "lucide-react";
 import { getViewer } from "@/lib/demo";
 import {
-  getActiveCycle,
-  checkEligibility,
+    checkEligibility,
   getMyAssignments,
   getSubjectsByIds,
   getMyPeerSelections,
@@ -28,6 +27,7 @@ import { REVIEW_TYPE_LABEL_TH, type ReviewType } from "@/lib/review-utils";
 import { PeerPickerV2Client } from "@/components/reviews/peer-picker-v2-client";
 import { EnvelopeOnboarding } from "@/components/reviews/envelope-onboarding";
 import { getTeam } from "@/lib/teams";
+import { cycleFor, participantIds } from "@/lib/review-test";
 
 export const metadata = { title: "Performance 360 · ForeToday" };
 
@@ -51,11 +51,11 @@ export default async function ReviewsPage() {
   }
 
   type SummaryRow = { cycle_id: string; overall_score: number | null; computed_at: Date; cycle_name: string; cycle_end_date: string };
-  let cycle: Awaited<ReturnType<typeof getActiveCycle>> = null;
+  let cycle: Awaited<ReturnType<typeof cycleFor>> = null;
   let closedSummaries: SummaryRow[] = [];
   try {
     const [c, s] = await Promise.all([
-      getActiveCycle(),
+      cycleFor(employeeId),
       getClosedSummariesForEmployee(employeeId),
     ]);
     cycle = c;
@@ -86,7 +86,7 @@ export default async function ReviewsPage() {
     );
   }
 
-  const eligible = await checkEligibility(employeeId, cycle.id).catch(() => false);
+  const eligible = cycle.is_test ? true : await checkEligibility(employeeId, cycle.id).catch(() => false);
 
   if (!eligible) {
     return (
@@ -107,12 +107,15 @@ export default async function ReviewsPage() {
 
   // ── peer_pick phase ───────────────────────────────────────────────────────
   if (cycle.phase === "peer_pick") {
-    const [allPeers, myPicks, myInfo] = await Promise.all([
+    const members = cycle.is_test ? new Set(await participantIds(cycle.id)) : null;
+    const [allPeersRaw, myPicks, myInfo] = await Promise.all([
       getAllEligibleEmployees(cycle.id),
       getMyPeerSelections(cycle.id, employeeId, "employee_pick"),
       getEmployeeById(employeeId),
     ]);
 
+    // test round: only its participants can be picked
+    const allPeers = members ? allPeersRaw.filter((e) => members.has(e.id)) : allPeersRaw;
     const peerPool = allPeers.filter((e) => e.id !== employeeId);
     const myPickIds = myPicks.map((p) => p.peer_id);
     const myTeamId = myInfo?.team_id ?? null;
@@ -125,7 +128,7 @@ export default async function ReviewsPage() {
             myEmployeeId={employeeId}
             myTeamId={myTeamId}
             myTeamName={myTeamId ? getTeam(myTeamId)?.name ?? myTeamId : null}
-            demo={!!session.demoOf}
+            demo={!!session.demoOf && !cycle.is_test}
             candidates={peerPool.map((e) => ({
               id: e.id,
               name: e.name,
@@ -143,7 +146,7 @@ export default async function ReviewsPage() {
   // ── peer_curate phase ─────────────────────────────────────────────────────
   if (cycle.phase === "peer_curate") {
     const reports = await getDirectReports(employeeId);
-    const isAdmin = session.role === "admin";
+    const isAdmin = session.role === "admin" || (cycle.is_test && session.realRole === "admin" && !session.demoOf);
     const showCurate = reports.length > 0 || isAdmin;
 
     return (
@@ -289,6 +292,7 @@ function Shell({
     probation_cutoff_date: string | null;
     start_date: string;
     end_date: string;
+    is_test?: boolean;
   };
 }) {
   return (
@@ -304,6 +308,9 @@ function Shell({
           <div className="mt-3 inline-flex flex-wrap items-center gap-2 px-3 py-2 bg-surface border border-border rounded-xl text-xs">
             <CalendarClock size={13} className="text-primary" />
             <strong>{cycle.name}</strong>
+            {cycle.is_test && (
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-full">รอบทดสอบ</span>
+            )}
             {cycle.phase && (
               <span className="text-[10px] font-bold uppercase tracking-wider text-primary bg-primary/10 px-1.5 py-0.5 rounded-full">
                 {cycle.phase.replace(/_/g, " ")}

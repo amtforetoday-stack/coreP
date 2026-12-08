@@ -60,7 +60,7 @@ export async function getActiveCycle(): Promise<ReviewCycleRow | null> {
     select id, name, status, phase, probation_cutoff_date,
            start_date::text, end_date::text, notes
     from review_cycles
-    where status = 'active'
+    where status = 'active' and not coalesce(is_test, false)
     order by start_date desc
     limit 1
   `;

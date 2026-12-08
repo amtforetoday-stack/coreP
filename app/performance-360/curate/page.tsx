@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { getSession } from "@/lib/auth";
+import { getViewer } from "@/lib/demo";
+import { cycleFor, participantIds } from "@/lib/review-test";
 import {
-  getActiveCycle,
   getDirectReports,
   getMyPeerSelections,
   getSubjectsByIds,
@@ -13,13 +13,13 @@ import { CurateClient } from "@/components/reviews/curate-client";
 export const metadata = { title: "Manager Curation · ForeToday" };
 
 export default async function CuratePage() {
-  const session = await getSession();
+  const session = await getViewer();
   if (!session) redirect("/login");
 
   const employeeId = session.employeeId;
   if (!employeeId) redirect("/performance-360");
 
-  const cycle = await getActiveCycle();
+  const cycle = await cycleFor(employeeId);
   if (!cycle || cycle.phase !== "peer_curate") {
     return (
       <div className="max-w-2xl space-y-6">
@@ -34,11 +34,14 @@ export default async function CuratePage() {
   }
 
   // Get direct reports (or all employees if admin)
-  const reports = session.role === "admin"
-    ? [] // Admin sees all — handled in CurateClient via a different query
-    : await getDirectReports(employeeId);
+  // test round: the real admin (not in view-as) curates every participant; otherwise your own direct reports
+  const members = cycle.is_test ? new Set(await participantIds(cycle.id)) : null;
+  const adminAll = !!members && session.realRole === "admin" && !session.demoOf;
+  const reports = adminAll
+    ? await getSubjectsByIds([...members!])
+    : (await getDirectReports(employeeId)).filter((r) => !members || members.has(r.id));
 
-  if (reports.length === 0 && session.role !== "admin") {
+  if (reports.length === 0) {
     return (
       <div className="max-w-2xl space-y-6">
         <Link href="/performance-360" className="inline-flex items-center gap-1.5 text-sm text-text-secondary hover:text-text">

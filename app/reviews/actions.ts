@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/auth";
+import { getViewer } from "@/lib/demo";
+import { canActFor, getCycleWithTest } from "@/lib/review-test";
 import {
   upsertAnswer,
   submitAssignment,
@@ -15,23 +16,25 @@ export async function saveAnswer(params: {
   rating: number | null;
   comment: string | null;
 }): Promise<void> {
-  const session = await getSession();
-  if (!session) throw new Error("Not authenticated");
+  const viewer = await getViewer();
+  if (!viewer) throw new Error("Not authenticated");
 
   const assignment = await getAssignmentById(params.assignmentId);
   if (!assignment) throw new Error("Assignment not found");
-  if (assignment.reviewer_id !== session.employeeId) throw new Error("Forbidden");
+  const cycle = await getCycleWithTest(assignment.cycle_id);
+  if (!cycle || !canActFor(viewer, assignment.reviewer_id, cycle)) throw new Error("Forbidden");
 
   await upsertAnswer(params);
 }
 
 export async function submitReview(assignmentId: string): Promise<void> {
-  const session = await getSession();
-  if (!session) throw new Error("Not authenticated");
+  const viewer = await getViewer();
+  if (!viewer) throw new Error("Not authenticated");
 
   const assignment = await getAssignmentById(assignmentId);
   if (!assignment) throw new Error("Assignment not found");
-  if (assignment.reviewer_id !== session.employeeId) throw new Error("Forbidden");
+  const cycle = await getCycleWithTest(assignment.cycle_id);
+  if (!cycle || !canActFor(viewer, assignment.reviewer_id, cycle)) throw new Error("Forbidden");
 
   await submitAssignment(assignmentId);
   revalidatePath("/performance-360");
@@ -43,16 +46,17 @@ export async function savePeerPicks(
   subjectId: number,
   peerIds: number[],
 ): Promise<void> {
-  const session = await getSession();
-  if (!session?.employeeId) throw new Error("Not authenticated");
-  if (session.employeeId !== subjectId) throw new Error("Forbidden");
+  const viewer = await getViewer();
+  if (!viewer?.employeeId) throw new Error("Not authenticated");
+  const cycle = await getCycleWithTest(cycleId);
+  if (!cycle || !canActFor(viewer, subjectId, cycle)) throw new Error("Forbidden");
 
   await upsertPeerSelection({
     cycleId,
     subjectId,
     peerIds,
     source: "employee_pick",
-    createdBy: session.employeeId,
+    createdBy: viewer.employeeId,
   });
 
   revalidatePath("/performance-360");
@@ -63,15 +67,18 @@ export async function saveManagerPeerPicks(
   subjectId: number,
   peerIds: number[],
 ): Promise<void> {
-  const session = await getSession();
-  if (!session?.employeeId) throw new Error("Not authenticated");
+  const viewer = await getViewer();
+  if (!viewer?.employeeId) throw new Error("Not authenticated");
+  const cycle = await getCycleWithTest(cycleId);
+  if (!cycle) throw new Error("Not found");
+  if (viewer.demoOf && !cycle.is_test) throw new Error("Forbidden");
 
   await upsertPeerSelection({
     cycleId,
     subjectId,
     peerIds,
     source: "manager_pick",
-    createdBy: session.employeeId,
+    createdBy: viewer.employeeId,
   });
 
   revalidatePath("/performance-360/curate");

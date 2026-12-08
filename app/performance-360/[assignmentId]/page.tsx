@@ -1,7 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { getSession } from "@/lib/auth";
+import { getViewer } from "@/lib/demo";
+import { canActFor, getCycleWithTest } from "@/lib/review-test";
 import {
   getAssignmentById,
   getEmployeeById,
@@ -20,12 +21,13 @@ export default async function FillReviewPage(props: {
 }) {
   const { assignmentId } = await props.params;
 
-  const session = await getSession();
+  const session = await getViewer();
   if (!session) redirect("/login");
 
   const assignment = await getAssignmentById(assignmentId);
   if (!assignment) notFound();
-  if (assignment.reviewer_id !== session.employeeId) notFound();
+  const testInfo = await getCycleWithTest(assignment.cycle_id);
+  if (!testInfo || !canActFor(session, assignment.reviewer_id, testInfo)) notFound();
 
   const [subject, cycle, reports] = await Promise.all([
     getEmployeeById(assignment.subject_id),
