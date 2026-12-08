@@ -9,7 +9,7 @@ const RULES = [
   {
     icon: <Users size={16} className="text-primary" />,
     title: "เลือก 5 คนที่คุณทำงานด้วย",
-    desc: "สูงสุด 3 คนจากทีมเดียวกัน และอีก 2 คนจากทีมอื่น",
+    desc: "จากทีมตัวเองได้ไม่เกิน 3 คน ที่เหลือเลือกจากทีมอื่น",
   },
   {
     icon: <Shield size={16} className="text-primary" />,
@@ -39,18 +39,17 @@ export function EnvelopeOnboarding({
 }) {
   const storageKey = `rules_seen_${cycleId}`;
   const [phase, setPhase] = useState<Phase>("done"); // start done until hydrated
-  const [mounted, setMounted] = useState(false);
-
   useEffect(() => {
-    setMounted(true);
-    const seen = localStorage.getItem(storageKey);
-    if (!seen) {
-      setPhase("envelope");
-      // auto-open envelope after 600ms
-      const t1 = setTimeout(() => setPhase("open"), 600);
-      const t2 = setTimeout(() => setPhase("rules"), 1500);
-      return () => { clearTimeout(t1); clearTimeout(t2); };
-    }
+    if (localStorage.getItem(storageKey)) return;
+    // First visit for this cycle: show the envelope, then auto-open it.
+    const t0 = setTimeout(() => setPhase("envelope"), 0);
+    const t1 = setTimeout(() => setPhase("open"), 600);
+    const t2 = setTimeout(() => setPhase("rules"), 1500);
+    return () => {
+      clearTimeout(t0);
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
   }, [storageKey]);
 
   function accept() {
@@ -58,7 +57,7 @@ export function EnvelopeOnboarding({
     setPhase("done");
   }
 
-  if (!mounted || phase === "done") {
+  if (phase === "done") {
     return <>{children}</>;
   }
 

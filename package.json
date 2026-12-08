@@ -11,6 +11,7 @@
     "migrate": "tsx scripts/migrate-to-supabase.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.110.0",
     "@types/bcryptjs": "^2.4.6",
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^12.9.0",

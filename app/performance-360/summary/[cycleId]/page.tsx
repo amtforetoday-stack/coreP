@@ -1,137 +1,190 @@
-import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
-import { getViewer } from "@/lib/demo";
-import { SCORE_WEIGHTS } from "@/lib/review-test";
-import {
-  getCycleById,
-  getSummaryForCycle,
-  getEmployeeById,
-} from "@/lib/review-db";
-import { REVIEW_TYPE_LABEL_TH, type ReviewType } from "@/lib/review-utils";
+import { notFound } from "next/navigation";
+import { ArrowLeft, Download, Users } from "lucide-react";
+import { getSql } from "@/lib/pg";
+import { DemoNotice, Notice } from "@/components/perf-ui";
+import { ReviewShell } from "@/components/reviews/shell";
+import { SummaryCard, type SummaryCompetency } from "@/components/reviews/summary-card";
+import { AnswerCalibration, type CalibrationEdit, type CalibrationItem } from "@/components/reviews/answer-calibration";
+import { flagAnswer } from "@/lib/review-heuristics";
+import type { ReviewType } from "@/lib/review-constants";
+import type { AiReviewAnalysis } from "@/lib/ai-review";
+import { getCycle, isLeadership, peopleByIds, requireViewer, roleLine } from "@/lib/review-360";
 
-export const metadata = { title: "ผลการประเมิน · ForeToday" };
+export const metadata = { title: "ผลการประเมิน · Performance 360" };
+export const dynamic = "force-dynamic";
 
-export default async function ReviewSummaryPage(props: {
-  params: Promise<{ cycleId: string }>;
-}) {
+/**
+ * Results of a closed cycle — leadership only (admin + executive).
+ *   no ?subject → everyone's overall score + CSV exports
+ *   ?subject=id → that person's card + per-answer calibration (score override)
+ */
+export default async function SummaryPage(props: { params: Promise<{ cycleId: string }>; searchParams: Promise<{ subject?: string }> }) {
   const { cycleId } = await props.params;
-
-  const session = await getViewer();
-  if (!session) redirect("/login");
-
-  const employeeId = session.employeeId;
-  if (!employeeId) notFound();
-
-  const [cycle, summary, employee] = await Promise.all([
-    getCycleById(cycleId),
-    getSummaryForCycle(cycleId, employeeId),
-    getEmployeeById(employeeId),
-  ]);
-
+  const { subject: subjectParam } = await props.searchParams;
+  const viewer = await requireViewer();
+  const cycle = await getCycle(cycleId);
   if (!cycle) notFound();
 
-  if (cycle.status !== "closed" && session.role !== "admin") {
-    return (
-      <div className="max-w-2xl space-y-6">
-        <Link href="/performance-360" className="inline-flex items-center gap-1.5 text-sm text-text-secondary hover:text-text">
-          <ArrowLeft size={14} /> กลับ
-        </Link>
-        <div className="bg-surface border border-border rounded-2xl p-10 text-center">
-          <p className="font-bold text-lg mb-2">ยังไม่เปิดผล</p>
-          <p className="text-sm text-text-secondary">ผลจะแสดงเมื่อ cycle ปิดแล้ว</p>
+  const shell = (children: React.ReactNode) => (
+    <ReviewShell title={`ผลการประเมิน · ${cycle.name}`} subtitle={`${cycle.start_date} → ${cycle.end_date}`} back={{ href: "/performance-360", label: "กลับไป Performance 360" }} wide>
+      <DemoNotice demoOf={viewer.demoOf} email={viewer.email} />
+      {children}
+    </ReviewShell>
+  );
+
+  if (cycle.status !== "closed") return shell(<Notice tone="warn">ผลสรุปจะพร้อมหลังปิดรอบนี้แล้วเท่านั้น</Notice>);
+  // Results are for leadership only — everyone else gets a neutral message.
+  if (!isLeadership(viewer)) return shell(<Notice tone="warn">ผลการประเมินอยู่ระหว่างประมวลผล — HR จะแจ้งให้ทราบเมื่อพร้อม 🙏</Notice>);
+
+  const sql = getSql();
+
+  if (!subjectParam) {
+    const summaries = await sql<{ subject_id: number; overall_score: number | null }[]>`
+      SELECT subject_id::int, overall_score::float8 FROM review_summaries WHERE cycle_id = ${cycleId}`;
+    const people = await peopleByIds(summaries.map((s) => s.subject_id));
+    const rows = summaries.map((s) => ({ ...s, emp: people.get(s.subject_id) })).sort((a, b) => (b.overall_score ?? 0) - (a.overall_score ?? 0));
+    const btn = "inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-bold transition-colors hover:border-primary/60";
+    return shell(
+      <div className="overflow-hidden rounded-2xl border border-border bg-surface">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
+          <h2 className="inline-flex items-center gap-2 text-sm font-bold">
+            <Users size={16} className="text-primary" />
+            คะแนนรวมทุกคนในรอบนี้ ({rows.length})
+          </h2>
+          <div className="flex items-center gap-2">
+            <a href={`/performance-360/summary/${cycleId}/export?scope=summary`} download className={btn}>
+              <Download size={13} /> โหลดสรุปรายคน
+            </a>
+            <a href={`/performance-360/summary/${cycleId}/export?scope=answers`} download className={btn}>
+              <Download size={13} /> โหลดคำตอบรายข้อ
+            </a>
+          </div>
         </div>
-      </div>
+        {rows.length === 0 ? (
+          <p className="p-6 text-center text-sm text-text-secondary">
+            ยังไม่มีผลสรุป — ลองกด <strong>คำนวณใหม่</strong> ในหน้าจัดการรอบประเมิน
+          </p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {rows.map((r) => (
+              <li key={r.subject_id}>
+                <Link href={`/performance-360/summary/${cycleId}?subject=${r.subject_id}`} className="flex items-center gap-3 p-3 transition-colors hover:bg-background">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold">{r.emp?.name ?? "Unknown"}</p>
+                    <p className="truncate text-[11px] text-text-secondary">{roleLine(r.emp)}</p>
+                  </div>
+                  <div className="shrink-0 text-lg font-bold tabular-nums text-primary">{r.overall_score != null ? r.overall_score.toFixed(2) : "—"}</div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>,
     );
   }
 
-  return (
-    <div className="max-w-2xl space-y-6">
-      <Link href="/performance-360" className="inline-flex items-center gap-1.5 text-sm text-text-secondary hover:text-text">
-        <ArrowLeft size={14} /> กลับ
-      </Link>
+  const subjectId = Number(subjectParam);
+  if (!Number.isInteger(subjectId)) notFound();
+  const [summary] = await sql<{ overall_score: number | null; per_competency: Record<string, number>; per_review_type: Partial<Record<ReviewType, number>> }[]>`
+    SELECT overall_score::float8, per_competency, per_review_type FROM review_summaries WHERE cycle_id = ${cycleId} AND subject_id = ${subjectId}`;
+  const subject = (await peopleByIds([subjectId])).get(subjectId);
+  if (!subject) notFound();
 
-      <header>
-        <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary mb-1">
-          ผลการประเมิน
-        </div>
-        <h1 className="font-display text-2xl font-medium tracking-tight">
-          {cycle.name}
-        </h1>
-        <p className="text-text-secondary text-sm">{employee?.name ?? "—"}</p>
-      </header>
+  const backToList = (
+    <Link href={`/performance-360/summary/${cycleId}`} className="inline-flex items-center gap-1.5 text-sm text-text-secondary hover:text-foreground">
+      <ArrowLeft size={13} /> รายชื่อทุกคน
+    </Link>
+  );
+  if (!summary) {
+    return shell(
+      <>
+        {backToList}
+        <Notice tone="warn">
+          ยังไม่มีผลสรุปสำหรับ <strong>{subject.name}</strong> — อาจเพราะไม่มีใครส่งแบบประเมินให้คนนี้เลย
+        </Notice>
+      </>,
+    );
+  }
 
-      {!summary ? (
-        <div className="bg-surface border border-border rounded-2xl p-10 text-center">
-          <p className="text-sm text-text-secondary">ยังไม่มีสรุปผลสำหรับรอบนี้</p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {/* Overall score */}
-          <div className="bg-surface border border-border rounded-2xl p-6 text-center">
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary mb-2">
-              คะแนนรวม
-            </p>
-            <p className="text-5xl font-bold text-primary">
-              {summary.overall_score != null
-                ? Number(summary.overall_score).toFixed(2)
-                : "—"}
-            </p>
-            <p className="text-xs text-text-secondary mt-1">จาก 5.00</p>
-          </div>
+  const asgs = await sql<{ id: string; review_type: ReviewType; reviewer_id: number }[]>`
+    SELECT id::text, review_type::text, reviewer_id::int FROM review_assignments
+    WHERE cycle_id = ${cycleId} AND subject_id = ${subjectId} AND submitted_at IS NOT NULL`;
+  const asgById = new Map(asgs.map((a) => [a.id, a]));
+  const submittedByType: Partial<Record<ReviewType, number>> = {};
+  for (const a of asgs) submittedByType[a.review_type] = (submittedByType[a.review_type] ?? 0) + 1;
 
-          {/* Score groups with their weights (lib/review-test.ts) */}
-          {summary.per_competency && Object.keys(summary.per_competency).length > 0 && (
-            <div className="bg-surface border border-border rounded-2xl p-5 space-y-3">
-              <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">
-                คิดคะแนนรวมจาก
-              </h2>
-              {SCORE_WEIGHTS.map((g) => {
-                const v = summary.per_competency[g.key];
-                return (
-                  <div key={g.key} className="flex items-center gap-3">
-                    <span className="text-sm flex-1">{g.label} <span className="text-text-secondary">· {Math.round(g.weight * 100)}%</span></span>
-                    <div className="flex-1 bg-background rounded-full h-2 overflow-hidden">
-                      <div className="h-full bg-primary rounded-full" style={{ width: `${v === undefined ? 0 : (Number(v) / 5) * 100}%` }} />
-                    </div>
-                    <span className="text-sm font-bold w-16 text-right">{v === undefined ? "ไม่มี" : Number(v).toFixed(2)}</span>
-                  </div>
-                );
-              })}
-              <p className="text-[11px] text-text-secondary">กลุ่มที่ไม่มีคนประเมิน น้ำหนักจะแบ่งให้กลุ่มอื่นตามสัดส่วน</p>
-            </div>
-          )}
+  const answers = asgs.length
+    ? await sql<{ id: string; assignment_id: string; question_id: string; rating: number; comment: string | null; override_rating: number | null; override_reason: string | null; ai_analysis: AiReviewAnalysis | null }[]>`
+        SELECT id::text, assignment_id::text, question_id::text, rating, comment, override_rating, override_reason, ai_analysis
+        FROM review_answers WHERE assignment_id = ANY(${asgs.map((a) => a.id)}::uuid[]) AND rating IS NOT NULL`
+    : [];
+  const history = answers.length
+    ? await sql<{ answer_id: string; old_rating: number | null; new_rating: number | null; reason: string | null; changed_by: number | null; changed_at: string }[]>`
+        SELECT answer_id::text, old_rating, new_rating, reason, changed_by::int, changed_at::text FROM review_answer_overrides
+        WHERE answer_id = ANY(${answers.map((a) => a.id)}::uuid[]) ORDER BY changed_at`
+    : [];
 
-          {/* Per review type */}
-          {summary.per_review_type && Object.keys(summary.per_review_type).length > 0 && (
-            <div className="bg-surface border border-border rounded-2xl p-5 space-y-3">
-              <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">
-                คะแนนแยกตาม lens
-              </h2>
-              {Object.entries(summary.per_review_type).map(([type, score]) => (
-                <div key={type} className="flex items-center gap-3">
-                  <span className="text-sm flex-1">
-                    {REVIEW_TYPE_LABEL_TH[type as ReviewType] ?? type}
-                  </span>
-                  <div className="flex-1 bg-background rounded-full h-2 overflow-hidden">
-                    <div
-                      className="h-full bg-primary rounded-full"
-                      style={{ width: `${(Number(score) / 5) * 100}%` }}
-                    />
-                  </div>
-                  <span className="text-sm font-bold w-10 text-right">
-                    {Number(score).toFixed(2)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
+  const qIds = [...new Set([...Object.keys(summary.per_competency ?? {}), ...answers.map((a) => a.question_id)])];
+  const questions = qIds.length
+    ? await sql<{ id: string; prompt_th: string; sort_order: number; form_key: string }[]>`
+        SELECT id::text, prompt_th, sort_order, form_key FROM review_questions WHERE id = ANY(${qIds}::uuid[])`
+    : [];
+  const qById = new Map(questions.map((q) => [q.id, q]));
+  const qSort = (id: string) => qById.get(id)?.sort_order ?? 999;
 
-          <p className="text-xs text-text-secondary text-center">
-            คำนวณเมื่อ {new Date(summary.computed_at).toLocaleDateString("th-TH")}
-          </p>
-        </div>
-      )}
-    </div>
+  const perCompetency: SummaryCompetency[] = Object.entries(summary.per_competency ?? {})
+    .map(([id, score]) => ({ id, name: qById.get(id)?.prompt_th ?? id, name_th: null, score: Number(score) }))
+    .sort((a, b) => qSort(a.id) - qSort(b.id) || a.name.localeCompare(b.name, "th"));
+
+  const names = await peopleByIds([...asgs.map((a) => a.reviewer_id), ...history.map((h) => h.changed_by ?? 0)]);
+  const nameOf = (id: number | null | undefined) => (id ? names.get(id)?.name : null) ?? "—";
+  const fmt = (iso: string) => new Date(iso).toLocaleString("th-TH", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" });
+  const histBy = new Map<string, CalibrationEdit[]>();
+  for (const h of history) {
+    histBy.set(h.answer_id, [...(histBy.get(h.answer_id) ?? []), { from: h.old_rating, to: h.new_rating, by: nameOf(h.changed_by), at: fmt(h.changed_at), reason: h.reason }]);
+  }
+
+  const items: CalibrationItem[] = answers
+    .map((a) => {
+      const meta = asgById.get(a.assignment_id);
+      const ai = a.ai_analysis && !a.ai_analysis.skipped ? a.ai_analysis : null;
+      const flag = ai ? null : flagAnswer(a.rating, a.comment);
+      return {
+        sort: qSort(a.question_id),
+        item: {
+          answerId: a.id,
+          reviewer: nameOf(meta?.reviewer_id),
+          type: meta?.review_type ?? "peer",
+          prompt: qById.get(a.question_id)?.prompt_th ?? "",
+          rating: a.rating,
+          overrideRating: a.override_rating,
+          overrideReason: a.override_reason,
+          comment: a.comment,
+          aiSuggested: ai ? ai.suggested_rating : null,
+          aiAppropriate: ai ? ai.is_appropriate : null,
+          aiReasoning: ai ? ai.reasoning : null,
+          flagSeverity: flag?.severity ?? null,
+          flagReason: flag?.reason ?? null,
+          history: histBy.get(a.id) ?? [],
+        } satisfies CalibrationItem,
+      };
+    })
+    .sort((x, y) => x.sort - y.sort)
+    .map((x) => x.item);
+
+  return shell(
+    <>
+      {backToList}
+      <SummaryCard
+        subjectName={subject.name}
+        subjectRole={roleLine(subject)}
+        overallScore={summary.overall_score}
+        perCompetency={perCompetency}
+        perReviewType={summary.per_review_type ?? {}}
+        submittedByType={submittedByType}
+      />
+      {viewer.demoOf ? <Notice>โหมดดูแทน — ปรับคะแนนรายข้อไม่ได้</Notice> : <AnswerCalibration cycleId={cycleId} items={items} />}
+    </>,
   );
 }

@@ -80,7 +80,7 @@ const NAV: NavItem[] = [
       {
         title: "Performance 360",
         items: [
-          { href: "/admin/cycles", label: "Review Cycles", icon: ClipboardCheck },
+          { href: "/performance-360/admin", label: "Review Cycles", icon: ClipboardCheck },
         ],
       },
     ],
@@ -92,6 +92,7 @@ const SUB_ROLES: Record<string, Role[]> = {
   "/employees": ["admin", "executive"],
   "/targets": ["admin", "executive"],
   "/kpi-quarter": ["admin", "executive"],
+  "/performance-360/admin": ["admin"],
 };
 
 function isActive(item: NavItem, pathname: string) {
@@ -160,7 +161,12 @@ export function TopNav({ session, viewAs }: { session: SessionPayload | null; vi
     };
   }, []);
 
-  useEffect(() => setMenuOpen(false), [pathname]);
+  // Close the menu on navigation (state reset during render — no effect needed).
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
+    setMenuOpen(false);
+  }
 
   return (
     <header className="cp-top">

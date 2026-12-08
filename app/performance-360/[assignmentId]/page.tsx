@@ -1,117 +1,77 @@
-import { notFound, redirect } from "next/navigation";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
-import { getViewer } from "@/lib/demo";
-import { canActFor, getCycleWithTest } from "@/lib/review-test";
-import {
-  getAssignmentById,
-  getEmployeeById,
-  getCycleById,
-  getQuestionsForFormKey,
-  getAnswersForAssignment,
-  getDirectReports,
-} from "@/lib/review-db";
-import { REVIEW_TYPE_LABEL_TH, formKeyFor } from "@/lib/review-utils";
-import { ReviewFormClient } from "@/components/reviews/review-form-client";
+import { notFound } from "next/navigation";
+import { getSql } from "@/lib/pg";
+import { DemoNotice, Notice } from "@/components/perf-ui";
+import { ReviewForm, type FormQuestion } from "@/components/reviews/review-form";
+import { ReviewShell } from "@/components/reviews/shell";
+import { REVIEW_TYPE_LABEL_TH, formKeyFor, type Rating } from "@/lib/review-constants";
+import { getAssignment, getCycle, managesPeople, peopleByIds, requireViewer, roleLine } from "@/lib/review-360";
+import type { AiReviewAnalysis } from "@/lib/ai-review";
 
-export const metadata = { title: "กรอกแบบประเมิน · ForeToday" };
+export const metadata = { title: "แบบประเมิน · Performance 360" };
+export const dynamic = "force-dynamic";
 
-export default async function FillReviewPage(props: {
-  params: Promise<{ assignmentId: string }>;
-}) {
+export default async function FillReviewPage(props: { params: Promise<{ assignmentId: string }> }) {
   const { assignmentId } = await props.params;
+  const viewer = await requireViewer();
+  const a = await getAssignment(assignmentId);
+  // Only the reviewer may open a form — 404 rather than leak that it exists.
+  if (!a || a.reviewer_id !== viewer.employeeId) notFound();
 
-  const session = await getViewer();
-  if (!session) redirect("/login");
-
-  const assignment = await getAssignmentById(assignmentId);
-  if (!assignment) notFound();
-  const testInfo = await getCycleWithTest(assignment.cycle_id);
-  if (!testInfo || !canActFor(session, assignment.reviewer_id, testInfo)) notFound();
-
-  const [subject, cycle, reports] = await Promise.all([
-    getEmployeeById(assignment.subject_id),
-    getCycleById(assignment.cycle_id),
-    getDirectReports(assignment.subject_id),
+  const [cycle, people, manages] = await Promise.all([
+    getCycle(a.cycle_id),
+    peopleByIds([a.subject_id]),
+    a.review_type === "self" ? managesPeople(a.subject_id) : Promise.resolve(false),
   ]);
+  const subject = people.get(a.subject_id);
+  if (!cycle || !subject) notFound();
 
-  if (!subject || !cycle) notFound();
-
-  const formKey = formKeyFor(assignment.review_type, reports.length > 0);
-
+  const formKey = formKeyFor(a.review_type, manages);
+  const sql = getSql();
   const [questions, existing] = await Promise.all([
-    getQuestionsForFormKey(formKey),
-    getAnswersForAssignment(assignmentId),
+    sql<{ id: string; question_type: "scale" | "text"; prompt_th: string }[]>`
+      SELECT id::text, question_type, prompt_th FROM review_questions
+      WHERE form_key = ${formKey} AND active ORDER BY sort_order`,
+    sql<{ question_id: string; rating: number | null; comment: string | null; text_answer: string | null; ai_analysis: AiReviewAnalysis | null }[]>`
+      SELECT question_id::text, rating, comment, text_answer, ai_analysis FROM review_answers WHERE assignment_id = ${assignmentId}`,
   ]);
 
-  const answerMap = new Map(
-    existing.map((a) => [a.question_id, { rating: a.rating, comment: a.comment }]),
-  );
+  const scaleQuestions: FormQuestion[] = questions.filter((q) => q.question_type === "scale").map((q) => ({ id: q.id, prompt: q.prompt_th }));
+  const textQuestions: FormQuestion[] = questions.filter((q) => q.question_type === "text").map((q) => ({ id: q.id, prompt: q.prompt_th }));
+  const initialScale: Record<string, { rating: Rating; comment: string | null; ai_analysis: AiReviewAnalysis | null }> = {};
+  const initialText: Record<string, string> = {};
+  for (const e of existing) {
+    if (e.rating != null) initialScale[e.question_id] = { rating: e.rating as Rating, comment: e.comment, ai_analysis: e.ai_analysis?.skipped ? null : e.ai_analysis };
+    else if (e.text_answer != null) initialText[e.question_id] = e.text_answer;
+  }
 
-  const scaleQuestions = questions
-    .filter((q) => q.question_type === "scale")
-    .map((q) => ({
-      id: q.id,
-      prompt: q.prompt_th,
-      initialRating: answerMap.get(q.id)?.rating ?? null,
-      initialComment: answerMap.get(q.id)?.comment ?? null,
-    }));
-
-  const textQuestions = questions
-    .filter((q) => q.question_type === "text")
-    .map((q) => ({
-      id: q.id,
-      prompt: q.prompt_th,
-      initialComment: answerMap.get(q.id)?.comment ?? null,
-    }));
-
-  const isSubmitted = !!assignment.submitted_at;
-  const cycleOpen = cycle.status === "active" && cycle.phase === "in_review";
+  const submitted = !!a.submitted_at;
+  const open = cycle.status === "active" && cycle.phase === "in_review";
+  const locked = !open || !!viewer.demoOf;
 
   return (
-    <div className="space-y-6 max-w-2xl">
-      <Link
-        href="/performance-360"
-        className="inline-flex items-center gap-1.5 text-sm text-text-secondary hover:text-text transition-colors"
-      >
-        <ArrowLeft size={14} />
-        กลับ
-      </Link>
-
-      <header>
-        <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary mb-1">
-          {REVIEW_TYPE_LABEL_TH[assignment.review_type]}
-        </div>
-        <h1 className="font-display text-2xl font-medium tracking-tight">
-          {subject.name}
-        </h1>
-        {subject.job_title && (
-          <p className="text-text-secondary text-sm mt-0.5">{subject.job_title}</p>
-        )}
-        <div className="flex flex-wrap gap-2 mt-2 text-xs text-text-secondary">
-          <span>{cycle.name}</span>
-          {isSubmitted && (
-            <span className="font-bold text-green-700 bg-green-50 px-1.5 py-0.5 rounded-full">
-              Submitted
-            </span>
-          )}
-        </div>
-      </header>
-
-      {isSubmitted && !cycleOpen ? (
-        <div className="bg-surface border border-border rounded-2xl p-6 text-center space-y-2">
-          <p className="text-sm font-bold">แบบประเมินนี้ submit แล้ว</p>
-          <p className="text-xs text-text-secondary">ไม่สามารถแก้ไขได้หลัง submit</p>
-        </div>
-      ) : (
-        <ReviewFormClient
-          assignmentId={assignmentId}
-          scaleQuestions={scaleQuestions}
-          textQuestions={textQuestions}
-          isSubmitted={isSubmitted}
-          cycleOpen={cycleOpen}
-        />
-      )}
-    </div>
+    <ReviewShell
+      title={a.review_type === "self" ? "ประเมินตัวเอง" : subject.name}
+      subtitle={
+        <span className="inline-flex flex-wrap items-center gap-2">
+          {a.review_type !== "self" && <span>{roleLine(subject)}</span>}
+          <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">{REVIEW_TYPE_LABEL_TH[a.review_type]}</span>
+          <span className="text-[11px]">· {cycle.name}</span>
+        </span>
+      }
+      back={{ href: "/performance-360", label: "กลับไปหน้ารายการ" }}
+    >
+      <DemoNotice demoOf={viewer.demoOf} email={viewer.email} />
+      {!open && !submitted && <Notice tone="warn">รอบนี้ไม่ได้อยู่ในขั้นกำลังประเมิน — แก้ไขไม่ได้ตอนนี้</Notice>}
+      {viewer.demoOf && !submitted && <Notice tone="warn">โหมดดูแทน — ดูคำตอบได้อย่างเดียว</Notice>}
+      <ReviewForm
+        assignmentId={a.id}
+        scaleQuestions={scaleQuestions}
+        textQuestions={textQuestions}
+        initialScale={initialScale}
+        initialText={initialText}
+        alreadySubmitted={submitted}
+        locked={locked}
+      />
+    </ReviewShell>
   );
 }

@@ -1,400 +1,310 @@
-import { redirect } from "next/navigation";
 import Link from "next/link";
-import {
-  ArrowUpRight,
-  CalendarClock,
-  CheckCircle2,
-  ChevronRight,
-  ClipboardCheck,
-  Clock,
-  History as HistoryIcon,
-  Info,
-  UserPlus,
-} from "lucide-react";
-import { getViewer } from "@/lib/demo";
-import {
-    checkEligibility,
-  getMyAssignments,
-  getSubjectsByIds,
-  getMyPeerSelections,
-  getClosedSummariesForEmployee,
-  getAllEligibleEmployees,
-  getDirectReports,
-  getEmployeeById,
-  getEmployeeByEmail,
-} from "@/lib/review-db";
-import { REVIEW_TYPE_LABEL_TH, type ReviewType } from "@/lib/review-utils";
-import { PeerPickerV2Client } from "@/components/reviews/peer-picker-v2-client";
+import { ArrowUpRight, BarChart3, CalendarClock, CheckCircle2, ChevronRight, ClipboardCheck, Clock, History as HistoryIcon, Info, Settings2, Sparkles, UserPlus } from "lucide-react";
+import { getSql } from "@/lib/pg";
+import { DemoNotice } from "@/components/perf-ui";
+import { PeerPicker, type PeerCandidate } from "@/components/reviews/peer-picker";
 import { EnvelopeOnboarding } from "@/components/reviews/envelope-onboarding";
-import { getTeam } from "@/lib/teams";
-import { cycleFor, participantIds } from "@/lib/review-test";
+import { Avatar, EmptyCard, ReviewShell } from "@/components/reviews/shell";
+import { REVIEW_TYPE_LABEL_TH, type ReviewType } from "@/lib/review-constants";
+import { eligiblePeople, getActiveCycle, isEligible, isLeadership, peopleByIds, requireViewer, roleLine, type CycleRow } from "@/lib/review-360";
 
 export const metadata = { title: "Performance 360 · ForeToday" };
+export const dynamic = "force-dynamic";
 
-export default async function ReviewsPage() {
-  // view-as (demo) shows the page as that person, like the rest of the site
-  const session = await getViewer();
-  if (!session) redirect("/login");
+const TITLE = "Performance 360";
+const SUBTITLE = "ประเมิน 360° ทุกครึ่งปี — ตัวเอง · เพื่อนร่วมงาน · หัวหน้า · ลูกน้อง";
 
-  let employeeId = session.employeeId;
-  if (!employeeId) {
-    // JWT may predate the employeeId field — look up by email as fallback
-    const empByEmail = await getEmployeeByEmail(session.email);
-    if (!empByEmail) {
-      return (
-        <Shell>
-          <EmptyCard message="ไม่พบข้อมูลพนักงานของคุณในระบบ กรุณาติดต่อ HR" />
-        </Shell>
-      );
-    }
-    employeeId = empByEmail.id;
-  }
+export default async function Performance360Page() {
+  const viewer = await requireViewer();
+  const me = viewer.employeeId;
+  const leadership = isLeadership(viewer);
+  const admin = viewer.role === "admin" && !viewer.demoOf;
+  const cycle = await getActiveCycle();
 
-  type SummaryRow = { cycle_id: string; overall_score: number | null; computed_at: Date; cycle_name: string; cycle_end_date: string };
-  let cycle: Awaited<ReturnType<typeof cycleFor>> = null;
-  let closedSummaries: SummaryRow[] = [];
-  try {
-    const [c, s] = await Promise.all([
-      cycleFor(employeeId),
-      getClosedSummariesForEmployee(employeeId),
-    ]);
-    cycle = c;
-    closedSummaries = Array.from(s);
-  } catch {
-    // DB tables not yet migrated — show setup message
-    return (
-      <Shell>
-        <EmptyCard
-          icon={<CalendarClock size={32} />}
-          title="ระบบกำลังเตรียมพร้อม"
-          message="ฐานข้อมูล Review ยังไม่ได้ติดตั้ง กรุณาแจ้ง Admin เพื่อ run migration"
-        />
-      </Shell>
-    );
-  }
+  const top = (
+    <>
+      <DemoNotice demoOf={viewer.demoOf} email={viewer.email} />
+      {admin && <AdminLinks inReview={cycle?.phase === "in_review"} />}
+    </>
+  );
+  const bottom = leadership ? <ResultsCard employeeId={me} /> : null;
 
   if (!cycle) {
     return (
-      <Shell>
-        <PastSummariesList closedSummaries={closedSummaries} />
-        <EmptyCard
-          icon={<CalendarClock size={32} />}
-          title="ยังไม่มี review cycle เปิดใช้งาน"
-          message="เมื่อ HR เปิด cycle ใหม่ คุณจะเห็นรายการที่นี่"
-        />
-      </Shell>
+      <ReviewShell title={TITLE} subtitle={SUBTITLE}>
+        {top}
+        <EmptyCard icon={<CalendarClock size={32} />} title="ยังไม่มีรอบประเมินที่เปิดอยู่" message="เมื่อ HR เปิดรอบใหม่ คุณจะเห็นรายการที่นี่" />
+        {bottom}
+      </ReviewShell>
     );
   }
 
-  const eligible = cycle.is_test ? true : await checkEligibility(employeeId, cycle.id).catch(() => false);
-
-  if (!eligible) {
+  if (!(await isEligible(me, cycle.id))) {
     return (
-      <Shell cycle={cycle}>
+      <ReviewShell title={TITLE} subtitle={SUBTITLE} cycle={cycle}>
+        {top}
         <EmptyCard
           icon={<Info size={32} />}
           title="ยังไม่เข้าเกณฑ์รอบนี้"
           message={
             <>
-              รอบ <strong>{cycle.name}</strong> รับเฉพาะคนที่ผ่านทดลองงานก่อน{" "}
-              <strong>{cycle.probation_cutoff_date ?? "—"}</strong>. คุณจะเข้าร่วมรอบถัดไปแทน
+              รอบ <strong>{cycle.name}</strong> รับเฉพาะคนที่ผ่านทดลองงานภายใน <strong>{cycle.probation_cutoff_date ?? "—"}</strong> — คุณจะเข้าร่วมรอบถัดไป
             </>
           }
         />
-      </Shell>
+        {bottom}
+      </ReviewShell>
     );
   }
 
-  // ── peer_pick phase ───────────────────────────────────────────────────────
-  if (cycle.phase === "peer_pick") {
-    const members = cycle.is_test ? new Set(await participantIds(cycle.id)) : null;
-    const [allPeersRaw, myPicks, myInfo] = await Promise.all([
-      getAllEligibleEmployees(cycle.id),
-      getMyPeerSelections(cycle.id, employeeId, "employee_pick"),
-      getEmployeeById(employeeId),
-    ]);
-
-    // test round: only its participants can be picked
-    const allPeers = members ? allPeersRaw.filter((e) => members.has(e.id)) : allPeersRaw;
-    const peerPool = allPeers.filter((e) => e.id !== employeeId);
-    const myPickIds = myPicks.map((p) => p.peer_id);
-    const myTeamId = myInfo?.team_id ?? null;
-
-    return (
-      <Shell cycle={cycle}>
-        <EnvelopeOnboarding cycleId={cycle.id} cycleName={cycle.name}>
-          <PeerPickerV2Client
-            cycleId={cycle.id}
-            myEmployeeId={employeeId}
-            myTeamId={myTeamId}
-            myTeamName={myTeamId ? getTeam(myTeamId)?.name ?? myTeamId : null}
-            demo={!!session.demoOf && !cycle.is_test}
-            candidates={peerPool.map((e) => ({
-              id: e.id,
-              name: e.name,
-              job_title: e.job_title,
-              team_id: e.team_id,
-              team_name: e.team_name ?? (e.team_id ? getTeam(e.team_id)?.name ?? null : null),
-            }))}
-            initialPicks={myPickIds}
-          />
-        </EnvelopeOnboarding>
-      </Shell>
-    );
-  }
-
-  // ── peer_curate phase ─────────────────────────────────────────────────────
-  if (cycle.phase === "peer_curate") {
-    const reports = await getDirectReports(employeeId);
-    const isAdmin = session.role === "admin" || (cycle.is_test && session.realRole === "admin" && !session.demoOf);
-    const showCurate = reports.length > 0 || isAdmin;
-
-    return (
-      <Shell cycle={cycle}>
-        {showCurate && (
-          <div className="bg-primary/5 border border-primary/20 rounded-2xl p-5 space-y-2">
-            <p className="text-sm font-bold">
-              {isAdmin ? "คุณคัดชื่อ peer ได้ทั้งบริษัท (Admin)" : "คุณมีลูกน้องที่ต้องคัดชื่อ peer"}
-            </p>
-            <p className="text-xs text-text-secondary">
-              {isAdmin
-                ? "ในฐานะ Admin คุณคัด peer ได้ให้ใครก็ได้ในบริษัท"
-                : `รอบนี้คุณเป็นหัวหน้าให้ ${reports.length} คน — กดปุ่มด้านล่างเพื่อคัดจาก 5 → 3`}
-            </p>
-            <Link
-              href="/performance-360/curate"
-              className="inline-flex items-center gap-1.5 bg-primary text-white font-bold py-2 px-4 rounded-lg hover:bg-primary/80 text-xs"
-            >
-              <UserPlus size={13} />
-              ไปที่ Manager curation
-            </Link>
-          </div>
-        )}
-        <EmptyCard
-          icon={<Clock size={32} />}
-          title="รอ manager คัดรายชื่อ peer"
-          message="Peer picks ของคุณส่งไปแล้ว — หัวหน้ากำลังคัดเลือก 3 จาก 5 คน"
-        />
-      </Shell>
-    );
-  }
-
-  // ── in_review phase ───────────────────────────────────────────────────────
-  if (cycle.phase === "in_review") {
-    const assignments = await getMyAssignments(cycle.id, employeeId);
-
-    if (assignments.length === 0) {
-      return (
-        <Shell cycle={cycle}>
-          <EmptyCard
-            icon={<ClipboardCheck size={32} />}
-            title="ยังไม่มีสิ่งที่ต้องประเมิน"
-            message="Cycle นี้ไม่มี assignments ที่ผูกกับคุณ — ถ้าผิดพลาดแจ้ง HR"
-          />
-        </Shell>
-      );
-    }
-
-    const subjectIds = [...new Set(assignments.map((a) => a.subject_id))];
-    const subjects = await getSubjectsByIds(subjectIds);
-    const subjectMap = new Map(subjects.map((s) => [s.id, s]));
-
-    const pending = assignments.filter((a) => !a.submitted_at);
-    const done = assignments.filter((a) => a.submitted_at);
-
-    const byType: Record<ReviewType, typeof assignments> = {
-      self:     assignments.filter((a) => a.review_type === "self"),
-      peer:     assignments.filter((a) => a.review_type === "peer"),
-      upward:   assignments.filter((a) => a.review_type === "upward"),
-      downward: assignments.filter((a) => a.review_type === "downward"),
-    };
-
-    return (
-      <Shell cycle={cycle}>
-        <div className="flex items-center gap-3 flex-wrap bg-primary/5 border border-primary/20 rounded-2xl px-4 py-3">
-          <CheckCircle2 size={18} className="text-primary shrink-0" />
-          <p className="text-sm">
-            <strong>{done.length}</strong> submitted ·{" "}
-            <strong>{pending.length}</strong> pending · รวม {assignments.length}
-          </p>
-        </div>
-
-        <div className="space-y-4">
-          {(["self", "downward", "upward", "peer"] as ReviewType[]).map((t) =>
-            byType[t].length === 0 ? null : (
-              <section key={t} className="space-y-2">
-                <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">
-                  {REVIEW_TYPE_LABEL_TH[t]} ({byType[t].length})
-                </h2>
-                <ul className="space-y-2">
-                  {byType[t].map((a) => {
-                    const subj = subjectMap.get(a.subject_id);
-                    const submitted = !!a.submitted_at;
-                    return (
-                      <li key={a.id}>
-                        <Link
-                          href={`/performance-360/${a.id}`}
-                          className="flex items-center gap-3 bg-surface border border-border rounded-xl p-3 hover:border-primary/40 transition-colors"
-                        >
-                          <div className="w-9 h-9 rounded-full bg-background border border-border flex items-center justify-center shrink-0">
-                            <span className="text-xs font-bold text-text-secondary">
-                              {(subj?.name ?? "?")[0].toUpperCase()}
-                            </span>
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-bold truncate">
-                              {subj?.name ?? "Unknown"}
-                            </p>
-                            <p className="text-[11px] text-text-secondary truncate">
-                              {subj?.job_title ?? "—"}
-                            </p>
-                          </div>
-                          {submitted ? (
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-green-700 bg-green-50 px-1.5 py-0.5 rounded-full shrink-0">
-                              Submitted
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-orange-700 bg-orange-50 px-1.5 py-0.5 rounded-full shrink-0">
-                              Pending
-                            </span>
-                          )}
-                          <ChevronRight size={14} className="text-text-secondary shrink-0" />
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ),
-          )}
-        </div>
-      </Shell>
-    );
-  }
+  let body: React.ReactNode;
+  if (cycle.phase === "peer_pick") body = await PeerPickPhase({ cycle, me, demo: !!viewer.demoOf });
+  else if (cycle.phase === "peer_curate") body = await PeerCuratePhase({ cycle, me, leadership });
+  else if (cycle.phase === "in_review") body = await InReviewPhase({ cycle, me });
+  else body = <EmptyCard message="ไม่พบสถานะรอบที่ตรงกัน" />;
 
   return (
-    <Shell cycle={cycle}>
-      <EmptyCard message="ไม่พบสถานะ cycle ที่ตรงกัน" />
-    </Shell>
+    <ReviewShell title={TITLE} subtitle={SUBTITLE} cycle={cycle}>
+      {top}
+      {body}
+      {bottom}
+    </ReviewShell>
   );
 }
 
-// ── Layout helpers ────────────────────────────────────────────────────────────
+// ---------------------------------------------------------------------------
+// peer_pick
+// ---------------------------------------------------------------------------
+async function PeerPickPhase({ cycle, me, demo }: { cycle: CycleRow; me: number; demo: boolean }) {
+  const sql = getSql();
+  const picks = await sql<{ subject_id: number; peer_id: number; auto_matched: boolean }[]>`
+    SELECT subject_id::int, peer_id::int, auto_matched FROM peer_selections
+    WHERE cycle_id = ${cycle.id} AND source = 'employee_pick'`;
 
-function Shell({
-  children,
-  cycle,
-}: {
-  children: React.ReactNode;
-  cycle?: {
-    name: string;
-    phase: string | null;
-    probation_cutoff_date: string | null;
-    start_date: string;
-    end_date: string;
-    is_test?: boolean;
-  };
-}) {
-  return (
-    <div className="space-y-6 max-w-2xl mx-auto w-full">
-      <header>
-        <h1 className="font-display text-2xl sm:text-3xl font-medium tracking-tight mb-1">
-          Performance 360
-        </h1>
-        <p className="text-text-secondary text-sm">
-          Semi-annual 360° review — self · peer · upward · downward
+  const autoMine = picks.filter((p) => p.subject_id === me && p.auto_matched);
+  if (autoMine.length > 0) {
+    const people = await peopleByIds(autoMine.map((p) => p.peer_id));
+    const matched = [...people.values()].sort((a, b) => a.name.localeCompare(b.name, "th"));
+    return (
+      <div className="space-y-4 rounded-2xl border border-border bg-surface p-6">
+        <div className="flex items-center gap-2">
+          <Sparkles size={18} className="text-primary" />
+          <h2 className="text-lg font-bold">ระบบจับ peer ให้คุณแล้ว</h2>
+        </div>
+        <p className="text-xs leading-relaxed text-text-secondary">
+          จากข้อมูลการทำงานร่วมกัน ระบบเลือก {matched.length} คนนี้ไว้เป็นผู้ประเมินคุณ — คุณไม่ต้องเลือกเอง หัวหน้าจะคัดให้เหลือ 3 คนในขั้นถัดไป
         </p>
-        {cycle && (
-          <div className="mt-3 inline-flex flex-wrap items-center gap-2 px-3 py-2 bg-surface border border-border rounded-xl text-xs">
-            <CalendarClock size={13} className="text-primary" />
-            <strong>{cycle.name}</strong>
-            {cycle.is_test && (
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-full">รอบทดสอบ</span>
-            )}
-            {cycle.phase && (
-              <span className="text-[10px] font-bold uppercase tracking-wider text-primary bg-primary/10 px-1.5 py-0.5 rounded-full">
-                {cycle.phase.replace(/_/g, " ")}
-              </span>
-            )}
-            <span className="text-text-secondary">
-              · {cycle.start_date} → {cycle.end_date}
-            </span>
-          </div>
-        )}
-      </header>
-      {children}
+        <ul className="space-y-2">
+          {matched.map((m) => (
+            <li key={m.id} className="flex items-center gap-3 rounded-xl border border-border bg-background p-3">
+              <Avatar name={m.name} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold">{m.name}</p>
+                <p className="truncate text-[11px] text-text-secondary">{roleLine(m)}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+
+  const pool = (await eligiblePeople(cycle.id)).filter((p) => p.id !== me);
+  const countBy = new Map<number, number>();
+  for (const p of picks) countBy.set(p.peer_id, (countBy.get(p.peer_id) ?? 0) + 1);
+  const myPicks = picks.filter((p) => p.subject_id === me).map((p) => p.peer_id);
+  const mine = (await peopleByIds([me])).get(me);
+  const candidates: PeerCandidate[] = pool.map((p) => ({
+    id: p.id,
+    name: p.name,
+    job_title: p.job_title,
+    team_id: p.team_id,
+    team_name: p.team_name,
+    pick_count: countBy.get(p.id) ?? 0,
+  }));
+
+  return (
+    <EnvelopeOnboarding cycleId={cycle.id} cycleName={cycle.name}>
+      <PeerPicker
+        cycleId={cycle.id}
+        myEmployeeId={me}
+        myTeamId={mine?.team_id ?? null}
+        myTeamName={mine?.team_name ?? null}
+        demo={demo}
+        candidates={candidates}
+        initialPicks={myPicks}
+      />
+    </EnvelopeOnboarding>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// peer_curate
+// ---------------------------------------------------------------------------
+async function PeerCuratePhase({ cycle, me, leadership }: { cycle: CycleRow; me: number; leadership: boolean }) {
+  const [r] = await getSql()<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM employees
+    WHERE supervisor_id = ${me} AND id <> ${me} AND active = 1
+      AND public.is_employee_eligible_for_cycle(id, ${cycle.id}::uuid)`;
+  const reports = r?.n ?? 0;
+  const showCurate = reports > 0 || leadership;
+  return (
+    <>
+      {showCurate && (
+        <div className="space-y-2 rounded-2xl border border-primary/20 bg-primary/5 p-5">
+          <p className="text-sm font-bold">{leadership ? "คุณคัดรายชื่อ peer ได้ (ผู้บริหาร)" : "คุณมีลูกน้องที่ต้องคัดรายชื่อ peer"}</p>
+          <p className="text-xs text-text-secondary">
+            {leadership
+              ? "ในฐานะผู้บริหาร คุณคัดจาก 5 → 3 (หรือแทนที่) ให้ใครก็ได้ในบริษัท"
+              : `รอบนี้คุณเป็นหัวหน้าให้ ${reports} คน — กดปุ่มด้านล่างเพื่อคัดจาก 5 → 3 (หรือแทนที่ด้วยคนอื่น) ต่อลูกน้องแต่ละคน`}
+          </p>
+          <Link href="/performance-360/curate" className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-white hover:opacity-90">
+            <UserPlus size={13} />
+            ไปที่หน้าคัด peer
+          </Link>
+        </div>
+      )}
+      <EmptyCard
+        icon={<Clock size={32} />}
+        title="รอหัวหน้าคัดรายชื่อ peer"
+        message="รายชื่อ peer ของคุณส่งไปแล้ว — หัวหน้ากำลังคัดเลือก 3 จาก 5 คน เมื่อ HR เลื่อนไปขั้นถัดไป คุณจะเห็นรายการที่ต้องประเมินที่นี่"
+      />
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// in_review
+// ---------------------------------------------------------------------------
+async function InReviewPhase({ cycle, me }: { cycle: CycleRow; me: number }) {
+  const assignments = await getSql()<{ id: string; subject_id: number; review_type: ReviewType; submitted_at: string | null }[]>`
+    SELECT id::text, subject_id::int, review_type::text, submitted_at::text FROM review_assignments
+    WHERE cycle_id = ${cycle.id} AND reviewer_id = ${me}`;
+  if (assignments.length === 0) {
+    return (
+      <EmptyCard icon={<ClipboardCheck size={32} />} title="ยังไม่มีสิ่งที่ต้องประเมิน" message="รอบนี้ไม่มีแบบประเมินที่ผูกกับคุณ — ถ้าผิดพลาด แจ้ง HR" />
+    );
+  }
+  const subjects = await peopleByIds(assignments.map((a) => a.subject_id));
+  const done = assignments.filter((a) => a.submitted_at).length;
+  const order: ReviewType[] = ["self", "downward", "upward", "peer"];
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3">
+        <CheckCircle2 size={18} className="shrink-0 text-primary" />
+        <p className="text-sm">
+          ส่งแล้ว <strong>{done}</strong> · ค้าง <strong>{assignments.length - done}</strong> · รวม {assignments.length}
+        </p>
+      </div>
+      <div className="space-y-4">
+        {order.map((t) => {
+          const list = assignments
+            .filter((a) => a.review_type === t)
+            .sort((a, b) => (subjects.get(a.subject_id)?.name ?? "").localeCompare(subjects.get(b.subject_id)?.name ?? "", "th"));
+          if (!list.length) return null;
+          return (
+            <section key={t} className="space-y-2">
+              <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">
+                {REVIEW_TYPE_LABEL_TH[t]} ({list.length})
+              </h2>
+              <ul className="space-y-2">
+                {list.map((a) => {
+                  const s = subjects.get(a.subject_id);
+                  return (
+                    <li key={a.id}>
+                      <Link href={`/performance-360/${a.id}`} className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3 transition-colors hover:border-primary/40">
+                        <Avatar name={s?.name ?? "?"} />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-bold">{t === "self" ? "ประเมินตัวเอง" : s?.name ?? "Unknown"}</p>
+                          <p className="truncate text-[11px] text-text-secondary">{roleLine(s)}</p>
+                        </div>
+                        {a.submitted_at ? (
+                          <span className="shrink-0 rounded-full bg-green-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-green-700">ส่งแล้ว</span>
+                        ) : (
+                          <span className="shrink-0 rounded-full bg-orange-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-orange-700">ค้าง</span>
+                        )}
+                        <ChevronRight size={14} className="shrink-0 text-text-secondary" />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Shared cards
+// ---------------------------------------------------------------------------
+function AdminLinks({ inReview }: { inReview: boolean }) {
+  const cls = "flex items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3 transition-colors hover:border-primary/40";
+  return (
+    <div className={`grid gap-2 ${inReview ? "sm:grid-cols-3" : "sm:grid-cols-1"}`}>
+      <Link href="/performance-360/admin" className={cls}>
+        <Settings2 size={16} className="shrink-0 text-primary" />
+        <span className="flex-1 text-sm font-bold">จัดการรอบประเมิน (admin)</span>
+        <ArrowUpRight size={14} className="shrink-0 text-text-secondary" />
+      </Link>
+      {inReview && (
+        <>
+          <Link href="/performance-360/progress" className={cls}>
+            <ClipboardCheck size={16} className="shrink-0 text-primary" />
+            <span className="flex-1 text-sm font-bold">ความคืบหน้า — ใครทำครบ/ใครขาด</span>
+            <ArrowUpRight size={14} className="shrink-0 text-text-secondary" />
+          </Link>
+          <Link href="/performance-360/preview" className={cls}>
+            <Sparkles size={16} className="shrink-0 text-primary" />
+            <span className="flex-1 text-sm font-bold">พรีวิวคะแนนสด</span>
+            <ArrowUpRight size={14} className="shrink-0 text-text-secondary" />
+          </Link>
+        </>
+      )}
     </div>
   );
 }
 
-function PastSummariesList({
-  closedSummaries,
-}: {
-  closedSummaries: {
-    cycle_id: string;
-    overall_score: number | null;
-    cycle_name: string;
-    cycle_end_date: string;
-  }[];
-}) {
-  if (closedSummaries.length === 0) return null;
+/** Leadership only (admin + executive): closed cycles with links to the results. */
+async function ResultsCard({ employeeId }: { employeeId: number }) {
+  const rows = await getSql()<{ id: string; name: string; summaries: number; mine: number | null }[]>`
+    SELECT c.id::text, c.name,
+           (SELECT count(*)::int FROM review_summaries s WHERE s.cycle_id = c.id) AS summaries,
+           (SELECT overall_score::float8 FROM review_summaries s WHERE s.cycle_id = c.id AND s.subject_id = ${employeeId}) AS mine
+    FROM review_cycles c WHERE c.status = 'closed' AND NOT c.is_test
+    ORDER BY c.end_date DESC LIMIT 5`;
+  if (!rows.length) return null;
   return (
-    <div className="bg-surface border border-border rounded-2xl p-5 space-y-2">
+    <div className="space-y-2 rounded-2xl border border-border bg-surface p-5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">
-          รอบก่อนหน้าของคุณ
-        </p>
-        <Link
-          href="/performance-360/history"
-          className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline"
-        >
+        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">ผลการประเมินรอบที่ปิดแล้ว (ผู้บริหาร)</p>
+        <Link href="/performance-360/history" className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline">
           <HistoryIcon size={11} />
           ดูทั้งหมด
         </Link>
       </div>
       <ul className="space-y-1.5">
-        {closedSummaries.map((s) => (
-          <li key={s.cycle_id}>
-            <Link
-              href={`/performance-360/summary/${s.cycle_id}`}
-              className="flex items-center gap-2 hover:bg-background p-2 rounded-lg"
-            >
-              <ArrowUpRight size={14} className="text-primary shrink-0" />
-              <span className="text-sm font-bold flex-1">{s.cycle_name}</span>
+        {rows.map((c) => (
+          <li key={c.id}>
+            <Link href={`/performance-360/summary/${c.id}`} className="flex items-center gap-2 rounded-lg p-2 hover:bg-background">
+              <BarChart3 size={14} className="shrink-0 text-primary" />
+              <span className="flex-1 text-sm font-bold">{c.name}</span>
               <span className="text-xs text-text-secondary">
-                overall{" "}
-                <strong>
-                  {s.overall_score != null
-                    ? Number(s.overall_score).toFixed(2)
-                    : "—"}
-                </strong>
+                {c.summaries} คน
+                {c.mine != null && (
+                  <>
+                    {" "}
+                    · ของคุณ <strong>{c.mine.toFixed(2)}</strong>
+                  </>
+                )}
               </span>
             </Link>
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-function EmptyCard({
-  icon,
-  title,
-  message,
-}: {
-  icon?: React.ReactNode;
-  title?: string;
-  message: React.ReactNode;
-}) {
-  return (
-    <div className="bg-surface border border-border rounded-2xl p-10 text-center space-y-2">
-      {icon && (
-        <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-primary/10 text-primary mb-2">
-          {icon}
-        </div>
-      )}
-      {title && <h2 className="font-bold text-lg">{title}</h2>}
-      <p className="text-sm text-text-secondary max-w-md mx-auto">{message}</p>
     </div>
   );
 }
