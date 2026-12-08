@@ -6,6 +6,7 @@ import { AlertTriangle, CheckCircle2, Sparkles } from "lucide-react";
 import { saveScaleAnswer, saveTextAnswer, submitAssignment } from "@/app/performance-360/actions";
 import { RATING_SCALE, computeEffectiveRating, ratingRequiresComment, type Rating } from "@/lib/review-constants";
 import type { AiReviewAnalysis } from "@/lib/ai-review";
+import { REASON_PARTS, joinReason, splitReason } from "@/lib/review-reason";
 
 export type FormQuestion = { id: string; prompt: string };
 
@@ -274,14 +275,27 @@ function ScaleCard({
       </div>
 
       <div>
-        <textarea
-          value={state.comment}
-          onChange={(e) => onComment(e.target.value)}
-          disabled={readOnly}
-          rows={2}
-          placeholder={commentRequired ? "จำเป็นต้องอธิบายเหตุผลสำหรับคะแนนนี้ ไม่งั้นระบบนับเป็น 3" : "เหตุผลเพิ่มเติม (ไม่บังคับ)"}
-          className={`w-full rounded-lg border bg-background px-3 py-2 text-xs ${commentRequired && commentBlank ? "border-orange-300 bg-orange-50/50" : "border-border"}`}
-        />
+        <p className={`mb-1.5 text-[11px] font-bold ${commentRequired && commentBlank ? "text-orange-700" : "text-text-secondary"}`}>
+          {commentRequired ? "เหตุผล (จำเป็นสำหรับคะแนนนี้ — ไม่งั้นระบบนับเป็น 3)" : "เหตุผลเพิ่มเติม (ไม่บังคับ)"}
+        </p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {REASON_PARTS.map((part) => {
+            const parts = splitReason(state.comment);
+            return (
+              <label key={part.key} className="block">
+                <span className="mb-0.5 block text-[11px] font-bold">{part.label}</span>
+                <textarea
+                  value={parts[part.key]}
+                  onChange={(e) => onComment(joinReason({ ...parts, [part.key]: e.target.value }))}
+                  disabled={readOnly}
+                  rows={2}
+                  placeholder={part.hint}
+                  className={`w-full rounded-lg border bg-background px-3 py-2 text-xs ${commentRequired && commentBlank ? "border-orange-300 bg-orange-50/50" : "border-border"}`}
+                />
+              </label>
+            );
+          })}
+        </div>
         {wouldDowngrade && (
           <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-orange-700">
             <AlertTriangle size={11} />

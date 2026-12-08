@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Bot, CheckCircle2, ChevronLeft, ChevronRight, Clock, FlaskConical, Sparkles, UserCheck } from "lucide-react";
 import { matchPeers, pairKey } from "@/lib/peer-match";
+import { joinReason } from "@/lib/review-reason";
 import { ManagerCuration, type CurationCandidate, type CurationReport } from "./manager-curation";
 import { ReviewForm, type FormQuestion } from "./review-form";
 import { SummaryCard, type SummaryCompetency } from "./summary-card";
@@ -62,13 +63,13 @@ function shuffle<T>(arr: T[], r: () => number): T[] {
 }
 
 const COMMENT_4 = [
-  "ช่วยทีมปิดงานลูกค้าเร่งด่วนได้ทันกำหนด ทีมไม่ต้องทำ OT",
-  "ทำ template รายงานใหม่ ทีมใช้ต่อได้ทั้งทีม ลดเวลาทำรายงานลงครึ่งหนึ่ง",
-  "สอนน้องใหม่ในทีมจนรับงานเองได้ภายใน 2 สัปดาห์",
+  joinReason({ what: "ช่วยทีมปิดงานลูกค้าเร่งด่วน", when: "ต.ค. 2026", result: "ส่งทันกำหนด ทีมไม่ต้องทำ OT", other: "" }),
+  joinReason({ what: "ทำ template รายงานใหม่ให้ทีม", when: "ส.ค. 2026", result: "ทีมใช้ต่อได้ ลดเวลาทำรายงานลงครึ่งหนึ่ง", other: "" }),
+  joinReason({ what: "สอนน้องใหม่ในทีม", when: "ก.ย. 2026", result: "น้องรับงานเองได้ภายใน 2 สัปดาห์", other: "" }),
 ];
 const COMMENT_5 = [
-  "เสนอวิธีตั้งแคมเปญแบบใหม่ บริษัทนำไปใช้กับลูกค้าทุกราย",
-  "ดูแลลูกค้ารายใหญ่จนต่อสัญญาทั้งปี เป็นรายได้หลักของบริษัท",
+  joinReason({ what: "เสนอวิธีตั้งแคมเปญแบบใหม่", when: "Q3 2026", result: "บริษัทนำไปใช้กับลูกค้าทุกราย", other: "" }),
+  joinReason({ what: "ดูแลลูกค้ารายใหญ่", when: "ทั้งครึ่งปี", result: "ลูกค้าต่อสัญญาทั้งปี เป็นรายได้หลักของบริษัท", other: "" }),
 ];
 const TEXT_ANSWERS = [
   "ตั้งใจทำงาน ตอบเร็ว ประสานงานกับลูกค้าดีมาก",
@@ -516,7 +517,7 @@ function ReceivedStep({ received, byId, questions }: { received: Received[]; byI
                         </span>
                         <span className="min-w-0 flex-1">
                           {qById.get(qid)?.prompt}
-                          {a.comment && <span className="block text-text-secondary">“{a.comment}”</span>}
+                          {a.comment && <span className="block whitespace-pre-line text-text-secondary">{a.comment}</span>}
                         </span>
                       </li>
                     );
