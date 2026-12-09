@@ -82,3 +82,45 @@ begin
   return (v_hire + interval '119 days')::date <= v_cutoff;
 end;
 $function$;
+
+-- Interns (HR org_level = 'intern') are left out of the 360 entirely: not reviewed, never reviewers or peers.
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS is_intern boolean NOT NULL DEFAULT false;
+
+CREATE OR REPLACE FUNCTION public.is_employee_eligible_for_cycle(p_employee_id bigint, p_cycle_id uuid)
+ RETURNS boolean LANGUAGE plpgsql STABLE AS $function$
+declare
+  v_cutoff date; v_hire date; v_active smallint; v_clevel boolean; v_intern boolean; v_passed date;
+begin
+  select probation_cutoff_date into v_cutoff from public.review_cycles where id = p_cycle_id;
+  select hire_date, active, is_c_level, is_intern, probation_passed_on into v_hire, v_active, v_clevel, v_intern, v_passed
+    from public.employees where id = p_employee_id;
+  if v_active = 0 or v_clevel or v_intern then return false; end if;
+  if v_cutoff is null then return true; end if;
+  if v_passed is not null and v_passed <= v_cutoff then return true; end if;
+  if v_hire is null then return true; end if;
+  return (v_hire + interval '119 days')::date <= v_cutoff;
+end;
+$function$;
+
+-- Only company addresses take part (personal Gmail etc. can't log in to Core P either).
+-- hr_id links the Core P row to ForeTeam, so an e-mail fixed in HR follows here.
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS hr_id uuid;
+CREATE UNIQUE INDEX IF NOT EXISTS employees_hr_id_key ON employees (hr_id) WHERE hr_id IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION public.is_employee_eligible_for_cycle(p_employee_id bigint, p_cycle_id uuid)
+ RETURNS boolean LANGUAGE plpgsql STABLE AS $function$
+declare
+  v_cutoff date; v_hire date; v_active smallint; v_clevel boolean; v_intern boolean; v_passed date; v_email text;
+begin
+  select probation_cutoff_date into v_cutoff from public.review_cycles where id = p_cycle_id;
+  select hire_date, active, is_c_level, is_intern, probation_passed_on, email
+    into v_hire, v_active, v_clevel, v_intern, v_passed, v_email
+    from public.employees where id = p_employee_id;
+  if v_active = 0 or v_clevel or v_intern then return false; end if;
+  if v_email is null or lower(v_email) not like '%@foretoday.asia' then return false; end if;
+  if v_cutoff is null then return true; end if;
+  if v_passed is not null and v_passed <= v_cutoff then return true; end if;
+  if v_hire is null then return true; end if;
+  return (v_hire + interval '119 days')::date <= v_cutoff;
+end;
+$function$;

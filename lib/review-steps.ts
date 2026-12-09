@@ -475,7 +475,7 @@ export async function runStep(cycleId: string, key: StepKey, by: string): Promis
   try {
     if (!(await mailStatus()).connected) throw new Error("ยังไม่ได้เชื่อมอีเมลผู้ส่ง — กด “เชื่อมอีเมลผู้ส่ง” ในหน้าจัดการรอบ");
     let note: string | null = null;
-    if (key === "announce") await syncHireDatesFromHr(); // HR managers, C-Level, leavers, hire dates
+    await syncHireDatesFromHr(); // every step: HR managers, C-Level, interns, leavers, hire dates, probation passes
     // Each action is skipped when a previous press already did it (the e-mails may be what failed).
     if (key === "curate" && c.status === "draft") await activateCycle(c.id);
     if (key === "review" && c.status === "active" && c.phase !== "in_review") await enterReview(c.id);

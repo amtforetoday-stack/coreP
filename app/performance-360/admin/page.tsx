@@ -9,6 +9,7 @@ import { ReviewShell } from "@/components/reviews/shell";
 import { AdminCyclesPanel, type AdminCycle } from "@/components/reviews/admin-cycles-panel";
 import { AdminCollaborationPanel, type CollaborationSummary } from "@/components/reviews/collaboration-panel";
 import { mailStatus } from "@/lib/mailer";
+import { syncHireDatesFromHr } from "@/lib/hire-date-sync";
 import { stepStates, type ScheduleCycle } from "@/lib/review-steps";
 
 export const metadata = { title: "จัดการรอบประเมิน · Performance 360" };
@@ -26,6 +27,7 @@ const MAIL_FLASH: Record<string, { ok: boolean; text: string }> = {
 export default async function ReviewAdminPage(props: { searchParams: Promise<{ mail?: string }> }) {
   if (!(await isRealAdmin())) redirect("/");
   const flash = MAIL_FLASH[(await props.searchParams).mail ?? ""];
+  await syncHireDatesFromHr(); // HR is the source of people data: managers, C-Level, interns, leavers, probation, e-mails
   const sql = getSql();
   const [cu, mail, rawCycles, [collab]] = await Promise.all([
     clickupStatus(),
