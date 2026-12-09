@@ -155,8 +155,8 @@ async function PeerCuratePhase({ cycle, me, leadership }: { cycle: CycleRow; me:
           <p className="text-sm font-bold">{leadership ? "คุณคอนเฟิร์ม peer ได้ (ผู้บริหาร)" : "คุณมีลูกน้องที่ต้องคอนเฟิร์ม peer"}</p>
           <p className="text-xs text-text-secondary">
             {leadership
-              ? "Bot เลือก peer ให้ทุกคนจาก ClickUp แล้ว — ในฐานะผู้บริหาร คุณคอนเฟิร์ม/แก้ให้ใครก็ได้ในบริษัท"
-              : `Bot เลือก peer ให้ลูกน้อง ${reports} คนของคุณจาก ClickUp แล้ว — กดปุ่มด้านล่างเพื่อคอนเฟิร์ม หรือเลือกเพิ่มถ้า Bot หาไม่ครบ`}
+              ? "ระบบเลือกเพื่อนร่วมงานให้ทุกคนจาก ClickUp แล้ว — ในฐานะผู้บริหาร คุณคอนเฟิร์ม/แก้ให้ใครก็ได้ในบริษัท"
+              : `ระบบเลือกเพื่อนร่วมงานให้ลูกน้อง ${reports} คนของคุณจาก ClickUp แล้ว — กดปุ่มด้านล่างเพื่อคอนเฟิร์ม หรือเปลี่ยนคน / เลือกเพิ่มถ้าระบบหาไม่ครบ`}
           </p>
           <Link href="/performance-360/curate" className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-white hover:opacity-90">
             <UserPlus size={13} />
@@ -167,7 +167,7 @@ async function PeerCuratePhase({ cycle, me, leadership }: { cycle: CycleRow; me:
       <EmptyCard
         icon={<Clock size={32} />}
         title="รอหัวหน้าคอนเฟิร์มรายชื่อ peer"
-        message="Bot เลือกเพื่อนร่วมงาน 3 คนที่จะประเมินคุณจากงานใน ClickUp แล้ว — หัวหน้ากำลังคอนเฟิร์ม เมื่อ HR เลื่อนไปขั้นถัดไป คุณจะเห็นรายการที่ต้องประเมินที่นี่"
+        message="ระบบเลือกเพื่อนร่วมงาน 3 คนที่จะประเมินคุณจากงานใน ClickUp แล้ว — หัวหน้ากำลังคอนเฟิร์ม เมื่อ HR เลื่อนไปขั้นถัดไป คุณจะเห็นรายการที่ต้องประเมินที่นี่"
       />
     </>
   );

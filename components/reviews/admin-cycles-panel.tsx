@@ -94,7 +94,7 @@ export function AdminCyclesPanel({ cycles, aiEnabled }: { cycles: AdminCycle[]; 
         <h2 className="text-lg font-bold">รอบการประเมิน (Review cycles)</h2>
       </div>
       <p className="text-xs leading-relaxed text-text-secondary">
-        สร้างรอบเป็น <strong>draft</strong> → <strong>เปิดรอบ</strong> (Bot เลือก peer คนละ 3 จาก ClickUp · คนหนึ่งประเมิน peer ไม่เกิน 4) →{" "}
+        สร้างรอบเป็น <strong>draft</strong> → <strong>เปิดรอบ</strong> (ระบบเลือกเพื่อนร่วมงานคนละ 3 จาก ClickUp · คนหนึ่งประเมิน peer ไม่เกิน 4) →{" "}
         <strong>หัวหน้าคอนเฟิร์ม peer</strong> (เลือกเพิ่มถ้า Bot หาไม่ครบ) →{" "}
         <strong>กำลังประเมิน</strong> (ระบบสร้างแบบประเมินให้ทุกคน) → <strong>ปิดรอบ</strong> (คำนวณคะแนน: หัวหน้า 60% · ลูกน้อง+เพื่อน 30% · ตัวเอง 10%).
         ทุกคนที่ผ่านทดลองงานภายในวันตัดจะเข้าร่วมอัตโนมัติ.
@@ -190,7 +190,7 @@ function CycleRow({
             {cycle.probation_cutoff_date && <> · ผ่านทดลองงานภายใน {cycle.probation_cutoff_date}</>}
           </p>
           <p className="text-[11px] text-text-secondary">
-            เข้าเกณฑ์ {cycle.eligible} คน · Bot เลือกให้ {cycle.pickers} · หัวหน้าคอนเฟิร์มแล้ว {cycle.curated} · แบบประเมินส่งแล้ว {cycle.submitted}/{cycle.assignments}
+            เข้าเกณฑ์ {cycle.eligible} คน · ระบบเลือกให้ {cycle.pickers} · หัวหน้าคอนเฟิร์มแล้ว {cycle.curated} · แบบประเมินส่งแล้ว {cycle.submitted}/{cycle.assignments}
             {isClosed && <> · สรุปคะแนน {cycle.summaries} คน</>}
           </p>
         </div>

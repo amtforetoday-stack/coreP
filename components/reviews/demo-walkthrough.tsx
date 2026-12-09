@@ -58,7 +58,7 @@ type Answers = Record<string, { rating: Rating | "na"; comment: string }>;
 type Texts = Record<string, string>;
 type Received = { reviewerId: number; type: ReviewType; formKey: ReviewFormKey; answers: Answers; texts: Texts; fromYou?: boolean };
 
-const STEPS = ["ใครได้ประเมิน (ผ่านโปร)", "Bot เลือก peer (ClickUp)", "หัวหน้าคอนเฟิร์ม", "แบบประเมินที่ต้องทำ", "คนอื่นประเมินเรา", "ผลลัพธ์"];
+const STEPS = ["ใครได้ประเมิน (ผ่านโปร)", "ระบบเลือกเพื่อนร่วมงานจาก ClickUp", "หัวหน้าคอนเฟิร์ม", "แบบประเมินที่ต้องทำ", "คนอื่นประเมินเรา", "ผลลัพธ์"];
 
 // ---------------------------------------------------------------------------
 // Deterministic simulated data
@@ -249,8 +249,9 @@ export function DemoWalkthrough({
   const result = useMemo(() => computeResult(received, questions), [received, questions]);
   const report = useMemo(() => {
     const qById = new Map(questions.map((q) => [q.id, q]));
+    const fewUpward = received.filter((r) => r.type === "upward").length < 3;
     return buildReport(
-      received.flatMap((r) =>
+      received.filter((r) => !(fewUpward && r.type === "upward")).flatMap((r) =>
         Object.entries(r.answers).flatMap(([qid, a]) => {
           const q = qById.get(qid);
           if (!q || a.rating === "na") return [];
@@ -342,15 +343,15 @@ export function DemoWalkthrough({
 
       {step === 1 && (
         <div className="space-y-3">
-          <Card title="Bot เลือก peer ให้ทุกคนจาก ClickUp" icon={<Bot size={18} className="text-primary" />}>
+          <Card title="ระบบเลือกเพื่อนร่วมงานให้ทุกคนจาก ClickUp" icon={<Bot size={18} className="text-primary" />}>
             <p className="text-xs leading-relaxed text-text-secondary">
-              พนักงานไม่ต้องเลือกเอง — ตอนเปิดรอบ Bot ดึงงานใน ClickUp ช่วงรอบประเมิน นับว่าใครทำงานเดียวกันกี่งาน (assignee / คนสร้างงาน) แล้วเลือกคนที่ทำงานด้วยกันมากที่สุด{" "}
+              พนักงานไม่ต้องเลือกเอง — ตอนเปิดรอบระบบดึงงานใน ClickUp ช่วงรอบประเมิน นับว่าใครทำงานเดียวกันกี่งาน (assignee / คนสร้างงาน) แล้วเลือกคนที่ทำงานด้วยกันมากที่สุด{" "}
               {CURATE_TARGET} คนต่อคน · ไม่เลือกหัวหน้า/ลูกน้องของตัวเอง (ประเมินกันอยู่แล้ว) · <strong>กฎเหล็ก: คนหนึ่งประเมิน peer ไม่เกิน {PEER_REVIEW_MAX} คน</strong>{" "}
-              ถ้าใครเต็มแล้ว Bot ข้ามไปคนถัดไป และเลือกคนที่ภาระน้อยกว่าก่อน
+              ถ้าใครเต็มแล้วระบบข้ามไปคนถัดไป และเลือกคนที่ภาระน้อยกว่าก่อน
             </p>
             <p className="text-[11px] text-amber-700">ในหน้า Demo จำนวนงานที่ทำร่วมกันเป็นตัวเลขจำลอง — ของจริงดึงจาก ClickUp</p>
           </Card>
-          <Card title={`peer ที่ Bot เลือกให้ ${me.name}`}>
+          <Card title={`เพื่อนร่วมงานที่ระบบเลือกให้ ${me.name}`}>
             <ul className="space-y-1.5">
               {(proposals.get(me.id) ?? []).map((id) => {
                 const p = byId.get(id);
@@ -364,11 +365,11 @@ export function DemoWalkthrough({
               })}
             </ul>
           </Card>
-          <Card title="ภาระการประเมิน peer ของทุกคน (หลัง Bot เลือก)">
+          <Card title="ภาระการประเมินเพื่อนร่วมงานของทุกคน (หลังระบบเลือก)">
             <div className="grid gap-3 sm:grid-cols-3">
               <Stat label={`มากสุด (เพดาน ${PEER_REVIEW_MAX})`} value={Math.max(0, ...loadValues)} tone="green" />
               <Stat label="เฉลี่ยต่อคน" value={(loadValues.reduce((a, b) => a + b, 0) / Math.max(1, loadValues.length)).toFixed(1)} />
-              <Stat label="คนที่ Bot หาไม่ครบ" value={shortCount} tone="amber" />
+              <Stat label="คนที่ระบบหาไม่ครบ" value={shortCount} tone="amber" />
             </div>
             <ul className="grid grid-cols-2 gap-1 text-[11px] sm:grid-cols-3">
               {[...matchPeople]
@@ -538,12 +539,9 @@ function ReceivedStep({ received, byId, questions }: { received: Received[]; byI
   const qById = new Map(questions.map((q) => [q.id, q]));
   return (
     <Card title="คนที่ประเมินคุณ (ข้อมูลจำลอง)">
-      <p className="text-xs text-text-secondary">ตัวจริงพนักงานจะไม่เห็นชื่อผู้ประเมิน — หน้านี้แสดงเพื่อ demo เท่านั้น · คะแนนที่ขีดฆ่า = ให้ 1/4/5 แต่ไม่เขียนเหตุผล ระบบนับเป็น 3</p>
+      <p className="text-xs text-text-secondary">ตัวจริงพนักงานจะไม่เห็นชื่อผู้ประเมินและคะแนนรายคน — หน้านี้แสดงเพื่อ demo เท่านั้น</p>
       <div className="space-y-2">
         {received.map((r, i) => {
-          const vals = Object.values(r.answers).flatMap((v) => (v.rating === "na" ? [] : [{ rating: v.rating, comment: v.comment }]));
-          const eff = vals.map((v) => computeEffectiveRating(v.rating, v.comment));
-          const downgraded = vals.filter((v) => computeEffectiveRating(v.rating, v.comment) !== v.rating).length;
           return (
             <div key={i} className="rounded-xl border border-border bg-background">
               <button type="button" onClick={() => setOpen(open === i ? null : i)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs">
@@ -552,32 +550,20 @@ function ReceivedStep({ received, byId, questions }: { received: Received[]; byI
                   {byId.get(r.reviewerId)?.name}
                   {r.fromYou && <span className="ml-1 font-normal text-primary">(คำตอบที่คุณกรอก)</span>}
                 </span>
-                {downgraded > 0 && <span className="shrink-0 text-[10px] text-orange-700">ถูกปรับเป็น 3: {downgraded} ข้อ</span>}
-                <span className="shrink-0 font-bold tabular-nums">{avg(eff)?.toFixed(2) ?? "—"}</span>
                 <ChevronRight size={14} className={`shrink-0 transition ${open === i ? "rotate-90" : ""}`} />
               </button>
               {open === i && (
                 <ul className="space-y-1 border-t border-border px-3 py-2 text-[11px]">
-                  {Object.entries(r.answers).map(([qid, a]) => {
-                    const e = a.rating === "na" ? "ไม่ได้เห็น" : computeEffectiveRating(a.rating, a.comment);
-                    return (
-                      <li key={qid} className="flex gap-2">
-                        <span className="w-10 shrink-0 font-bold tabular-nums">
-                          {e !== a.rating ? (
-                            <>
-                              <s className="text-text-secondary">{a.rating}</s>→{e}
-                            </>
-                          ) : (
-                            a.rating
-                          )}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          {qById.get(qid)?.prompt}
-                          {a.comment && <span className="block whitespace-pre-line text-text-secondary">{a.comment}</span>}
-                        </span>
-                      </li>
-                    );
-                  })}
+                  {Object.entries(r.answers).map(([qid, a]) => (
+                    <li key={qid}>
+                      {qById.get(qid)?.prompt}
+                      {a.rating === "na" ? (
+                        <span className="block text-text-secondary">ไม่ได้เห็น</span>
+                      ) : (
+                        a.comment && <span className="block whitespace-pre-line text-text-secondary">{a.comment}</span>
+                      )}
+                    </li>
+                  ))}
                   {Object.entries(r.texts).map(([qid, t]) => (
                     <li key={qid} className="pt-1">
                       <span className="font-bold">{qById.get(qid)?.prompt}</span> <span className="text-text-secondary">{t}</span>
@@ -640,24 +626,20 @@ function ResultStep({ me, result, report }: { me: DemoPerson; result: Result; re
           <thead>
             <tr className="text-left text-[10px] uppercase tracking-wider text-text-secondary">
               <th className="py-1">กลุ่ม</th>
-              <th className="py-1 text-right">คะแนนเฉลี่ย</th>
               <th className="py-1 text-right">น้ำหนัก</th>
-              <th className="py-1 text-right">ได้</th>
             </tr>
           </thead>
           <tbody>
             {result.groups.map((g) => (
               <tr key={g.g} className="border-t border-border">
                 <td className="py-1.5 font-bold">{GROUP_LABEL[g.g]}</td>
-                <td className="py-1.5 text-right tabular-nums">{g.avg?.toFixed(2) ?? "—"}</td>
                 <td className="py-1.5 text-right tabular-nums">
                   {Math.round(g.weight * 100)}%{g.effWeight && Math.abs(g.effWeight - g.weight) > 0.001 ? ` → ${Math.round(g.effWeight * 100)}%` : ""}
                 </td>
-                <td className="py-1.5 text-right tabular-nums">{g.avg !== null ? (g.avg * g.effWeight).toFixed(2) : "—"}</td>
               </tr>
             ))}
             <tr className="border-t-2 border-border font-bold">
-              <td className="py-1.5" colSpan={3}>
+              <td className="py-1.5">
                 คะแนนรวม
               </td>
               <td className="py-1.5 text-right tabular-nums text-primary">{result.overall?.toFixed(2) ?? "—"}</td>
@@ -666,7 +648,6 @@ function ResultStep({ me, result, report }: { me: DemoPerson; result: Result; re
         </table>
         <p className="text-[11px] text-text-secondary">ถ้ากลุ่มไหนไม่มีคนประเมิน น้ำหนักของกลุ่มนั้นจะแบ่งให้กลุ่มที่เหลือตามสัดส่วน · ระบบจริงคิดด้วยสูตรเดียวกันใน DB</p>
       </Card>
-      <RadarReport report={report} levelNote={me.job_family ? `${familyLabel(me.job_family)} · ${levelLabel(me.job_level)}` : null} />
       <SummaryCard
         subjectName={me.name}
         subjectRole={me.team_name}
@@ -675,6 +656,7 @@ function ResultStep({ me, result, report }: { me: DemoPerson; result: Result; re
         perReviewType={result.perReviewType}
         submittedByType={result.submittedByType}
       />
+      <RadarReport report={report} levelNote={me.job_family ? `${familyLabel(me.job_family)} · ${levelLabel(me.job_level)}` : null} />
     </div>
   );
 }

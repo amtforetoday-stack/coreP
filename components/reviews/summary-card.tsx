@@ -26,8 +26,6 @@ export function SummaryCard({
   subjectName,
   subjectRole,
   overallScore,
-  perCompetency,
-  perReviewType,
   submittedByType,
 }: SummaryProps) {
   const overallLabel = overallScore != null ? scoreTier(overallScore) : "—";
@@ -59,67 +57,26 @@ export function SummaryCard({
         </div>
       </div>
 
-      {/* Per review type */}
+      {/* Who answered — scores per group are not shown (only the overall score is). */}
       <div className="bg-surface border border-border rounded-2xl p-6">
         <div className="flex items-center gap-2 mb-3">
           <Target size={18} className="text-primary" />
-          <h2 className="font-bold text-lg">คะแนนตามมุมมอง</h2>
+          <h2 className="font-bold text-lg">คนที่ร่วมประเมิน</h2>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {(["self", "peer", "upward", "downward"] as ReviewType[]).map((t) => {
             const count = submittedByType[t] ?? 0;
-            // Reports' view of their boss only shows with 3+ answers, so no one can tell who said what.
+            // Reports' view of their boss only counts in the report with 3+ answers, so no one can tell who said what.
             const hidden = t === "upward" && count > 0 && count < 3;
-            const score = hidden ? null : perReviewType[t];
             return (
-              <div
-                key={t}
-                className="border border-border rounded-xl p-3 bg-background"
-              >
-                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-text-secondary mb-1">
-                  {REVIEW_TYPE_LABEL_TH[t]}
-                </p>
-                <p className="text-2xl font-bold tabular-nums">
-                  {score != null ? score.toFixed(2) : "—"}
-                </p>
-                <p className="text-[10px] text-text-secondary mt-0.5">
-                  {hidden ? "ซ่อนไว้ — ต้องมีลูกน้องตอบอย่างน้อย 3 คน" : `${count} reviewer${count === 1 ? "" : "s"}`}
-                </p>
+              <div key={t} className="border border-border rounded-xl p-3 bg-background">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-text-secondary mb-1">{REVIEW_TYPE_LABEL_TH[t]}</p>
+                <p className="text-2xl font-bold tabular-nums">{count} คน</p>
+                {hidden && <p className="text-[10px] text-text-secondary mt-0.5">ยังไม่นำมาใช้ในกราฟ — ต้องมีลูกน้องตอบอย่างน้อย 3 คน</p>}
               </div>
             );
           })}
         </div>
-      </div>
-
-      {/* Per question */}
-      <div className="bg-surface border border-border rounded-2xl p-6">
-        <div className="flex items-center gap-2 mb-3">
-          <Award size={18} className="text-primary" />
-          <h2 className="font-bold text-lg">คะแนนรายข้อคำถาม</h2>
-        </div>
-        {perCompetency.length === 0 ? (
-          <p className="text-sm text-text-secondary">ยังไม่มีคะแนน</p>
-        ) : (
-          <ul className="space-y-2">
-            {perCompetency.map((c, i) => (
-              <li
-                key={c.id}
-                className="flex items-center gap-3 border border-border rounded-xl p-3 bg-background"
-              >
-                <span className="text-[11px] font-bold text-text-secondary tabular-nums w-5 shrink-0">
-                  {i + 1}.
-                </span>
-                <p className="min-w-0 flex-1 text-sm font-medium leading-snug">
-                  {c.name_th ?? c.name}
-                </p>
-                <ScoreBar score={c.score} />
-                <div className="text-lg font-bold tabular-nums w-14 text-right shrink-0">
-                  {c.score.toFixed(2)}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
 
       {/* Rating scale reminder */}
@@ -136,26 +93,6 @@ export function SummaryCard({
           ))}
         </ul>
       </div>
-    </div>
-  );
-}
-
-function ScoreBar({ score }: { score: number }) {
-  const pct = Math.max(0, Math.min(100, (score / 5) * 100));
-  const cls =
-    score >= 4
-      ? "bg-green-500"
-      : score >= 3
-        ? "bg-primary"
-        : score >= 2
-          ? "bg-orange-400"
-          : "bg-red-400";
-  return (
-    <div className="hidden sm:block w-24 h-2 rounded-full bg-border overflow-hidden shrink-0">
-      <div
-        className={`h-full ${cls}`}
-        style={{ width: `${pct}%` }}
-      />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { CheckCircle2, Plus, Search, UserPlus, X } from "lucide-react";
+import { CheckCircle2, Plus, RefreshCw, Search, UserPlus, X } from "lucide-react";
 import { submitManagerCuration } from "@/app/performance-360/actions";
 import { CURATE_TARGET, PEER_REVIEW_MAX } from "@/lib/review-constants";
 
@@ -56,8 +56,8 @@ export function ManagerCuration({
           <h2 className="text-lg font-bold">คอนเฟิร์ม peer ให้ลูกน้อง</h2>
         </div>
         <p className="text-xs leading-relaxed text-text-secondary">
-          รอบ <strong>{cycleName}</strong> · Bot เลือก peer ให้คนละ <strong>{CURATE_TARGET} คน</strong> จากคนที่ทำงานร่วมกันใน ClickUp. ถ้าถูกต้องกด
-          <strong> คอนเฟิร์ม</strong> · ถ้า Bot หาไม่ครบหรือไม่เหมาะ เอาออกแล้ว<strong>เพิ่มคนอื่น</strong>ได้. กฎ: คนหนึ่งประเมิน peer ได้ไม่เกิน {PEER_REVIEW_MAX} คน
+          รอบ <strong>{cycleName}</strong> · ระบบเลือกเพื่อนร่วมงานให้คนละ <strong>{CURATE_TARGET} คน</strong> จากคนที่ทำงานร่วมกันใน ClickUp. ถ้าถูกต้องกด
+          <strong> คอนเฟิร์ม</strong> · ถ้าระบบหาไม่ครบหรือไม่เหมาะ กด<strong>เปลี่ยนคน</strong>หรือ<strong>เพิ่มคนอื่น</strong>ได้. กฎ: คนหนึ่งประเมิน peer ได้ไม่เกิน {PEER_REVIEW_MAX} คน
           และหัวหน้า/ลูกน้องของคนนั้นเลือกเป็น peer ไม่ได้.
           {isLeadership && " ในฐานะผู้บริหาร คุณคอนเฟิร์มให้ใครก็ได้ในบริษัท"}
         </p>
@@ -99,6 +99,8 @@ function ReportCard({
   const loadOf = (c: CurationCandidate) => c.pick_count - (initialSet.has(c.id) ? 1 : 0);
   const isFull = (c: CurationCandidate) => loadOf(c) >= PEER_REVIEW_MAX;
   const [showAdd, setShowAdd] = useState(false);
+  /** When set, the search panel replaces this person instead of adding one more. */
+  const [swapFor, setSwapFor] = useState<number | null>(null);
   const [filter, setFilter] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -141,12 +143,16 @@ function ReportCard({
       setErr(`${c.name} ประเมิน peer ครบ ${PEER_REVIEW_MAX} คนแล้ว — เลือกคนอื่น`);
       return;
     }
-    if (selected.size >= target) {
+    const next = new Set(selected);
+    if (swapFor != null) next.delete(swapFor);
+    if (next.size >= target) {
       setErr(`เลือกได้ ${target} คนเท่านั้น — เอาคนอื่นออกก่อน`);
       return;
     }
-    change(new Set([...selected, id]));
+    next.add(id);
+    change(next);
     setShowAdd(false);
+    setSwapFor(null);
     setFilter("");
   }
 
@@ -190,10 +196,10 @@ function ReportCard({
         {saved ? (
           <span className="shrink-0 rounded-full bg-green-50 px-1.5 py-0.5 text-[10px] font-bold text-green-700">คอนเฟิร์มแล้ว</span>
         ) : report.employee_picks.length >= target ? (
-          <span className="shrink-0 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">Bot เลือกครบ · รอคอนเฟิร์ม</span>
+          <span className="shrink-0 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">ระบบเลือกครบ · รอคอนเฟิร์ม</span>
         ) : (
           <span className="shrink-0 rounded-full bg-orange-50 px-1.5 py-0.5 text-[10px] font-bold text-orange-700">
-            Bot หาได้ {report.employee_picks.length}/{target} · เลือกเพิ่ม
+            ระบบหาได้ {report.employee_picks.length}/{target} · เลือกเพิ่ม
           </span>
         )}
         <div className="shrink-0 text-xs">
@@ -214,7 +220,7 @@ function ReportCard({
       {msg && <p className="rounded-lg border border-green-100 bg-green-50 px-3 py-2 text-xs font-medium text-green-700">{msg}</p>}
 
       {combined.length === 0 ? (
-        <p className="text-xs italic text-text-secondary">Bot ไม่เจอคนที่ทำงานร่วมกันใน ClickUp — เลือกเองจากด้านล่าง</p>
+        <p className="text-xs italic text-text-secondary">ระบบไม่เจอคนที่ทำงานร่วมกันใน ClickUp — เลือกเองจากด้านล่าง</p>
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border bg-background">
           {combined.map((c) => {
@@ -235,12 +241,25 @@ function ReportCard({
                     {isOutsider ? (
                       <span className="ml-1.5 rounded-full bg-orange-50 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-orange-700">หัวหน้าเพิ่ม</span>
                     ) : (
-                      <span className="ml-1.5 rounded-full bg-blue-50 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-blue-700">Bot · ClickUp</span>
+                      <span className="ml-1.5 rounded-full bg-blue-50 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-blue-700">ระบบเลือกจาก ClickUp</span>
                     )}
                   </p>
                   <p className="truncate text-[10px] text-text-secondary">{line(c)}</p>
                 </div>
-                <LoadChip load={loadOf(c) + (isPicked ? 1 : 0)} />
+                {!readOnly && isPicked && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setErr(null);
+                      setSwapFor(c.id);
+                      setShowAdd(true);
+                    }}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border bg-surface px-2 py-1 text-[11px] font-bold text-text-secondary hover:border-primary/50 hover:text-primary"
+                  >
+                    <RefreshCw size={11} /> เปลี่ยนคน
+                  </button>
+                )}
               </li>
             );
           })}
@@ -252,7 +271,10 @@ function ReportCard({
           {!showAdd ? (
             <button
               type="button"
-              onClick={() => setShowAdd(true)}
+              onClick={() => {
+                setSwapFor(null);
+                setShowAdd(true);
+              }}
               disabled={selected.size >= target}
               className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline disabled:opacity-40"
             >
@@ -261,6 +283,11 @@ function ReportCard({
             </button>
           ) : (
             <div className="space-y-2 rounded-xl border border-border bg-background p-2">
+              {swapFor != null && (
+                <p className="px-1 text-[11px] font-bold">
+                  เปลี่ยน {poolById.get(swapFor)?.name ?? combined.find((c) => c.id === swapFor)?.name} เป็น…
+                </p>
+              )}
               <div className="flex items-center gap-2">
                 <div className="relative flex-1">
                   <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary" />
@@ -273,7 +300,7 @@ function ReportCard({
                     className="w-full rounded-lg border border-border bg-surface py-1.5 pl-8 pr-3 text-xs"
                   />
                 </div>
-                <button type="button" onClick={() => { setShowAdd(false); setFilter(""); }} className="p-1 text-text-secondary hover:text-foreground" aria-label="ปิด">
+                <button type="button" onClick={() => { setShowAdd(false); setSwapFor(null); setFilter(""); }} className="p-1 text-text-secondary hover:text-foreground" aria-label="ปิด">
                   <X size={13} />
                 </button>
               </div>
@@ -285,7 +312,7 @@ function ReportCard({
                         <p className="truncate text-xs font-bold">{c.name}</p>
                         <p className="truncate text-[10px] text-text-secondary">{line(c)}</p>
                       </div>
-                      <LoadChip load={loadOf(c)} />
+                      {isFull(c) && <span className="shrink-0 text-[10px] text-text-secondary">ประเมินเพื่อนครบแล้ว</span>}
                     </li>
                   ))}
                 </ul>
@@ -297,17 +324,5 @@ function ReportCard({
         </div>
       )}
     </div>
-  );
-}
-
-function LoadChip({ load }: { load: number }) {
-  const full = load >= PEER_REVIEW_MAX;
-  return (
-    <span
-      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold tabular-nums ${full ? "bg-red-50 text-red-700" : "bg-surface-muted text-text-secondary"}`}
-      title={`ประเมิน peer ${load} จากสูงสุด ${PEER_REVIEW_MAX} คน`}
-    >
-      ประเมิน {load}/{PEER_REVIEW_MAX}
-    </span>
   );
 }

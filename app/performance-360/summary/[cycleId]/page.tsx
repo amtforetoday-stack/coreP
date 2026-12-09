@@ -192,8 +192,9 @@ export default async function SummaryPage(props: { params: Promise<{ cycleId: st
       : Promise.resolve([]),
     subjectProfile(subjectId),
   ]);
+  const fewUpward = (submittedByType.upward ?? 0) < 3;
   const report = buildReport(
-    reportRows.map(
+    reportRows.filter((r) => !(fewUpward && r.review_type === "upward")).map(
       (r): ReportAnswer => ({
         type: r.review_type, code: r.code ?? r.question_id, axis: r.axis, prompt: r.prompt_th, rating: r.er,
         comment: r.comment, countsInScore: r.counts_in_score, anchors: r.anchors, section: r.section,
@@ -242,7 +243,6 @@ export default async function SummaryPage(props: { params: Promise<{ cycleId: st
   return shell(
     <>
       {backToList}
-      <RadarReport report={report} levelNote={levelNote} />
       <SummaryCard
         subjectName={subject.name}
         subjectRole={roleLine(subject)}
@@ -251,6 +251,7 @@ export default async function SummaryPage(props: { params: Promise<{ cycleId: st
         perReviewType={summary.per_review_type ?? {}}
         submittedByType={submittedByType}
       />
+      <RadarReport report={report} levelNote={levelNote} />
       {viewer.demoOf ? <Notice>โหมดดูแทน — ปรับคะแนนรายข้อไม่ได้</Notice> : <AnswerCalibration cycleId={cycleId} items={items} />}
     </>,
   );
