@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Lock } from "lucide-react";
 import { getSql } from "@/lib/pg";
@@ -69,10 +68,6 @@ export default async function QuestionAdminPage(props: { searchParams: Promise<{
     >
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
         แก้แล้วมีผลกับแบบประเมินทันที รวมถึงรอบที่กำลังประเมินอยู่ — ถ้าแก้ระหว่างรอบ ให้แก้แค่คำผิดหรือความชัดเจน อย่าเปลี่ยนความหมาย
-        · ลองดูแบบที่พนักงานเห็นได้ที่{" "}
-        <Link href="/performance-360/demo" className="font-bold underline">
-          Demo
-        </Link>
       </div>
 
       {/* ---------------------------------------------------------------- Preview */}

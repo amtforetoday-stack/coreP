@@ -20,7 +20,6 @@ import {
   Scale,
   PieChart,
   ListChecks,
-  FlaskConical,
 } from "lucide-react";
 import { logoutAction } from "@/lib/auth-actions";
 import type { SessionPayload } from "@/lib/types";
@@ -31,7 +30,7 @@ import { ViewAsPicker } from "./view-as-picker";
 type Role = SessionPayload["role"];
 
 /** Performance 360 admin pages live under "จัดการ", not under the Performance 360 tab. */
-const ADMIN_360 = ["/performance-360/admin", "/performance-360/calibration", "/performance-360/overview", "/performance-360/demo"];
+const ADMIN_360 = ["/performance-360/admin", "/performance-360/calibration", "/performance-360/overview"];
 
 type SubItem = { href: string; label: string; icon?: React.ElementType };
 
@@ -93,7 +92,6 @@ const NAV: NavItem[] = [
           { href: "/performance-360/calibration", label: "Calibration (HR + C-Level)", icon: Scale },
           { href: "/performance-360/overview", label: "ภาพรวมคะแนนทั้งบริษัท", icon: PieChart },
           { href: "/performance-360/admin/questions", label: "คำถามและสเกล", icon: ListChecks },
-          { href: "/performance-360/demo", label: "Demo จำลองรอบ", icon: FlaskConical },
         ],
       },
     ],
@@ -110,7 +108,6 @@ const SUB_ROLES: Record<string, Role[]> = {
   "/kpi-quarter": ["admin", "executive"],
   "/performance-360/admin": ["admin"],
   "/performance-360/admin/questions": ["admin"],
-  "/performance-360/demo": ["admin"],
 };
 
 const under = (pathname: string, p: string) => (p === "/" ? pathname === "/" : pathname === p || pathname.startsWith(p + "/"));
