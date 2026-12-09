@@ -104,11 +104,24 @@ export function buildCoreRow(
   const firstTarget = raw.map((r) => r.target).find((t) => t !== null) ?? topic.defaultGoal ?? null;
   // KPI counts from the month after joining; work the person did before that (their own totals,
   // e.g. quotations in the join month) is added to the first counted month (owner 2026-12-04).
+  // Only months of the same quarter roll in (owner 2026-12-09: the quarter total is judged against
+  // 3 × the monthly goal — work from an earlier quarter must not pad the next one), and a rolled month's
+  // goal joins the quarter goal too (Q1 = 750,000 × 3).
   const rolls = !!span && rule.agg === "sum" && !rule.team;
-  const carry = rolls ? raw.filter((x) => x.month.startsWith(`${year}-`) && x.month < span!.from && x.actual !== null).reduce((a, x) => a + (x.actual as number), 0) : 0;
+  const qStart = span ? `${year}-${String((Math.ceil(Number(span.from.slice(5)) / 3) - 1) * 3 + 1).padStart(2, "0")}` : "";
+  const rolled = rolls ? raw.filter((x) => x.month.startsWith(`${year}-`) && x.month >= qStart && x.month < span!.from && x.actual !== null) : [];
+  const carry = rolled.reduce((a, x) => a + (x.actual as number), 0);
+  const goalFrom = rolled.length ? rolled.map((x) => x.month).sort()[0] : span?.from;
   for (let m = 1; m <= 12; m++) {
     const mk = `${year}-${String(m).padStart(2, "0")}`;
-    if (span && mk < span.from) continue; // before counting starts (rolled above for own totals)
+    if (span && mk < span.from) {
+      // before counting starts; a rolled month still lends its goal to the quarter goal
+      if (goalFrom && mk >= goalFrom) {
+        const g = byMonth.get(mk)?.target ?? (rule.period === "month" ? plan?.get(Math.ceil(m / 3))?.target ?? null : null) ?? firstTarget;
+        if (g !== null) monthGoal.set(mk, g);
+      }
+      continue;
+    }
     const r0 = byMonth.get(mk);
     const r = carry && mk === span!.from ? { month: mk, target: r0?.target ?? null, actual: (r0?.actual ?? 0) + carry } : r0;
     const own = r?.target ?? null;
@@ -162,7 +175,7 @@ export function buildCoreRow(
       // Monthly totals: the quarter's figure against the whole quarter's goal (3 × monthly goal, or the
       // counted months only for someone who joined mid-quarter), even before every month is closed
       // (owner 2026-12-04: "เอาเป้า 180 เหมือน Q3", 91/180 = 51%).
-      const goals = [1, 2, 3].map((i) => `${year}-${String((q - 1) * 3 + i).padStart(2, "0")}`).filter((mk) => !span || mk >= span.from).map((mk) => monthGoal.get(mk)).filter((t): t is number => t !== undefined);
+      const goals = [1, 2, 3].map((i) => `${year}-${String((q - 1) * 3 + i).padStart(2, "0")}`).filter((mk) => !span || mk >= (goalFrom ?? span.from)).map((mk) => monthGoal.get(mk)).filter((t): t is number => t !== undefined);
       target = goals.length ? sum(goals) : agg(targets);
       pct = achievement(topic, actual, target);
     } else {
