@@ -49,7 +49,6 @@ type NavItem = {
 const NAV: NavItem[] = [
   { href: "/my-performance", label: "My Performance", icon: TrendingUp },
   { href: "/core-performance", label: "Core Performance", icon: Award },
-  { href: "/kpi-setup", label: "KPI รายไตรมาส", icon: ClipboardCheck },
   { href: "/kpi-entry", label: "บันทึก KPI", icon: Paperclip },
   { href: "/performance-360", label: "Performance 360", icon: Users, exclude: ADMIN_360 },
   { href: "/team-attendance", label: "Team Attendance", icon: CalendarCheck },
@@ -74,7 +73,7 @@ const NAV: NavItem[] = [
     label: "จัดการ",
     icon: Settings2,
     roles: ["admin", "executive", "supervisor"],
-    match: ["/input", "/employees", "/targets", "/admin", "/kpi-quarter", ...ADMIN_360],
+    match: ["/input", "/employees", "/targets", "/admin", "/kpi-quarter", "/kpi-setup", ...ADMIN_360],
     menu: [
       {
         title: "จัดการข้อมูล",
@@ -82,6 +81,7 @@ const NAV: NavItem[] = [
           { href: "/input", label: "Input KPI รายสัปดาห์", icon: PencilLine },
           { href: "/employees", label: "พนักงาน", icon: UserCog },
           { href: "/targets", label: "เป้าหมาย (Targets)", icon: Target },
+          { href: "/kpi-setup", label: "KPI รายไตรมาส", icon: ClipboardCheck },
           { href: "/kpi-quarter", label: "ปรับ KPI รายไตรมาส", icon: Target },
         ],
       },
@@ -106,6 +106,7 @@ const SUB_ROLES: Record<string, Role[]> = {
   "/employees": ["admin", "executive"],
   "/targets": ["admin", "executive"],
   "/kpi-quarter": ["admin", "executive"],
+  "/kpi-setup": ["admin"],
   "/performance-360/admin": ["admin"],
   "/performance-360/admin/questions": ["admin"],
 };

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ChevronLeft, ChevronRight, ClipboardCheck, History } from "lucide-react";
 import { getViewer } from "@/lib/demo";
+import { getSession } from "@/lib/auth";
 import { TOPICS, TOPIC_MAP, formatValue, type KpiTopic } from "@/lib/kpi";
 import { TEAMS, getTeam } from "@/lib/teams";
 import { currentQuarter } from "@/lib/kpi-quarter-rules";
@@ -24,6 +25,8 @@ const ACTION_LABEL: Record<string, string> = {
 export default async function KpiSetupPage({ searchParams }: { searchParams: Promise<{ year?: string; team?: string }> }) {
   const v = await getViewer();
   if (!v) redirect("/login");
+  // Admin only (owner 2026-12-09), checked on the real login so view-as can't open it.
+  if ((await getSession())?.role !== "admin") redirect("/my-performance");
   const sp = await searchParams;
   const year = Number(sp.year) || currentQuarter().year;
 
