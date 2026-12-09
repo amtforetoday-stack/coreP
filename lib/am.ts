@@ -213,6 +213,11 @@ export async function syncAmMedia(engine: AmEngineResult, months: string[]): Pro
 export const AM_FEES_FROM = "2026-07";
 export const AM_SOCIAL_TYPES = new Set(["Content"]);
 const AM_FEE_GOALS = { am_media_fee: 850_000, am_social_fee: 320_000 } as const;
+/** Q4 slide (Core Team Performance Update): Social Fee goal raised to 350k / quarter. */
+const AM_FEE_GOALS_Q4 = { am_media_fee: 850_000, am_social_fee: 350_000 } as const;
+const feeGoal = (topic: keyof typeof AM_FEE_GOALS, mk: string) => (mk >= AM_Q4_FROM ? AM_FEE_GOALS_Q4 : AM_FEE_GOALS)[topic];
+const quarterEnd = (mk: string) => { const [y, m] = mk.split("-").map(Number); return `${y}-${String(Math.ceil(m / 3) * 3).padStart(2, "0")}`; };
+const nextMonth = (mk: string) => { const [y, m] = mk.split("-").map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`; };
 
 /** AM Media Fee + Social Fee per counted month from Q3 (Sheet stands for Q3; Senior = whole team from Q4). */
 export async function syncAmFees(engine: AmEngineResult, months: string[]): Promise<{ rows: number }> {
@@ -237,18 +242,40 @@ export async function syncAmFees(engine: AmEngineResult, months: string[]): Prom
       const team = teamOf.get(`${am.email}|${mk}`);
       for (const topic of ["am_media_fee", "am_social_fee"] as const) {
         await upsertKpi(sql, "kpi_actuals", id, topic, mk, Math.round(fee(am.email, mk, topic === "am_social_fee")), { fillOnly });
-        if (!team) { await upsertKpi(sql, "kpi_targets", id, topic, mk, AM_FEE_GOALS[topic], { fillOnly: true }); continue; }
+        if (!team) { await upsertKpi(sql, "kpi_targets", id, topic, mk, feeGoal(topic, mk), { fillOnly: true }); continue; }
         // Senior from Q4: the whole team's fee vs every member's own goal added up. A member's goal is
         // their own row (Sheet); the Senior's own row now holds the team total, so their share = the standard goal.
         let goal = 0;
         for (const m of team) {
           const mid = m === am.email ? undefined : ids.get(m);
           const [own] = mid ? await sql<{ value: number }[]>`SELECT value FROM kpi_targets WHERE employee_id = ${mid} AND topic = ${topic} AND month_key = ${mk}` : [];
-          goal += Number(own?.value ?? AM_FEE_GOALS[topic]);
+          goal += Number(own?.value ?? feeGoal(topic, mk));
         }
         await upsertKpi(sql, "kpi_targets", id, topic, mk, goal);
       }
       rows++;
+    }
+  }
+  // A Senior's goal for the rest of the open quarter = the same team's goals added up (the latest team).
+  // Without this the not-yet-closed months keep the standard per-person goal, and the quarter goal
+  // (taken from the last month) drops to 850k / 350k as soon as that month closes.
+  const last = want[want.length - 1];
+  if (last && last >= AM_Q4_FROM) {
+    for (let mk = nextMonth(last); mk <= quarterEnd(last); mk = nextMonth(mk)) {
+      for (const am of counted) {
+        const id = ids.get(am.email);
+        const team = teamOf.get(`${am.email}|${last}`);
+        if (!id || !team) continue;
+        for (const topic of ["am_media_fee", "am_social_fee"] as const) {
+          let goal = 0;
+          for (const m of team) {
+            const mid = m === am.email ? undefined : ids.get(m);
+            const [own] = mid ? await sql<{ value: number }[]>`SELECT value FROM kpi_targets WHERE employee_id = ${mid} AND topic = ${topic} AND month_key = ${mk}` : [];
+            goal += Number(own?.value ?? feeGoal(topic, mk));
+          }
+          await upsertKpi(sql, "kpi_targets", id, topic, mk, goal);
+        }
+      }
     }
   }
   return { rows };
