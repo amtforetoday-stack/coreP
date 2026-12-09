@@ -63,15 +63,24 @@ export default async function ReviewAdminPage(props: { searchParams: Promise<{ m
     const rows: EarlyRow[] = [];
     for (const l of await leavers(live.id)) {
       if (l.opened) {
-        const f = await sql<{ name: string; peer: boolean; id: number }[]>`
-          SELECT e.name, (a.review_type = 'peer') AS peer, e.id::int FROM review_assignments a JOIN employees e ON e.id = a.subject_id
-          WHERE a.cycle_id = ${live.id} AND a.reviewer_id = ${l.id} ORDER BY e.name`;
-        rows.push({ id: l.id, name: l.name, leaving_on: l.leaving_on, opened: true, emailed: l.emailed, done: l.done, total: l.total, reviews: f.map((x) => x.name), peers: f.filter((x) => x.peer).map((x) => x.id) });
+        const f = await sql<{ name: string; type: "upward" | "downward" | "peer"; id: number; done: boolean }[]>`
+          SELECT e.name, a.review_type::text AS type, e.id::int, (a.submitted_at IS NOT NULL) AS done
+          FROM review_assignments a JOIN employees e ON e.id = a.subject_id
+          WHERE a.cycle_id = ${live.id} AND a.reviewer_id = ${l.id}
+          ORDER BY array_position(ARRAY['upward','downward','peer'], a.review_type::text), e.name`;
+        rows.push({ id: l.id, name: l.name, leaving_on: l.leaving_on, opened: true, emailed: l.emailed, done: l.done, total: l.total, reviews: f.map((x) => ({ name: x.name, type: x.type, done: x.done })), peers: f.filter((x) => x.type === "peer").map((x) => x.id) });
       } else {
         const plan = await earlyPlan(live.id, l.id);
         const ids = [...plan.upward, ...plan.downward, ...plan.peers];
-        const names = ids.length ? await sql<{ name: string }[]>`SELECT name FROM employees WHERE id = ANY(${ids}::bigint[]) ORDER BY name` : [];
-        rows.push({ id: l.id, name: l.name, leaving_on: l.leaving_on, opened: false, emailed: false, done: 0, total: 0, reviews: names.map((x) => x.name), peers: plan.peers });
+        const nameOf = new Map(
+          (ids.length ? await sql<{ id: number; name: string }[]>`SELECT id::int, name FROM employees WHERE id = ANY(${ids}::bigint[])` : []).map((x) => [x.id, x.name]),
+        );
+        const reviews: EarlyRow["reviews"] = [
+          ...plan.upward.map((id) => ({ name: nameOf.get(id) ?? "", type: "upward" as const })),
+          ...plan.downward.map((id) => ({ name: nameOf.get(id) ?? "", type: "downward" as const })),
+          ...plan.peers.map((id) => ({ name: nameOf.get(id) ?? "", type: "peer" as const })),
+        ];
+        rows.push({ id: l.id, name: l.name, leaving_on: l.leaving_on, opened: false, emailed: false, done: 0, total: 0, reviews, peers: plan.peers });
       }
     }
     if (rows.length) early = { cycleId: live.id, rows };
