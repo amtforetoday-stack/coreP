@@ -2,7 +2,10 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Paperclip, Target } from "lucide-react";
 import { getViewer } from "@/lib/demo";
-import { getCorePerformance } from "@/lib/performance";
+import { getCorePerformance, QUARTER_SUM_TEAMS } from "@/lib/performance";
+import { buildCoach, buildClevelCoach } from "@/lib/coach";
+import { bangkokToday } from "@/lib/attendance-score";
+import { CoachPanel, PlayList } from "@/components/coach-panel";
 import { getSql } from "@/lib/pg";
 import { getClevelPerformance } from "@/lib/clevel";
 import { mName, teamName } from "@/lib/clevel-labels";
@@ -22,9 +25,12 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
   const year = parseYear((await searchParams).year);
 
   // C-Level (owner 2026-12-09): Core Performance = the teams they own, not personal KPIs
-  const [me] = session.employeeId ? await getSql()<{ c: boolean }[]>`SELECT COALESCE(is_c_level, false) AS c FROM employees WHERE id = ${session.employeeId}` : [];
+  const [me] = session.employeeId ? await getSql()<{ c: boolean; team_id: string | null }[]>`SELECT COALESCE(is_c_level, false) AS c, team_id FROM employees WHERE id = ${session.employeeId}` : [];
   if (me?.c) {
-    const row = (await getClevelPerformance(year)).rows.find((r) => r.id === session.employeeId) ?? null;
+    const cr = await getClevelPerformance(year);
+    const row = cr.rows.find((r) => r.id === session.employeeId) ?? null;
+    const teamMin = cr.settings?.teamMin ?? 60;
+    const cc = row ? buildClevelCoach(row.teams.map((t) => ({ name: `${teamName(t.teamId)}${t.scope ? ` ${t.scope}` : ""}`, score: t.score, months: t.months.length })), row.teamScore, teamMin) : null;
     return (
       <div className="mx-auto max-w-7xl px-6 py-8">
         <DemoNotice demoOf={session.demoOf} email={session.email} />
@@ -93,6 +99,23 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
                 </table>
               </div>
             </div>
+            {cc && (
+              <div className="ft-card mt-6 p-5">
+                <h2 className="font-medium">แนะนำการยกระดับคะแนนทีม</h2>
+                <p className="mt-1 text-sm text-muted">
+                  {cc.gap ? `ขาดอีก ${cc.gap.toFixed(1)} คะแนนถึงเกณฑ์ ${teamMin}%` : `ผ่านเกณฑ์ ${teamMin}% แล้ว รักษาไว้จนปิดปี`}
+                  {cc.levers.length > 0 && " · ทีมที่ยกขึ้นแล้วได้คะแนนมากที่สุด (ถ่วงตามเดือนที่ดูแล):"}
+                </p>
+                {cc.levers.length > 0 && (
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {cc.levers.map((l) => (
+                      <li key={l.name}>• <b>{l.name}</b> ตอนนี้ {l.score!.toFixed(1)}% · น้ำหนัก {Math.round(l.weight * 100)}% ของคะแนน · ถ้ายกเป็น 70% ได้ +{l.gainIf70.toFixed(1)} คะแนน</li>
+                    ))}
+                  </ul>
+                )}
+                <PlayList plays={cc.plays} />
+              </div>
+            )}
           </>
         )}
       </div>
@@ -100,6 +123,9 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
   }
 
   const core = session.employeeId ? await getCorePerformance(session.employeeId, year) : null;
+  const coach = core && core.rows.length && year === Number(bangkokToday().slice(0, 4))
+    ? buildCoach(core, bangkokToday(), QUARTER_SUM_TEAMS.has(me?.team_id ?? ""))
+    : null;
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-8">
@@ -191,6 +217,7 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
               </table>
             </div>
           </div>
+          {coach && <CoachPanel coach={coach} />}
         </>
       )}
     </div>
