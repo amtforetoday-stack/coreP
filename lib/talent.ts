@@ -2,7 +2,7 @@ import { getSql } from "./pg";
 import { hrSql, isIntern } from "./hr";
 import { bangkokToday } from "./attendance-score";
 import { employeeIds, monthsOf, upsertKpi } from "./am";
-import { actuals } from "./talent-kpi.vendor";
+import { actuals, cyclesFor, isLate } from "./talent-kpi.vendor";
 
 /**
  * People (HR) team KPIs from ForeTalent, computed by ForeTalent's own code (lib/talent-kpi.vendor.ts,
@@ -48,6 +48,7 @@ const lastDay = (mk: string) => {
 
 export type TalentMonth = { mk: string; resumes: number; recruiting: number | null; retention: number | null; request: number; ended: number };
 
+export const breakdowns = new Map<string, { request: number; observe: number; recruited: number; late: number }>();
 export async function talentMonths(months: string[]): Promise<TalentMonth[]> {
   const h = hrSql();
   const [apps, mprs, extra] = await Promise.all([
@@ -75,11 +76,19 @@ export async function talentMonths(months: string[]): Promise<TalentMonth[]> {
     jobs: [],
   };
   return months.map((mk) => {
-    const a = actuals(state, `${mk}-01`, lastDay(mk));
+    const from = `${mk}-01`, to = lastDay(mk);
+    const a = actuals(state, from, to);
+    // Owner 2026-12-09: Recruiting Rate = (every Recruited + every Observe hired in the month) ÷ Request —
+    // all hires count, late or not ("recruite นับหมด"); ForeTalent drops late hires, Core P does not.
+    const cycles = state.mprs.filter((m) => m.status === "hc_approved" && m.hcApprovedAt).flatMap((m) => cyclesFor(state, m, to, from));
+    const toFind = cycles.filter((c: { startDay: string; hiredDay?: string }) => c.startDay <= to && (!c.hiredDay || c.hiredDay >= from));
+    const hiredIn = toFind.filter((c: { hiredDay?: string }) => c.hiredDay && c.hiredDay >= from && c.hiredDay <= to);
+    const credited = hiredIn;
+    breakdowns.set(mk, { request: toFind.length, observe: hiredIn.filter((c: { hire?: { probation?: unknown } }) => !c.hire?.probation).length, recruited: hiredIn.filter((c: { hire?: { probation?: unknown } }) => !!c.hire?.probation).length, late: hiredIn.filter((c: { hiredDay?: string; dueDay: string }) => isLate(c)).length });
     return {
       mk,
       resumes: a.resumes.count,
-      recruiting: a.recruitment_rate.percent,
+      recruiting: toFind.length ? Math.round((credited.length / toFind.length) * 100) : null,
       retention: a.retention_rate.percent,
       request: a.recruitment_rate.base,
       ended: a.retention_rate.base,
