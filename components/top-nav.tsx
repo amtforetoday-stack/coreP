@@ -118,37 +118,10 @@ function isActive(item: NavItem, pathname: string) {
   return prefixes.some((p) => under(pathname, p));
 }
 
+/** ForeToday symbol, white on the orange header. */
 function LeafMark() {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="40" height="40" aria-hidden="true">
-      <defs>
-        <clipPath id="cp-leaf-clip">
-          <path d="M32 12 L35.4 8.8 Q50 6.5 63.5 23.5 Q48.5 22.5 40.5 33 L33.2 43.5 L30.8 43.5 L23.5 33 Q15.5 22.5 0.5 23.5 Q14 6.5 28.6 8.8 Z" />
-        </clipPath>
-      </defs>
-      <g transform="translate(32 32) rotate(-30) scale(.9) translate(-32 -34)" fill="#fff">
-        <path d="M30.8 42 Q31.2 60 38.5 80 Q33.6 60 33.2 42 Z" opacity=".75" />
-        <g clipPath="url(#cp-leaf-clip)">
-          <path d="M32 12 L28 7.5 L21 9.5 Z" />
-          <path d="M32 12 L21 9.5 L19 21 Z" opacity=".92" />
-          <path d="M21 9.5 L10 14.5 L19 21 Z" opacity=".85" />
-          <path d="M10 14.5 L-1 24 L19 21 Z" opacity=".8" />
-          <path d="M19 21 L14 25.5 L25 33.5 Z" opacity=".85" />
-          <path d="M32 12 L19 21 L32 26 Z" />
-          <path d="M19 21 L25 33.5 L32 26 Z" opacity=".9" />
-          <path d="M25 33.5 L32 26 L32 43.5 Z" opacity=".95" />
-          <path d="M32 12 L36 7.5 L43 9.5 Z" />
-          <path d="M32 12 L43 9.5 L45 21 Z" opacity=".92" />
-          <path d="M43 9.5 L54 14.5 L45 21 Z" opacity=".85" />
-          <path d="M54 14.5 L65 24 L45 21 Z" opacity=".8" />
-          <path d="M45 21 L50 25.5 L39 33.5 Z" opacity=".85" />
-          <path d="M32 12 L45 21 L32 26 Z" />
-          <path d="M45 21 L39 33.5 L32 26 Z" opacity=".9" />
-          <path d="M39 33.5 L32 26 L32 43.5 Z" opacity=".95" />
-        </g>
-      </g>
-    </svg>
-  );
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src="/brand/symbol-white.png" alt="" width={34} height={34} aria-hidden="true" style={{ display: "block" }} />;
 }
 
 export function TopNav({ session, viewAs, calibrator = false }: { session: SessionPayload | null; viewAs: React.ComponentProps<typeof ViewAsPicker> | null; calibrator?: boolean }) {
