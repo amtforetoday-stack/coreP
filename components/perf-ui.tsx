@@ -15,7 +15,7 @@ export function scoreLabel(pct: number) {
   return "ต้องพัฒนา";
 }
 
-export function ScoreRing({ score, size = 120, dark }: { score: number | null; size?: number; dark?: boolean }) {
+export function ScoreRing({ score, size = 120, dark, decimals = 0 }: { score: number | null; size?: number; dark?: boolean; decimals?: number }) {
   const r = (size / 2) * 0.72;
   const circ = 2 * Math.PI * r;
   const dash = ((score ?? 0) / 100) * circ;
@@ -34,8 +34,8 @@ export function ScoreRing({ score, size = 120, dark }: { score: number | null; s
         strokeLinecap="round"
         transform={`rotate(-90 ${size / 2} ${size / 2})`}
       />
-      <text x={size / 2} y={size / 2 - 4} textAnchor="middle" dominantBaseline="middle" fontSize={size * 0.22} fontWeight="700" fill={score !== null ? (dark ? "#f8fafc" : "#0f172a") : "#94a3b8"}>
-        {score !== null ? Math.round(score) : "—"}
+      <text x={size / 2} y={size / 2 - 4} textAnchor="middle" dominantBaseline="middle" fontSize={size * (decimals ? 0.19 : 0.22)} fontWeight="700" fill={score !== null ? (dark ? "#f8fafc" : "#0f172a") : "#94a3b8"}>
+        {score !== null ? score.toFixed(decimals) : "—"}
       </text>
       {score !== null && (
         <text x={size / 2} y={size / 2 + size * 0.17} textAnchor="middle" fontSize={size * 0.1} fill="#94a3b8">

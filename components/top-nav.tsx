@@ -132,13 +132,15 @@ function LeafMark() {
   return <img src="/brand/symbol-white.png" alt="" width={34} height={34} aria-hidden="true" style={{ display: "block" }} />;
 }
 
-export function TopNav({ session, viewAs, calibrator = false }: { session: SessionPayload | null; viewAs: React.ComponentProps<typeof ViewAsPicker> | null; calibrator?: boolean }) {
+export function TopNav({ session, viewAs, calibrator = false, cLevel = false }: { session: SessionPayload | null; viewAs: React.ComponentProps<typeof ViewAsPicker> | null; calibrator?: boolean; cLevel?: boolean }) {
   const pathname = usePathname();
   const role: Role = session?.role ?? "employee";
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const visible = NAV.filter((item) => !item.roles || item.roles.includes(role) || (calibrator && item.label === "จัดการ"));
+  // C-Level (owner 2026-12-09): "My Performance" becomes the overall of the 4 C-Levels + company revenue
+  const visible = NAV.filter((item) => !item.roles || item.roles.includes(role) || (calibrator && item.label === "จัดการ"))
+    .map((item) => (cLevel && item.href === "/my-performance" ? { ...item, href: "/clevel-performance", label: "Overall C-Level", match: ["/clevel-performance"] } : item));
   const canLog = role === "admin" || role === "executive" || role === "supervisor";
 
   const initials = session?.name

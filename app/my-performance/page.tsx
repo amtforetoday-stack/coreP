@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Award, Users, CalendarCheck, ArrowRight } from "lucide-react";
 import { getViewer } from "@/lib/demo";
+import { getSql } from "@/lib/pg";
 import { getMyPerformance } from "@/lib/performance";
 import { DemoNotice } from "@/components/perf-ui";
 import { PageHeader, Notice, YearPicker, ScoreRing, Bar, scoreColor, scoreLabel, parseYear } from "@/components/perf-ui";
@@ -58,6 +59,11 @@ export default async function MyPerformancePage({ searchParams }: { searchParams
   if (!session) redirect("/login");
   const year = parseYear((await searchParams).year);
 
+  // C-Level: their performance is the C-Level page (own card only) — owner 2026-12-09
+  if (session.employeeId) {
+    const [me] = await getSql()<{ c: boolean }[]>`SELECT COALESCE(is_c_level, false) AS c FROM employees WHERE id = ${session.employeeId}`;
+    if (me?.c) redirect(`/clevel-performance?year=${year}`);
+  }
   const p = await getMyPerformance(session.email, session.employeeId, year);
   const att = p.attendance?.result ?? null;
 

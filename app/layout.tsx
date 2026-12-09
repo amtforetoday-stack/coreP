@@ -1,3 +1,4 @@
+import { getSql } from "@/lib/pg";
 import type { Metadata } from "next";
 import "./globals.css";
 import { SidebarLayout } from "@/components/sidebar-layout";
@@ -36,6 +37,8 @@ export default async function RootLayout({
   }
 
   const calibrator = session ? (await realAccess().catch(() => null))?.calibrator ?? false : false;
+  const [cl] = session?.employeeId ? await getSql()<{ c: boolean }[]>`SELECT COALESCE(is_c_level, false) AS c FROM employees WHERE id = ${session.employeeId}`.catch(() => []) : [];
+  const cLevel = !!cl?.c;
 
   return (
     <html lang="th" className="h-full">
@@ -55,7 +58,7 @@ export default async function RootLayout({
         className="h-full antialiased"
         suppressHydrationWarning
       >
-        <SidebarLayout session={session} viewAs={viewAs} calibrator={calibrator}>{children}</SidebarLayout>
+        <SidebarLayout session={session} viewAs={viewAs} calibrator={calibrator} cLevel={cLevel}>{children}</SidebarLayout>
       </body>
     </html>
   );

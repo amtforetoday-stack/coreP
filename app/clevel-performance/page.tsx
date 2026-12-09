@@ -55,6 +55,8 @@ export default async function ClevelPerformancePage({ searchParams }: { searchPa
 
   const year = parseYear((await searchParams).year);
   const r = await getClevelPerformance(year);
+  // Owner 2026-12-09: for a C-Level this page replaces My Performance — the overall of all 4 + company revenue.
+  const rows = r.rows;
   const st = r.settings;
   const salesPct = st ? r.salesTotal / st.salesTarget : 0;
 
@@ -70,7 +72,7 @@ export default async function ClevelPerformancePage({ searchParams }: { searchPa
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
                 <p className="text-sm text-muted">รายได้บริษัท (PEAK ก่อน VAT ตามวันที่ออกใบแจ้งหนี้)</p>
-                <p className="mt-1 text-3xl font-semibold">{M(r.salesTotal)} <span className="text-base font-normal text-muted">/ เป้า {M(st.salesTarget)} · {Math.round(salesPct * 100)}%</span></p>
+                <p className="mt-1 text-3xl font-semibold">{M(r.salesTotal)} <span className="text-base font-normal text-muted">/ เป้า {M(st.salesTarget)} · {(salesPct * 100).toFixed(1)}%</span></p>
               </div>
               <p className="text-xs text-muted">{r.syncedAt ? `อัปเดต ${new Date(r.syncedAt).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" })}` : "ยังไม่ซิงก์"}</p>
             </div>
@@ -91,7 +93,7 @@ export default async function ClevelPerformancePage({ searchParams }: { searchPa
             <div className="mt-4 grid gap-3 sm:grid-cols-3">
               <Gate ok={r.salesTotal >= st.revenueMin} title={`1. รายได้ ≥ ${M(st.revenueMin)}`} value={M(r.salesTotal)} note={r.salesTotal >= st.revenueMin ? "ผ่าน" : `ขาดอีก ${M(st.revenueMin - r.salesTotal)} · จาก PEAK ก่อน VAT (งบจริงใช้งบกำไรขาดทุน)`} />
               <Gate ok={st.gmActual === null ? null : st.gmActual >= st.gmMin} title={`2. กำไรขั้นต้น ≥ ${st.gmMin}%`} value={st.gmActual === null ? "ยังไม่มีตัวเลข" : `${st.gmActual}%`} note={st.gmActual === null ? "ตามงบกำไรขาดทุน · แอดมินกรอก" : `${st.gmAsOf ?? ""}${st.gmAt ? ` · อัปเดต ${new Date(st.gmAt).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium" })}` : ""}`} />
-              <Gate ok={r.rows.length > 0 && r.rows.every((c) => c.teamScore != null && c.teamScore >= st.teamMin)} title={`3. Core ทีมที่ดูแล ≥ ${st.teamMin}%`} value={r.rows.map((c) => `${c.name.match(/\((.+?)\)/)?.[1] ?? c.name.split(" ")[0]} ${c.teamScore == null ? "—" : Math.round(c.teamScore)}%`).join(" · ")} note="ดูรายคนด้านล่าง" />
+              <Gate ok={rows.length > 0 && rows.every((c) => c.teamScore != null && c.teamScore >= st.teamMin)} title={`3. Core ทีมที่ดูแล ≥ ${st.teamMin}%`} value={rows.map((c) => `${c.name.match(/\((.+?)\)/)?.[1] ?? c.name.split(" ")[0]} ${c.teamScore == null ? "—" : c.teamScore.toFixed(1)}%`).join(" · ")} note="ดูรายคนด้านล่าง" />
             </div>
             {session.role === "admin" && (
               <form action={saveGrossMarginAction} className="mt-4 flex flex-wrap items-end gap-2 text-sm">
@@ -105,15 +107,15 @@ export default async function ClevelPerformancePage({ searchParams }: { searchPa
             )}
             <p className="mt-3 text-xs text-muted">คะแนนทีม = ค่าเฉลี่ย Core ของคนในทีมรายไตรมาส ถ่วงตามจำนวนเดือนที่ดูแลจริง (ไตรมาสที่ยังไม่ปิดนับด้วย เหมือนคะแนน Core ทั้งปี)</p>
           </div>
-          {r.unowned.length > 0 && <Notice tone="warn">ทีมที่ยังไม่ระบุว่า C-Level คนไหนดูแล (ไม่ถูกนับให้ใคร): {r.unowned.map(teamName).join(", ")}</Notice>}
+          {!me?.c && r.unowned.length > 0 && <Notice tone="warn">ทีมที่ยังไม่ระบุว่า C-Level คนไหนดูแล (ไม่ถูกนับให้ใคร): {r.unowned.map(teamName).join(", ")}</Notice>}
 
           <div className="grid gap-5 lg:grid-cols-2">
-            {r.rows.map((c) => {
+            {rows.map((c) => {
               const s = STATUS[c.status];
               return (
                 <div key={c.id} className="ft-card p-5">
                   <div className="flex items-center gap-4">
-                    <ScoreRing score={c.teamScore === null ? null : Math.round(c.teamScore)} size={84} />
+                    <ScoreRing score={c.teamScore === null ? null : Math.round(c.teamScore * 10) / 10} size={84} decimals={1} />
                     <div className="min-w-0">
                       <p className="font-medium">{c.name}</p>
                       <p className="text-sm text-muted">{c.title}</p>
@@ -126,11 +128,11 @@ export default async function ClevelPerformancePage({ searchParams }: { searchPa
                       <div key={`${t.teamId}|${t.scope ?? ""}`}>
                         <div className="flex items-baseline justify-between gap-3 text-sm">
                           <span>{teamName(t.teamId)}{t.scope ? ` ${t.scope}` : ""} <span className="text-xs text-muted">· {ranges(t.months)} ({t.months.length} เดือน)</span></span>
-                          <span className="font-medium">{t.score === null ? "—" : `${Math.round(t.score)}%`}</span>
+                          <span className="font-medium">{t.score === null ? "—" : `${t.score.toFixed(1)}%`}</span>
                         </div>
                         <Bar pct={t.score === null ? null : t.score / 100} />
                         <p className="mt-1 text-xs text-muted">
-                          {t.quarters.map((q) => `Q${q.q} ${q.score === null ? "—" : Math.round(q.score) + "%"} × ${q.months} ด.`).join(" · ")}
+                          {t.quarters.map((q) => `Q${q.q} ${q.score === null ? "—" : q.score.toFixed(1) + "%"} × ${q.months} ด.`).join(" · ")}
                           {t.note ? ` · ${t.note}` : ""}
                         </p>
                       </div>
