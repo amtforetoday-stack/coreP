@@ -161,7 +161,12 @@ export function buildCoreRow(
       // step table on the quarter figure; the goal shown is the 100% point
       const full = p.scoring.steps.filter((x) => x.pct >= 100).map((x) => x.at);
       target = p.target ?? (full.length ? (topic.direction === "down_good" ? Math.max(...full) : Math.min(...full)) : null);
-      pct = empty ? 0 : actual === null ? null : stepPct(actual, p.scoring.steps);
+      // Monthly KPIs: each month through the step table, then averaged (owner 2026-12-09, Recruiting Rate:
+      // "คิดรายเดือน"); quarter KPIs (e.g. highest organic view) use the quarter figure.
+      const steps = p.scoring.steps;
+      pct = empty ? 0 : actual === null ? null
+        : rule.period === "month" ? avg(qm.map((m) => (m.missing ? 0 : stepPct(m.actual as number, steps))))
+        : stepPct(actual, steps);
       return [{ q, actual, target, targetCarried: false, pct, months: qm, steps: p.scoring.steps }];
     }
     if (rule.period === "quarter" && p?.target != null) {
