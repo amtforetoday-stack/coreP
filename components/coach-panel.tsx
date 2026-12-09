@@ -73,13 +73,13 @@ export function CoachPanel({ coach, compact = false }: { coach: Coach; compact?:
       <div className="space-y-6 p-5">
         {/* 1. Where you stand */}
         {lift >= 0.5 && (
-          <div className="flex flex-wrap items-center gap-3 rounded-xl bg-[#0f172a] px-5 py-4 text-sm text-slate-200">
-            <TrendingUp className="h-5 w-5 text-[#ff8a5c]" />
+          <div className="ft-hero flex flex-wrap items-center gap-3 rounded-xl px-5 py-4 text-sm text-[#0f172a]">
+            <TrendingUp className="h-5 w-5 text-[#ff582d]" />
             <span>
               Q{coach.quarter} ตอนนี้ <b className="text-lg" style={{ color: scoreColor(coach.quarterScore!) }}>{f(coach.quarterScore)}</b>
               {" "}→ ถ้าทำตามแผน <b className="text-lg" style={{ color: scoreColor(coach.potential!) }}>{f(coach.potential)}</b>
-              <span className="ml-1 text-emerald-400">(+{lift.toFixed(1)})</span>
-              {coach.yearPotential != null && <span className="ml-2 text-slate-400">· ทั้งปีประมาณ {f(coach.yearPotential)}</span>}
+              <span className="ml-1 font-medium text-emerald-600">(+{lift.toFixed(1)})</span>
+              {coach.yearPotential != null && <span className="ml-2 text-muted">· ทั้งปีประมาณ {f(coach.yearPotential)}</span>}
             </span>
           </div>
         )}

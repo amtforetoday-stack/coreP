@@ -124,34 +124,34 @@ export default async function MyPerformancePage({ searchParams }: { searchParams
 
       {p.hrError && <Notice tone="warn">{p.hrError} — Performance 360 และ Team Attendance จะยังไม่มีคะแนน</Notice>}
 
-      <div className="mb-6 flex flex-col items-center gap-8 rounded-2xl p-8 md:flex-row" style={{ background: "#0f172a" }}>
-        <ScoreRing score={p.total} size={160} dark />
+      <div className="ft-hero relative mb-6 flex flex-col items-center gap-8 overflow-hidden rounded-2xl p-8 md:flex-row">
+        <ScoreRing score={p.total} size={160} />
         <div className="flex-1 text-center md:text-left">
-          <p className="mb-1 text-sm text-slate-400">คะแนนรวม</p>
-          <p className="mb-2 text-5xl font-bold" style={{ color: p.total !== null ? scoreColor(p.total) : "#475569", letterSpacing: "-0.03em" }}>
+          <p className="mb-1 text-sm font-medium text-[#c85200]">คะแนนรวม</p>
+          <p className="mb-2 text-5xl font-bold" style={{ color: p.total !== null ? scoreColor(p.total) : "#94a3b8", letterSpacing: "-0.03em" }}>
             {p.total !== null ? Math.round(p.total) : "—"}
-            {p.total !== null && <span className="text-2xl font-normal text-slate-500">/100</span>}
+            {p.total !== null && <span className="text-2xl font-normal text-slate-400">/100</span>}
           </p>
           {p.total !== null && (
-            <span className="inline-flex rounded-full px-3 py-1 text-sm font-semibold" style={{ background: `color-mix(in srgb, ${scoreColor(p.total)} 20%, transparent)`, color: scoreColor(p.total) }}>
+            <span className="inline-flex rounded-full px-3 py-1 text-sm font-semibold" style={{ background: `color-mix(in srgb, ${scoreColor(p.total)} 14%, white)`, color: scoreColor(p.total) }}>
               {scoreLabel(p.total)}
             </span>
           )}
-          <p className="mt-3 text-xs text-slate-500">
+          <p className="mt-3 text-xs text-muted">
             {cl
               ? <>C-Level: คะแนน = Core ของทีมที่ดูแล 100% · ไม่นับ Performance 360 และ Team Attendance</>
               : <>Core Performance {Math.round(W.core * 100)}% + Performance 360 {Math.round(W.review * 100)}% + Team Attendance {Math.round(W.attendance * 100)}% · ส่วนที่ยังไม่มีข้อมูลนับเป็น 0</>}
           </p>
         </div>
-        <div className="min-w-[200px] shrink-0 space-y-3">
+        <div className="min-w-[220px] shrink-0 space-y-3 rounded-xl bg-white/80 p-4 shadow-sm ring-1 ring-[#ffd9c7]">
           {pillars.map((x) => (
             <div key={x.title}>
               <div className="mb-1 flex justify-between gap-3 text-xs">
-                <span className="text-slate-400">{x.title}</span>
-                <span className="font-semibold text-slate-200">{x.score !== null ? Math.round(x.score) : "—"}</span>
+                <span className="text-muted">{x.title}</span>
+                <span className="font-semibold text-[#0f172a]">{x.score !== null ? Math.round(x.score) : "—"}</span>
               </div>
-              <div className="h-1 overflow-hidden rounded-full" style={{ background: "#1e293b" }}>
-                <div className="h-full rounded-full" style={{ width: `${x.score ?? 0}%`, background: "#fe6d00" }} />
+              <div className="h-1.5 overflow-hidden rounded-full" style={{ background: "#ffe8dc" }}>
+                <div className="h-full rounded-full" style={{ width: `${x.score ?? 0}%`, background: "linear-gradient(90deg,#ff582d,#fe6d00,#ffab24)" }} />
               </div>
             </div>
           ))}
