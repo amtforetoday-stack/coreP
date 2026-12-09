@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Download, Users } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Download, Users } from "lucide-react";
 import { getSql } from "@/lib/pg";
 import { DemoNotice, Notice } from "@/components/perf-ui";
 import { ReviewShell } from "@/components/reviews/shell";
@@ -47,10 +47,47 @@ export default async function SummaryPage(props: { params: Promise<{ cycleId: st
   if (!subjectParam) {
     const summaries = await sql<{ subject_id: number; overall_score: number | null }[]>`
       SELECT subject_id::int, overall_score::float8 FROM review_summaries WHERE cycle_id = ${cycleId}`;
-    const people = await peopleByIds(summaries.map((s) => s.subject_id));
+    // Reviewers who rate high across the board — a pointer for calibration, scores are not changed.
+    // dev = how far above the other reviewers of the same person + question they rate, on average.
+    const lenient = await sql<{ reviewer_id: number; n: number; five_share: number; dev: number | null }[]>`
+      WITH a AS (
+        SELECT ra.reviewer_id, ra.subject_id, ans.question_id, coalesce(ans.override_rating, ans.effective_rating)::float8 AS r
+        FROM review_answers ans
+        JOIN review_assignments ra ON ra.id = ans.assignment_id
+        JOIN review_questions q ON q.id = ans.question_id
+        WHERE ra.cycle_id = ${cycleId} AND ra.submitted_at IS NOT NULL AND ra.review_type <> 'self'
+          AND q.counts_in_score AND coalesce(ans.override_rating, ans.effective_rating) IS NOT NULL
+      ), m AS (SELECT subject_id, question_id, sum(r) AS s, count(*) AS n FROM a GROUP BY 1, 2)
+      SELECT a.reviewer_id::int, count(*)::int AS n, avg((a.r = 5)::int)::float8 AS five_share,
+             avg(a.r - (m.s - a.r) / (m.n - 1)) FILTER (WHERE m.n > 1)::float8 AS dev
+      FROM a JOIN m USING (subject_id, question_id)
+      GROUP BY a.reviewer_id
+      HAVING count(*) >= 5 AND (avg((a.r = 5)::int) >= 0.5 OR coalesce(avg(a.r - (m.s - a.r) / (m.n - 1)) FILTER (WHERE m.n > 1), 0) >= 0.75)
+      ORDER BY five_share DESC`;
+    const people = await peopleByIds([...summaries.map((s) => s.subject_id), ...lenient.map((l) => l.reviewer_id)]);
     const rows = summaries.map((s) => ({ ...s, emp: people.get(s.subject_id) })).sort((a, b) => (b.overall_score ?? 0) - (a.overall_score ?? 0));
     const btn = "inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-bold transition-colors hover:border-primary/60";
     return shell(
+      <>
+      {lenient.length > 0 && (
+        <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
+          <p className="mb-1 flex items-center gap-1.5 text-sm font-bold text-orange-900">
+            <AlertTriangle size={15} /> ผู้ประเมินที่ให้คะแนนสูงผิดปกติ ({lenient.length})
+          </p>
+          <p className="mb-2 text-[11px] text-orange-900/80">
+            ให้ 5 ตั้งแต่ครึ่งหนึ่งของคำตอบ หรือให้สูงกว่าคนอื่นที่ประเมินคนเดียวกันเฉลี่ย 0.75 ขึ้นไป · คะแนนยังนับตามปกติ — ใช้เป็นจุดเริ่มเช็คเหตุผลตอน Calibration
+          </p>
+          <ul className="space-y-1 text-xs">
+            {lenient.map((l) => (
+              <li key={l.reviewer_id} className="flex flex-wrap gap-x-3">
+                <strong>{people.get(l.reviewer_id)?.name ?? "Unknown"}</strong>
+                <span>ให้ 5 ไป {Math.round(l.five_share * 100)}% ของ {l.n} คำตอบ</span>
+                {l.dev != null && <span>· เทียบคนอื่น {l.dev >= 0 ? "+" : ""}{l.dev.toFixed(2)}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="overflow-hidden rounded-2xl border border-border bg-surface">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
           <h2 className="inline-flex items-center gap-2 text-sm font-bold">
@@ -85,7 +122,8 @@ export default async function SummaryPage(props: { params: Promise<{ cycleId: st
             ))}
           </ul>
         )}
-      </div>,
+      </div>
+      </>,
     );
   }
 

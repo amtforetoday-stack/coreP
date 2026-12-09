@@ -71,6 +71,7 @@ export default async function FillReviewPage(props: { params: Promise<{ assignme
       {!open && !submitted && <Notice tone="warn">รอบนี้ไม่ได้อยู่ในขั้นกำลังประเมิน — แก้ไขไม่ได้ตอนนี้</Notice>}
       {viewer.demoOf && !submitted && <Notice tone="warn">โหมดดูแทน — ดูคำตอบได้อย่างเดียว</Notice>}
       <ReviewForm
+        introKey={a.cycle_id}
         assignmentId={a.id}
         scaleQuestions={scaleQuestions}
         textQuestions={textQuestions}

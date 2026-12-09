@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { AlertTriangle, CheckCircle2, Sparkles } from "lucide-react";
 import { saveScaleAnswer, saveTextAnswer, submitAssignment } from "@/app/performance-360/actions";
 import { RATING_SCALE, computeEffectiveRating, ratingRequiresComment, type Rating } from "@/lib/review-constants";
@@ -33,6 +33,7 @@ export function ReviewForm({
   initialText,
   scaleLabels,
   levelNote,
+  introKey,
   alreadySubmitted,
   locked,
   onDemoSubmit,
@@ -46,6 +47,8 @@ export function ReviewForm({
   scaleLabels?: ScaleLabels;
   /** e.g. "Performance (PPM) · L2 Specialist" — the bar the role questions use */
   levelNote?: string | null;
+  /** "read this first" card is shown once per key (the cycle id) on this browser */
+  introKey?: string;
   alreadySubmitted: boolean;
   /** Cycle not in review, or "view as" — show answers read-only. */
   locked: boolean;
@@ -69,6 +72,23 @@ export function ReviewForm({
   const [done, setDone] = useState(alreadySubmitted);
   const [pendingSubmit, startSubmit] = useTransition();
   const readOnly = locked || done;
+  // null = not read localStorage yet (avoids a flash of the form before the intro card)
+  const [introSeen, setIntroSeen] = useState<boolean | null>(null);
+  const introStore = `p360-scale-intro:${introKey ?? "demo"}`;
+  useEffect(() => {
+    let seen = true;
+    try {
+      seen = localStorage.getItem(introStore) === "1";
+    } catch {}
+    setIntroSeen(seen); // eslint-disable-line react-hooks/set-state-in-effect -- one-time read of browser storage
+  }, [introStore]);
+  const acceptIntro = () => {
+    try {
+      localStorage.setItem(introStore, "1");
+    } catch {}
+    setIntroSeen(true);
+  };
+  const [fivesWarned, setFivesWarned] = useState(false);
 
   const rateQ = (qid: string, r: Choice) => setScale((p) => ({ ...p, [qid]: { ...p[qid], rating: r, saved: false, ai: null } }));
   const commentQ = (qid: string, v: string) => setScale((p) => ({ ...p, [qid]: { ...p[qid], comment: v, saved: false, ai: null } }));
@@ -114,7 +134,16 @@ export function ReviewForm({
     }
   }
 
+  /** Many 5s usually means the scale wasn't read — ask once before sending. */
+  const scored = scaleQuestions.filter((q) => q.countsInScore !== false && typeof scale[q.id]?.rating === "number");
+  const fives = scored.filter((q) => scale[q.id].rating === 5).length;
+  const tooManyFives = fives >= 3 && fives * 3 > scored.length;
+
   function handleSubmit() {
+    if (tooManyFives && !fivesWarned) {
+      setFivesWarned(true);
+      return;
+    }
     if (onDemoSubmit) {
       const answers: Record<string, { rating: Choice; comment: string }> = {};
       for (const q of scaleQuestions) {
@@ -166,6 +195,32 @@ export function ReviewForm({
         {onDemoSubmit ? null : <Link href="/performance-360" className="mt-1 inline-block text-xs text-green-700 underline">
           กลับไปหน้ารายการ เพื่อประเมินคนอื่นต่อ
         </Link>}
+      </div>
+    );
+  }
+
+  if (!readOnly && introSeen === null) return null;
+  if (!readOnly && introSeen === false) {
+    const l = (v: number) => levelScale.find((r) => r.value === v)?.label_th;
+    return (
+      <div className="mx-auto max-w-xl space-y-4 rounded-2xl border border-primary/30 bg-surface p-6">
+        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-primary">อ่านก่อนเริ่ม · 30 วินาที</p>
+        <h2 className="text-lg font-bold">3 คือดี — ไม่ใช่กลาง ๆ</h2>
+        <ul className="space-y-2 text-sm">
+          <li className="rounded-xl border border-border bg-background p-3">
+            <strong>3 = {l(3)}</strong> — ทำได้ตามมาตรฐานของตำแหน่งนี้ ซึ่งคือ<strong>ดี</strong> คนส่วนใหญ่ที่ทำงานได้ดีควรอยู่ที่ 3
+          </li>
+          <li className="rounded-xl border border-border bg-background p-3">
+            <strong>5 = {l(5)}</strong> — เป็นแบบอย่าง มีคนอื่นเอาวิธีของเขาไปใช้ต่อ ควรเห็นไม่บ่อย
+          </li>
+          <li className="rounded-xl border border-border bg-background p-3 text-text-secondary">
+            ตัวอย่าง: ส่งงานตรงเวลาเกือบทุกครั้ง = <strong className="text-foreground">3</strong> · วางระบบให้ทั้งทีมส่งงานตรงเวลา = <strong className="text-foreground">5</strong>
+          </li>
+        </ul>
+        <p className="text-xs text-text-secondary">ให้ 1, 4 หรือ 5 ต้องเขียนเหตุผล ไม่งั้นระบบนับเป็น 3 · ข้อไหนไม่เคยเห็น เลือก &quot;ไม่ได้เห็น&quot;</p>
+        <button type="button" onClick={acceptIntro} className="w-full rounded-lg bg-primary px-5 py-2.5 text-sm font-bold text-white hover:opacity-90">
+          เข้าใจแล้ว เริ่มประเมิน
+        </button>
       </div>
     );
   }
@@ -249,7 +304,18 @@ export function ReviewForm({
       {err && <p className="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm font-medium text-red-600">{err}</p>}
 
       {!readOnly && (
-        <div className="sticky bottom-0 flex items-center gap-3 rounded-2xl border border-border bg-surface p-4">
+        <div className="sticky bottom-0 space-y-3 rounded-2xl border border-border bg-surface p-4">
+          {fivesWarned && tooManyFives && (
+            <div className="flex items-start gap-2 rounded-xl border border-orange-200 bg-orange-50 p-3 text-sm text-orange-900">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+              <p>
+                คุณให้ 5 ไป <strong>{fives} จาก {scored.length}</strong> ข้อ — 5 หมายถึง<strong>เป็นแบบอย่างให้คนอื่น</strong> ส่วนทำได้ดีตามมาตรฐานคือ 3
+                <br />
+                ลองตรวจอีกรอบ ถ้ามั่นใจแล้วกด &quot;ยืนยัน ส่งเลย&quot;
+              </p>
+            </div>
+          )}
+          <div className="flex items-center gap-3">
           <p className="flex-1 text-sm">
             <strong>{filled}</strong> / {total} ข้อให้คะแนนแล้ว
           </p>
@@ -260,8 +326,9 @@ export function ReviewForm({
             className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-5 py-2 text-sm font-bold text-white hover:opacity-90 disabled:opacity-50"
           >
             <CheckCircle2 size={14} />
-            {pendingSubmit ? "กำลังส่ง…" : "ส่งแบบประเมิน"}
+            {pendingSubmit ? "กำลังส่ง…" : fivesWarned && tooManyFives ? "ยืนยัน ส่งเลย" : "ส่งแบบประเมิน"}
           </button>
+          </div>
         </div>
       )}
     </div>
