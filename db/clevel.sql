@@ -58,9 +58,14 @@ ALTER TABLE clevel_settings ADD COLUMN IF NOT EXISTS gross_margin_updated_at tim
 -- Tee ran Lead Gen until Jun; Bing runs eCom from Feb and Lead Gen from Jul — still shown as two parts.
 ALTER TABLE clevel_team_months ADD COLUMN IF NOT EXISTS scope text;        -- part of the team, e.g. 'Lead Gen'
 ALTER TABLE clevel_team_months ADD COLUMN IF NOT EXISTS member_ids int[];  -- only these people count for that part
-DELETE FROM clevel_team_months WHERE team_id = 'ad' AND from_month >= '2026-02';
+-- Owner 2026-12-09: Tee = Lead Gen Jan–Jun and eCom Jan only — two parts of one team from the same month,
+-- so the key includes the scope.
+ALTER TABLE clevel_team_months DROP CONSTRAINT IF EXISTS clevel_team_months_pkey;
+CREATE UNIQUE INDEX IF NOT EXISTS clevel_team_months_key ON clevel_team_months (employee_id, team_id, from_month, COALESCE(scope, ''));
+DELETE FROM clevel_team_months WHERE team_id = 'ad';
 INSERT INTO clevel_team_months (employee_id, team_id, from_month, to_month, scope, member_ids, note) VALUES
-  (133, 'ad', '2026-02', '2026-06', 'Lead Gen', '{75,80,88,95,98,104,111,113,129}', 'ทีมเอิร์ธ ก่อนบิงรับ ก.ค.'),
+  (133, 'ad', '2026-01', '2026-06', 'Lead Gen', '{75,80,88,95,98,104,111,113,129}', 'ทีมเอิร์ธ ก่อนบิงรับ ก.ค.'),
+  (133, 'ad', '2026-01', '2026-01', 'eCom', '{99,110,112,128,82,94}', 'ทีมแพรว ก่อนบิงรับ ก.พ.'),
   (135, 'ad', '2026-02', NULL, 'eCom', '{99,110,112,128,82,94}', 'ทีมแพรว'),
   (135, 'ad', '2026-07', NULL, 'Lead Gen', '{75,80,88,95,98,104,111,113,129}', 'ทีมเอิร์ธ · บิงรับตั้งแต่ ก.ค.');
 
