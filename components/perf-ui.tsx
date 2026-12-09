@@ -1,18 +1,19 @@
 import Link from "next/link";
 import { Info } from "lucide-react";
 
+/** Score scale (owner 2026-12-09): ≥80 ดีเยี่ยม · 60–79 ดี · 50–59 พอใช้ · <50 ควรยกระดับ */
 export function scoreColor(pct: number) {
-  if (pct >= 90) return "#10b981";
-  if (pct >= 80) return "#3b82f6";
-  if (pct >= 70) return "#f59e0b";
+  if (pct >= 80) return "#10b981";
+  if (pct >= 60) return "#3b82f6";
+  if (pct >= 50) return "#f59e0b";
   return "#ef4444";
 }
 
 export function scoreLabel(pct: number) {
-  if (pct >= 90) return "ดีเยี่ยม";
-  if (pct >= 80) return "ดี";
-  if (pct >= 70) return "ปานกลาง";
-  return "ต้องพัฒนา";
+  if (pct >= 80) return "ดีเยี่ยม";
+  if (pct >= 60) return "ดี";
+  if (pct >= 50) return "พอใช้";
+  return "ควรยกระดับ";
 }
 
 export function ScoreRing({ score, size = 120, dark, decimals = 0 }: { score: number | null; size?: number; dark?: boolean; decimals?: number }) {
