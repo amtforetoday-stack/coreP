@@ -59,7 +59,7 @@ export function ManagerCuration({
           รอบ <strong>{cycleName}</strong> · ระบบเลือกเพื่อนร่วมงานให้คนละ <strong>{CURATE_TARGET} คน</strong> จากคนที่ทำงานร่วมกันใน ClickUp. ถ้าถูกต้องกด
           <strong> คอนเฟิร์ม</strong> · ถ้าระบบหาไม่ครบหรือไม่เหมาะ กด<strong>เปลี่ยนคน</strong>หรือ<strong>เพิ่มคนอื่น</strong>ได้. กฎ: คนหนึ่งประเมิน peer ได้ไม่เกิน {PEER_REVIEW_MAX} คน
           และหัวหน้า/ลูกน้องของคนนั้นเลือกเป็น peer ไม่ได้.
-          {isLeadership && " ในฐานะผู้บริหาร คุณคอนเฟิร์มให้ใครก็ได้ในบริษัท"}
+          {isLeadership && " ในฐานะ HR / C-Level คุณคอนเฟิร์มให้ใครก็ได้ในบริษัท"}
         </p>
         {readOnly && <p className="text-xs font-bold text-amber-700">โหมดดูแทน — ดูได้อย่างเดียว</p>}
       </div>

@@ -25,7 +25,7 @@ export default async function ReviewDemoPage(props: { searchParams: Promise<{ as
 
   const cutoff = new Date().toISOString().slice(0, 10);
   const rows = await sql<{ id: number; name: string; job_title: string | null; job_family: string | null; job_level: JobLevel | null; team_id: string | null; supervisor_id: number | null; hire_date: string | null; passed_on: string | null; eligible: boolean }[]>`
-    SELECT id::int, name, job_title, job_family, job_level, team_id, supervisor_id::int, hire_date::text,
+    SELECT id::int, name, job_title, job_family, job_level, team_id, review_manager_id::int AS supervisor_id, hire_date::text,
            (hire_date + ${PROBATION_DAYS}::int)::text AS passed_on,
            (hire_date IS NULL OR hire_date + ${PROBATION_DAYS}::int <= ${cutoff}::date) AS eligible
     FROM employees WHERE active = 1 ORDER BY name`;

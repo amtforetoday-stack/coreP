@@ -147,6 +147,10 @@ export function scheduleProblem(d: Pick<ScheduleCycle, "announce_on" | "curate_o
     const ok = i === 3 ? v! >= pv! : v! > pv!;
     if (!ok) return `${k} ต้อง${i === 3 ? "ไม่ก่อน" : "หลัง"}${pk}`;
   }
+  const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+  if (days(d.announce_on!, d.curate_on!) < 3) return "ให้เวลาทุกคนเช็คข้อมูลหลังประกาศรอบอย่างน้อย 3 วัน (วันหัวหน้าคอนเฟิร์มคน ≥ วันประกาศ + 3)";
+  if (days(d.curate_on!, d.review_on!) < 3) return "ให้หัวหน้ามีเวลาคอนเฟิร์มคนอย่างน้อย 3 วัน (วันเริ่มประเมิน ≥ วันหัวหน้าคอนเฟิร์มคน + 3)";
+  if (days(d.review_on!, d.review_due!) < 7) return "ช่วงประเมินควรมีอย่างน้อย 7 วัน";
   return null;
 }
 
@@ -280,12 +284,30 @@ export async function stepMails(c: ScheduleCycle, key: StepKey): Promise<Mail[]>
   const round = `<strong>${esc(c.name)}</strong>`;
 
   if (key === "announce") {
-    const people = await sql<(Person & { ok: boolean; cutoff: string | null })[]>`
-      SELECT e.id::int, e.name, e.email, public.is_employee_eligible_for_cycle(e.id, ${c.id}::uuid) AS ok
+    const people = await sql<(Person & { ok: boolean; c_level: boolean; reports: number })[]>`
+      SELECT e.id::int, e.name, e.email, public.is_employee_eligible_for_cycle(e.id, ${c.id}::uuid) AS ok, e.is_c_level AS c_level,
+             (SELECT count(*)::int FROM employees r WHERE r.review_manager_id = e.id AND r.id <> e.id AND r.active = 1
+                AND public.is_employee_eligible_for_cycle(r.id, ${c.id}::uuid)) AS reports
       FROM employees e WHERE e.active = 1 AND e.email LIKE '%@%' ORDER BY e.name`;
     const fixBy = thaiDate(addDays(c.curate_on, -1));
     return people.map((p) =>
-      p.ok
+      p.c_level
+        ? {
+            to: p.email,
+            subject: `[Performance 360] ประกาศรอบ ${c.name} — บทบาทของคุณ: ผู้ประเมิน + Calibration`,
+            html: mailHtml({
+              name: p.name,
+              intro: `HR ประกาศรอบประเมิน ${round} แล้ว · ในฐานะ C-Level <strong>คุณไม่ถูกประเมินในรอบนี้</strong> แต่เป็นผู้ประเมินลูกทีม${p.reports ? ` (${p.reports} คน)` : ""} และร่วม Calibration กับ HR`,
+              todo: [
+                `${thaiDate(c.curate_on)}: คอนเฟิร์มเพื่อนร่วมงานที่จะประเมินลูกทีมของคุณ`,
+                `${thaiDate(c.review_on)} – ${thaiDate(c.review_due)}: ประเมินลูกทีมในฐานะหัวหน้า`,
+                `ก่อน ${thaiDate(c.result_on)}: Calibration ร่วมกับ HR`,
+              ],
+              link: `${app}/performance-360`,
+              button: "เปิด Performance 360",
+            }),
+          }
+        : p.ok
         ? {
             to: p.email,
             subject: `[Performance 360] ประกาศรอบ ${c.name} — คุณมีสิทธิ์เข้าร่วม`,
@@ -320,7 +342,7 @@ export async function stepMails(c: ScheduleCycle, key: StepKey): Promise<Mail[]>
   if (key === "curate") {
     const rows = await sql<(Person & { report: string })[]>`
       SELECT s.id::int, s.name, s.email, e.name AS report
-      FROM employees e JOIN employees s ON s.id = e.supervisor_id
+      FROM employees e JOIN employees s ON s.id = e.review_manager_id
       WHERE e.active = 1 AND s.active = 1 AND s.id <> e.id AND s.email LIKE '%@%'
         AND public.is_employee_eligible_for_cycle(e.id, ${c.id}::uuid)
       ORDER BY s.name, e.name`;
@@ -385,7 +407,11 @@ export async function stepMails(c: ScheduleCycle, key: StepKey): Promise<Mail[]>
       sql<{ done: number; total: number }[]>`
         SELECT count(*) FILTER (WHERE submitted_at IS NOT NULL)::int AS done, count(*)::int AS total
         FROM review_assignments WHERE cycle_id = ${c.id}`,
-      sql<Person[]>`SELECT id::int, name, email FROM employees WHERE active = 1 AND role IN ('admin', 'executive') AND email LIKE '%@%' ORDER BY name`,
+      sql<Person[]>`
+        SELECT e.id::int, e.name, e.email FROM employees e
+        WHERE e.active = 1 AND e.email LIKE '%@%'
+          AND (e.is_c_level OR e.is_hr OR EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = lower(e.email) AND u.role = 'admin'))
+        ORDER BY e.name`,
     ]);
     return people.map((p) => ({
       to: p.email,
@@ -449,6 +475,7 @@ export async function runStep(cycleId: string, key: StepKey, by: string): Promis
   try {
     if (!(await mailStatus()).connected) throw new Error("ยังไม่ได้เชื่อมอีเมลผู้ส่ง — กด “เชื่อมอีเมลผู้ส่ง” ในหน้าจัดการรอบ");
     let note: string | null = null;
+    if (key === "announce") await syncHireDatesFromHr(); // HR managers, C-Level, leavers, hire dates
     // Each action is skipped when a previous press already did it (the e-mails may be what failed).
     if (key === "curate" && c.status === "draft") await activateCycle(c.id);
     if (key === "review" && c.status === "active" && c.phase !== "in_review") await enterReview(c.id);
@@ -462,11 +489,15 @@ export async function runStep(cycleId: string, key: StepKey, by: string): Promis
     }
     c = (await getScheduleCycle(cycleId))!;
     const sql = getSql();
+    // Only company addresses get mail (personal Gmail etc. are skipped and listed in the note).
+    const all = await stepMails(c, key);
+    const skipped = all.filter((m) => !/@foretoday\.asia$/i.test(m.to)).map((m) => m.to);
+    if (skipped.length) note = [note, `ข้าม (ไม่ใช่อีเมลบริษัท): ${skipped.join(", ")}`].filter(Boolean).join(" · ");
     const already = new Set(
       (await sql<{ email: string }[]>`SELECT email FROM review_step_mails WHERE cycle_id = ${cycleId} AND step = ${key}`).map((r) => r.email),
     );
     const { failed } = await sendMails(
-      (await stepMails(c, key)).filter((m) => !already.has(m.to)),
+      all.filter((m) => !already.has(m.to) && !skipped.includes(m.to)),
       async (to) => {
         await sql`INSERT INTO review_step_mails (cycle_id, step, email) VALUES (${cycleId}, ${key}, ${to}) ON CONFLICT DO NOTHING`;
       },

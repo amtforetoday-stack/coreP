@@ -8,7 +8,7 @@ import { Avatar, EmptyCard, ReviewShell } from "@/components/reviews/shell";
 import { REVIEW_TYPE_LABEL_TH, type ReviewType } from "@/lib/review-constants";
 import { getScheduleCycle, thaiDate, addDays, type ScheduleCycle } from "@/lib/review-steps";
 import { familyLabel, levelLabel } from "@/lib/job-profile";
-import { eligiblePeople, getActiveCycle, isEligible, isLeadership, peopleByIds, requireViewer, roleLine, teamNameOf, type CycleRow } from "@/lib/review-360";
+import { eligiblePeople, getActiveCycle, isEligible, peopleByIds, realAccess, requireViewer, roleLine, teamNameOf, type CycleRow } from "@/lib/review-360";
 
 export const metadata = { title: "Performance 360 · ForeToday" };
 export const dynamic = "force-dynamic";
@@ -19,7 +19,8 @@ const SUBTITLE = "ประเมิน 360° ทุกครึ่งปี —
 export default async function Performance360Page() {
   const viewer = await requireViewer();
   const me = viewer.employeeId;
-  const leadership = isLeadership(viewer);
+  const access = await realAccess();
+  const leadership = access.calibrator;
   const admin = viewer.role === "admin" && !viewer.demoOf;
   const cycle = await getActiveCycle();
 
@@ -69,7 +70,8 @@ export default async function Performance360Page() {
     );
   }
 
-  if (!(await isEligible(me, cycle.id))) {
+  const [meRow] = await getSql()<{ is_c_level: boolean }[]>`SELECT is_c_level FROM employees WHERE id = ${me}`;
+  if (!meRow?.is_c_level && !(await isEligible(me, cycle.id))) {
     return (
       <ReviewShell title={TITLE} subtitle={SUBTITLE} cycle={cycle}>
         {top}
@@ -89,7 +91,7 @@ export default async function Performance360Page() {
 
   let body: React.ReactNode;
   if (cycle.phase === "peer_pick") body = await PeerPickPhase({ cycle, me, demo: !!viewer.demoOf });
-  else if (cycle.phase === "peer_curate") body = await PeerCuratePhase({ cycle, me, leadership });
+  else if (cycle.phase === "peer_curate") body = await PeerCuratePhase({ cycle, me, leadership, reviewed: !meRow?.is_c_level });
   else if (cycle.phase === "in_review") body = await InReviewPhase({ cycle, me });
   else body = <EmptyCard message="ไม่พบสถานะรอบที่ตรงกัน" />;
 
@@ -171,10 +173,10 @@ async function PeerPickPhase({ cycle, me, demo }: { cycle: CycleRow; me: number;
 // ---------------------------------------------------------------------------
 // peer_curate
 // ---------------------------------------------------------------------------
-async function PeerCuratePhase({ cycle, me, leadership }: { cycle: CycleRow; me: number; leadership: boolean }) {
+async function PeerCuratePhase({ cycle, me, leadership, reviewed }: { cycle: CycleRow; me: number; leadership: boolean; reviewed: boolean }) {
   const [r] = await getSql()<{ n: number }[]>`
     SELECT count(*)::int AS n FROM employees
-    WHERE supervisor_id = ${me} AND id <> ${me} AND active = 1
+    WHERE review_manager_id = ${me} AND id <> ${me} AND active = 1
       AND public.is_employee_eligible_for_cycle(id, ${cycle.id}::uuid)`;
   const reports = r?.n ?? 0;
   const showCurate = reports > 0 || leadership;
@@ -182,23 +184,23 @@ async function PeerCuratePhase({ cycle, me, leadership }: { cycle: CycleRow; me:
     <>
       {showCurate && (
         <div className="space-y-2 rounded-2xl border border-primary/20 bg-primary/5 p-5">
-          <p className="text-sm font-bold">{leadership ? "คุณคอนเฟิร์ม peer ได้ (ผู้บริหาร)" : "คุณมีลูกน้องที่ต้องคอนเฟิร์ม peer"}</p>
+          <p className="text-sm font-bold">{leadership ? "คุณคอนเฟิร์มคนได้ (HR / C-Level)" : "คุณมีลูกน้องที่ต้องคอนเฟิร์มคน"}</p>
           <p className="text-xs text-text-secondary">
             {leadership
-              ? "ระบบเลือกเพื่อนร่วมงานให้ทุกคนจาก ClickUp แล้ว — ในฐานะผู้บริหาร คุณคอนเฟิร์ม/แก้ให้ใครก็ได้ในบริษัท"
+              ? "ระบบเลือกเพื่อนร่วมงานให้ทุกคนจาก ClickUp แล้ว — ในฐานะ HR / C-Level คุณคอนเฟิร์มหรือแก้ให้ใครก็ได้ในบริษัท"
               : `ระบบเลือกเพื่อนร่วมงานให้ลูกน้อง ${reports} คนของคุณจาก ClickUp แล้ว — กดปุ่มด้านล่างเพื่อคอนเฟิร์ม หรือเปลี่ยนคน / เลือกเพิ่มถ้าระบบหาไม่ครบ`}
           </p>
           <Link href="/performance-360/curate" className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-white hover:opacity-90">
             <UserPlus size={13} />
-            ไปที่หน้าคอนเฟิร์ม peer
+            ไปที่หน้าคอนเฟิร์มคน
           </Link>
         </div>
       )}
-      <EmptyCard
+      {reviewed && <EmptyCard
         icon={<Clock size={32} />}
         title="รอหัวหน้าคอนเฟิร์มรายชื่อ peer"
         message="ระบบเลือกเพื่อนร่วมงาน 3 คนที่จะประเมินคุณจากงานใน ClickUp แล้ว — หัวหน้ากำลังคอนเฟิร์ม เมื่อ HR เลื่อนไปขั้นถัดไป คุณจะเห็นรายการที่ต้องประเมินที่นี่"
-      />
+      />}
     </>
   );
 }
@@ -298,7 +300,7 @@ function AdminLinks({ inReview }: { inReview: boolean }) {
   );
 }
 
-/** Leadership only (admin + executive): closed cycles with links to the results. */
+/** HR + C-Level only: closed cycles with links to everyone's results. */
 async function ResultsCard({ employeeId }: { employeeId: number }) {
   const rows = await getSql()<{ id: string; name: string; summaries: number; mine: number | null }[]>`
     SELECT c.id::text, c.name,
@@ -310,7 +312,7 @@ async function ResultsCard({ employeeId }: { employeeId: number }) {
   return (
     <div className="space-y-2 rounded-2xl border border-border bg-surface p-5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">ผลการประเมินรอบที่ปิดแล้ว (ผู้บริหาร)</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">ผลการประเมินรอบที่ปิดแล้ว (HR / C-Level)</p>
         <Link href="/performance-360/history" className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline">
           <HistoryIcon size={11} />
           ดูทั้งหมด
@@ -346,7 +348,7 @@ async function AnnouncedCard({ cycle, me }: { cycle: ScheduleCycle; me: number }
   const [p] = await getSql()<{ name: string; job_title: string | null; team_id: string | null; job_family: string | null; job_level: string | null; hire_date: string | null; supervisor: string | null; ok: boolean }[]>`
     SELECT e.name, e.job_title, e.team_id, e.job_family, e.job_level, e.hire_date::text, s.name AS supervisor,
            public.is_employee_eligible_for_cycle(e.id, ${cycle.id}::uuid) AS ok
-    FROM employees e LEFT JOIN employees s ON s.id = e.supervisor_id AND s.id <> e.id WHERE e.id = ${me}`;
+    FROM employees e LEFT JOIN employees s ON s.id = e.review_manager_id AND s.id <> e.id WHERE e.id = ${me}`;
   const fixBy = thaiDate(addDays(cycle.curate_on, -1));
   const row = (k: string, v: React.ReactNode) => (
     <div className="flex justify-between gap-3 border-b border-border py-1.5 text-sm last:border-0">

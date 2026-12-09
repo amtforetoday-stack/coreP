@@ -3,7 +3,7 @@ import { getViewer } from "@/lib/demo";
 import { getSql } from "@/lib/pg";
 import { csvResponse } from "@/lib/csv-response";
 import type { ReviewType } from "@/lib/review-constants";
-import { getCycle, isLeadership, peopleByIds } from "@/lib/review-360";
+import { getCycle, peopleByIds, realAccess } from "@/lib/review-360";
 
 /**
  * GET /performance-360/summary/[cycleId]/export?scope=summary|answers
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { cycleId } = await params;
   const viewer = await getViewer();
   if (!viewer) return new NextResponse("Unauthorized", { status: 401 });
-  if (!isLeadership(viewer)) return new NextResponse("Forbidden", { status: 403 });
+  if (!viewer || !(await realAccess()).calibrator) return new NextResponse("Forbidden", { status: 403 });
   const cycle = await getCycle(cycleId);
   if (!cycle) return new NextResponse("Not found", { status: 404 });
   if (cycle.status !== "closed") return new NextResponse("Cycle not closed", { status: 409 });

@@ -9,7 +9,7 @@ import { AnswerCalibration, type CalibrationEdit, type CalibrationItem } from "@
 import { flagAnswer } from "@/lib/review-heuristics";
 import type { ReviewType } from "@/lib/review-constants";
 import type { AiReviewAnalysis } from "@/lib/ai-review";
-import { getCycle, isLeadership, peopleByIds, requireViewer, roleLine } from "@/lib/review-360";
+import { getCycle, peopleByIds, realAccess, requireViewer, roleLine } from "@/lib/review-360";
 import { RadarReport } from "@/components/reviews/radar-report";
 import { buildReport, type ReportAnswer } from "@/lib/review-report";
 import { subjectProfile } from "@/lib/review-questions";
@@ -21,7 +21,7 @@ export const metadata = { title: "ผลการประเมิน · Perfor
 export const dynamic = "force-dynamic";
 
 /**
- * Results of a closed cycle — leadership only (admin + executive).
+ * Results of a closed cycle — HR + C-Level only (everyone else uses /performance-360/result).
  *   no ?subject → everyone's overall score + CSV exports
  *   ?subject=id → that person's card + per-answer calibration (score override)
  */
@@ -41,7 +41,7 @@ export default async function SummaryPage(props: { params: Promise<{ cycleId: st
 
   if (cycle.status !== "closed") return shell(<Notice tone="warn">ผลสรุปจะพร้อมหลังปิดรอบนี้แล้วเท่านั้น</Notice>);
   // Results are for leadership only — everyone else gets a neutral message.
-  if (!isLeadership(viewer)) return shell(<Notice tone="warn">ผลการประเมินอยู่ระหว่างประมวลผล — HR จะแจ้งให้ทราบเมื่อพร้อม 🙏</Notice>);
+  if (!(await realAccess()).calibrator) return shell(<Notice tone="warn">ผลการประเมินอยู่ระหว่างประมวลผล — HR จะแจ้งให้ทราบเมื่อพร้อม 🙏</Notice>);
 
   const sql = getSql();
 

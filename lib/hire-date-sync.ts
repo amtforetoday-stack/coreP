@@ -27,7 +27,8 @@ export async function syncHireDatesFromHr(): Promise<number> {
       ? await getSql()`UPDATE employees SET active = 0 WHERE active = 1 AND lower(email) = ANY(${gone.map((g) => g.email)}::text[]) RETURNING id`
       : [];
     const profiles = await syncJobProfilesFromHr();
-    return rows.length + left.length + profiles;
+    const people = await syncReviewPeopleFromHr();
+    return rows.length + left.length + profiles + people;
   } catch (e) {
     console.error("[hire-date-sync] failed:", e instanceof Error ? e.message : e);
     return 0;
@@ -71,4 +72,45 @@ export async function syncJobProfilesFromHr(): Promise<number> {
     console.error("[job-profile-sync] failed:", e instanceof Error ? e.message : e);
     return 0;
   }
+}
+
+/**
+ * Performance 360 people from HR (owner 2026-12-09):
+ *   - C-Level (job title "Chief …") get a Core P row if missing, so they can log in and review their reports;
+ *     is_c_level = reviews others, never reviewed
+ *   - is_hr = People department (not interns) — with C-Level they run calibration
+ *   - review_manager_id = the HR line manager ("หัวหน้า" in the 360); the KPI team lead (supervisor_id) is untouched
+ */
+export async function syncReviewPeopleFromHr(): Promise<number> {
+  if (!hrConfigured()) return 0;
+  const hr = await hrSql()<{ email: string; full_name: string | null; nickname: string | null; job_title: string | null; department: string | null; hire_date: string | null; mgr: string | null; status: string | null }[]>`
+    SELECT lower(e.email) AS email, e.full_name, e.nickname, e.job_title, e.department, e.hire_date::text,
+           lower(m.email) AS mgr, e.employment_status::text AS status
+    FROM corep.employees e LEFT JOIN corep.employees m ON m.id = e.manager_id
+    WHERE e.email IS NOT NULL`;
+  const live = hr.filter((h) => h.status !== "terminated");
+  const isChief = (h: { job_title: string | null }) => /^chief\b/i.test(h.job_title ?? "");
+  const isHr = (h: { department: string | null; job_title: string | null }) => /^people$/i.test(h.department ?? "") && !/intern/i.test(h.job_title ?? "");
+  const sql = getSql();
+  let n = 0;
+  for (const c of live.filter(isChief)) {
+    const name = [c.full_name, c.nickname ? `(${c.nickname})` : null].filter(Boolean).join(" ") || c.email;
+    const r = await sql`
+      INSERT INTO employees (name, email, team_id, job_title, role, active, hire_date, is_c_level)
+      SELECT ${name}, ${c.email}, 'management', ${c.job_title}, 'executive', 1, ${c.hire_date}::date, true
+      WHERE NOT EXISTS (SELECT 1 FROM employees WHERE lower(email) = ${c.email})
+      RETURNING id`;
+    n += r.length;
+  }
+  const emails = live.map((h) => h.email);
+  const r = await sql`
+    UPDATE employees e SET
+      is_c_level = h.chief, is_hr = h.hr,
+      review_manager_id = (SELECT m.id FROM employees m WHERE lower(m.email) = h.mgr AND m.active = 1 LIMIT 1)
+    FROM unnest(${emails}::text[], ${live.map((h) => h.mgr ?? "")}::text[], ${live.map(isChief)}::bool[], ${live.map(isHr)}::bool[]) AS h(email, mgr, chief, hr)
+    WHERE lower(e.email) = h.email
+      AND (e.is_c_level IS DISTINCT FROM h.chief OR e.is_hr IS DISTINCT FROM h.hr
+           OR e.review_manager_id IS DISTINCT FROM (SELECT m.id FROM employees m WHERE lower(m.email) = h.mgr AND m.active = 1 LIMIT 1))
+    RETURNING e.id`;
+  return n + r.length;
 }

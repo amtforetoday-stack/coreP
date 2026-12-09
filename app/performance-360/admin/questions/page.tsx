@@ -36,7 +36,7 @@ export default async function QuestionAdminPage(props: { searchParams: Promise<{
     scaleLabels(),
     sql<{ id: number; name: string; job_title: string | null; job_family: string | null; job_level: JobLevel | null; job_profile_locked: boolean; manages: boolean }[]>`
       SELECT e.id::int, e.name, e.job_title, e.job_family, e.job_level, e.job_profile_locked,
-             EXISTS (SELECT 1 FROM employees r WHERE r.supervisor_id = e.id AND r.active = 1) AS manages
+             EXISTS (SELECT 1 FROM employees r WHERE r.review_manager_id = e.id AND r.active = 1) AS manages
       FROM employees e WHERE e.active = 1 ORDER BY e.job_family NULLS FIRST, e.job_level, e.name`,
   ]);
 

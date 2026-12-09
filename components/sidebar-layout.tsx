@@ -9,10 +9,13 @@ export function SidebarLayout({
   children,
   session,
   viewAs,
+  calibrator = false,
 }: {
   children: React.ReactNode;
   session: SessionPayload | null;
   viewAs?: React.ComponentProps<typeof ViewAsPicker> | null;
+  /** Performance 360 calibration + company overview (HR / C-Level). */
+  calibrator?: boolean;
 }) {
   const pathname = usePathname();
 
@@ -22,7 +25,7 @@ export function SidebarLayout({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh", background: "#f7f7f7" }}>
-      <TopNav session={session} viewAs={viewAs ?? null} />
+      <TopNav session={session} viewAs={viewAs ?? null} calibrator={calibrator} />
       <main style={{ flex: 1, overflow: "auto", padding: "32px 24px" }}>{children}</main>
       <footer
         style={{

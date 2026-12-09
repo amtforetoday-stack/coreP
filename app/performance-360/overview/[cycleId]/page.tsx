@@ -8,7 +8,7 @@ import { CyclePicker, TierBars } from "@/components/reviews/cycle-picker";
 import { ScoreRadar } from "@/components/charts";
 import { closedCycles, finalScores, tierOf, TIERS } from "@/lib/review-results";
 import { getScheduleCycle } from "@/lib/review-steps";
-import { isLeadership, peopleByIds, requireViewer } from "@/lib/review-360";
+import { peopleByIds, realAccess, requireViewer } from "@/lib/review-360";
 import { AXIS_LABEL, type QAxis } from "@/lib/review-question-bank";
 import { JOB_LEVELS } from "@/lib/job-profile";
 import { SCORE_SOURCE_TH, type ReviewType } from "@/lib/review-constants";
@@ -27,7 +27,7 @@ const f2 = (x: number | null) => (x == null ? "—" : x.toFixed(2));
 export default async function OverviewPage(props: { params: Promise<{ cycleId: string }> }) {
   const { cycleId } = await props.params;
   const viewer = await requireViewer();
-  if (!isLeadership(viewer)) redirect("/performance-360");
+  if (!(await realAccess()).calibrator) redirect("/performance-360");
   const cycle = await getScheduleCycle(cycleId);
   if (!cycle) notFound();
   const sql = getSql();

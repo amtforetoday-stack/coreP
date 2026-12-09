@@ -100,6 +100,9 @@ const NAV: NavItem[] = [
   },
 ];
 
+/** HR + C-Level only (decided per person, not by role). */
+const CALIBRATOR_ONLY = new Set(["/performance-360/calibration", "/performance-360/overview"]);
+
 /** Sub-items that only some roles may open. */
 const SUB_ROLES: Record<string, Role[]> = {
   "/employees": ["admin", "executive"],
@@ -108,8 +111,6 @@ const SUB_ROLES: Record<string, Role[]> = {
   "/performance-360/admin": ["admin"],
   "/performance-360/admin/questions": ["admin"],
   "/performance-360/demo": ["admin"],
-  "/performance-360/calibration": ["admin", "executive"],
-  "/performance-360/overview": ["admin", "executive"],
 };
 
 const under = (pathname: string, p: string) => (p === "/" ? pathname === "/" : pathname === p || pathname.startsWith(p + "/"));
@@ -153,13 +154,13 @@ function LeafMark() {
   );
 }
 
-export function TopNav({ session, viewAs }: { session: SessionPayload | null; viewAs: React.ComponentProps<typeof ViewAsPicker> | null }) {
+export function TopNav({ session, viewAs, calibrator = false }: { session: SessionPayload | null; viewAs: React.ComponentProps<typeof ViewAsPicker> | null; calibrator?: boolean }) {
   const pathname = usePathname();
   const role: Role = session?.role ?? "employee";
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const visible = NAV.filter((item) => !item.roles || item.roles.includes(role));
+  const visible = NAV.filter((item) => !item.roles || item.roles.includes(role) || (calibrator && item.label === "จัดการ"));
   const canLog = role === "admin" || role === "executive" || role === "supervisor";
 
   const initials = session?.name
@@ -268,7 +269,7 @@ export function TopNav({ session, viewAs }: { session: SessionPayload | null; vi
                       <h6>{group.title}</h6>
                       <div className={group.items.length > 8 ? "cp-dd-cols" : undefined}>
                         {group.items
-                          .filter((s) => !SUB_ROLES[s.href] || SUB_ROLES[s.href].includes(role))
+                          .filter((s) => (CALIBRATOR_ONLY.has(s.href) ? calibrator : !SUB_ROLES[s.href] || SUB_ROLES[s.href].includes(role)))
                           .map((s) => {
                             const SubIcon = s.icon;
                             const subActive = pathname === s.href;

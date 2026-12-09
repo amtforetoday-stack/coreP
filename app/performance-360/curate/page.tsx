@@ -3,7 +3,7 @@ import { peerSets } from "@/lib/peer-bot";
 import { DemoNotice } from "@/components/perf-ui";
 import { ManagerCuration, type CurationCandidate, type CurationReport } from "@/components/reviews/manager-curation";
 import { EmptyCard, ReviewShell } from "@/components/reviews/shell";
-import { eligiblePeople, getActiveCycle, isLeadership, requireViewer } from "@/lib/review-360";
+import { eligiblePeople, getActiveCycle, realAccess, requireViewer } from "@/lib/review-360";
 
 export const metadata = { title: "คอนเฟิร์ม peer · Performance 360" };
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ const BACK = { href: "/performance-360", label: "กลับไป Performance 
 export default async function CuratePage() {
   const viewer = await requireViewer();
   const cycle = await getActiveCycle();
-  const leadership = isLeadership(viewer);
+  const leadership = (await realAccess()).calibrator;
 
   if (!cycle) {
     return (

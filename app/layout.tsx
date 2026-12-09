@@ -6,6 +6,7 @@ import { listEmployees } from "@/lib/db";
 import { TEAMS } from "@/lib/teams";
 import { hrConfigured, listHrEmployees } from "@/lib/hr";
 import type { ViewAsPerson } from "@/components/view-as-picker";
+import { realAccess } from "@/lib/review-360";
 
 export const metadata: Metadata = {
   title: "Core Performance — Better Performance, Start Today",
@@ -34,6 +35,8 @@ export default async function RootLayout({
     };
   }
 
+  const calibrator = session ? (await realAccess().catch(() => null))?.calibrator ?? false : false;
+
   return (
     <html lang="th" className="h-full">
       <head>
@@ -52,7 +55,7 @@ export default async function RootLayout({
         className="h-full antialiased"
         suppressHydrationWarning
       >
-        <SidebarLayout session={session} viewAs={viewAs}>{children}</SidebarLayout>
+        <SidebarLayout session={session} viewAs={viewAs} calibrator={calibrator}>{children}</SidebarLayout>
       </body>
     </html>
   );

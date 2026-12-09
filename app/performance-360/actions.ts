@@ -21,7 +21,7 @@ import {
   getAssignment,
   getCycle,
   isEligible,
-  isLeadership,
+  realAccess,
   peopleByIds,
 } from "@/lib/review-360";
 import { formQuestions, subjectProfile } from "@/lib/review-questions";
@@ -312,7 +312,7 @@ export async function submitManagerCuration(
 
     const subject = (await peopleByIds([subjectId])).get(subjectId);
     if (!subject) return { ok: false, error: "ไม่พบพนักงานคนนี้" };
-    if (subject.supervisor_id !== me.employeeId && !isLeadership(me)) {
+    if (subject.supervisor_id !== me.employeeId && !(await realAccess()).calibrator) {
       return { ok: false, error: "คุณคัด peer ให้คนนี้ไม่ได้" };
     }
     if (subject.id === me.employeeId) return { ok: false, error: "คัด peer ให้ตัวเองไม่ได้" };
@@ -469,7 +469,7 @@ export async function overrideAnswerRating(
 ): Promise<{ ok: boolean; error?: string }> {
   try {
     const me = await requireActor();
-    if (!isLeadership(me)) return { ok: false, error: "เฉพาะ admin / ผู้บริหารเท่านั้น" };
+    if (!(await realAccess()).calibrator) return { ok: false, error: "เฉพาะ HR และ C-Level" };
     if (rating != null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) return { ok: false, error: "คะแนนต้องเป็น 1–5" };
     const sql = getSql();
     const [row] = await sql<{ cycle_id: string; status: string }[]>`
@@ -638,7 +638,7 @@ export async function bulkUpsertJobDescriptions(items: BulkJDItem[]): Promise<{ 
 
 async function requireCalibrator(cycleId: string): Promise<string> {
   const s = await getSession();
-  if (!s || (s.role !== "admin" && s.role !== "executive")) throw new Error("เฉพาะ HR และ C-Level");
+  if (!s || !(await realAccess()).calibrator) throw new Error("เฉพาะ HR และ C-Level");
   const c = await getScheduleCycle(cycleId);
   if (!c || c.status !== "closed") throw new Error("Calibration ได้หลังปิดรับแบบประเมินแล้วเท่านั้น");
   if (c.results_released_at) throw new Error("ประกาศผลไปแล้ว — แก้คะแนนไม่ได้");
@@ -651,6 +651,7 @@ export async function saveCalibration(cycleId: string, subjectId: number, finalS
     const by = await requireCalibrator(cycleId);
     const c = await getScheduleCycle(cycleId);
     if (c?.calibrated_at) return { ok: false, error: "ยืนยันผลไปแล้ว — กด “แก้ผลอีกครั้ง” ก่อน" };
+    if ((await realAccess()).employeeId === subjectId) return { ok: false, error: "ปรับคะแนนของตัวเองไม่ได้ — ให้ HR / C-Level คนอื่นปรับ" };
     const sql = getSql();
     if (finalScore == null) {
       await sql`DELETE FROM review_calibrations WHERE cycle_id = ${cycleId} AND subject_id = ${subjectId}`;

@@ -28,7 +28,7 @@ export type ScaleLabels = { level: ScaleLabel[]; agree: ScaleLabel[] };
 export async function subjectProfile(employeeId: number): Promise<SubjectProfile> {
   const [r] = await getSql()<{ job_family: JobFamily | null; job_level: JobLevel | null; manages: boolean }[]>`
     SELECT e.job_family, e.job_level,
-           EXISTS (SELECT 1 FROM employees r WHERE r.supervisor_id = e.id AND r.active = 1) AS manages
+           EXISTS (SELECT 1 FROM employees r WHERE r.review_manager_id = e.id AND r.active = 1) AS manages
     FROM employees e WHERE e.id = ${employeeId}`;
   return { family: r?.job_family ?? null, level: r?.job_level ?? null, manages: !!r?.manages };
 }

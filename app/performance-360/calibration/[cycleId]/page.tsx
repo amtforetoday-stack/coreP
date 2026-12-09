@@ -9,7 +9,7 @@ import { CalibrationTable, type CalibrationRow } from "@/components/reviews/cali
 import { confirmCalibration, reopenCalibration } from "@/app/performance-360/actions";
 import { closedCycles, finalScores, tierOf, TIERS } from "@/lib/review-results";
 import { getScheduleCycle, thaiDate } from "@/lib/review-steps";
-import { isLeadership, peopleByIds, requireViewer } from "@/lib/review-360";
+import { peopleByIds, realAccess, requireViewer } from "@/lib/review-360";
 import { levelLabel } from "@/lib/job-profile";
 import type { ReviewType } from "@/lib/review-constants";
 
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 export default async function CalibrationPage(props: { params: Promise<{ cycleId: string }> }) {
   const { cycleId } = await props.params;
   const viewer = await requireViewer();
-  if (!isLeadership(viewer)) redirect("/performance-360");
+  if (!(await realAccess()).calibrator) redirect("/performance-360");
   const cycle = await getScheduleCycle(cycleId);
   if (!cycle) notFound();
   const sql = getSql();
@@ -39,7 +39,7 @@ export default async function CalibrationPage(props: { params: Promise<{ cycleId
   const [people, emps, sub] = await Promise.all([
     peopleByIds(ids),
     sql<{ id: number; job_level: string | null; supervisor: string | null }[]>`
-      SELECT e.id::int, e.job_level, s.name AS supervisor FROM employees e LEFT JOIN employees s ON s.id = e.supervisor_id AND s.id <> e.id
+      SELECT e.id::int, e.job_level, s.name AS supervisor FROM employees e LEFT JOIN employees s ON s.id = e.review_manager_id AND s.id <> e.id
       WHERE e.id = ANY(${ids}::bigint[])`,
     sql<{ subject_id: number; review_type: ReviewType; n: number }[]>`
       SELECT subject_id::int, review_type::text, count(*)::int AS n FROM review_assignments

@@ -73,6 +73,30 @@ export async function isRealAdmin(): Promise<boolean> {
   return s?.role === "admin";
 }
 
+/**
+ * Who may see what in the 360 (owner 2026-12-09), always from the real login, never "view as":
+ *   calibrator = admin, HR (People) or C-Level — whole company + calibration
+ *   everyone else — only their own result and their reports' (HR line, all levels below); nobody edits scores
+ */
+export async function realAccess(): Promise<{ employeeId: number | null; calibrator: boolean; cLevel: boolean }> {
+  const s = await getSession();
+  if (!s) return { employeeId: null, calibrator: false, cLevel: false };
+  const [e] = await getSql()<{ id: number; is_c_level: boolean; is_hr: boolean }[]>`
+    SELECT id::int, is_c_level, is_hr FROM employees WHERE lower(email) = lower(${s.email}) AND active = 1 LIMIT 1`;
+  return { employeeId: e?.id ?? s.employeeId ?? null, calibrator: s.role === "admin" || !!e?.is_c_level || !!e?.is_hr, cLevel: !!e?.is_c_level };
+}
+
+/** Everyone below a person in the HR line (direct and indirect reports). */
+export async function reportTree(managerId: number): Promise<Set<number>> {
+  const rows = await getSql()<{ id: number }[]>`
+    WITH RECURSIVE t AS (
+      SELECT id FROM employees WHERE review_manager_id = ${managerId} AND id <> ${managerId}
+      UNION
+      SELECT e.id FROM employees e JOIN t ON e.review_manager_id = t.id WHERE e.id <> t.id
+    ) SELECT id::int FROM t`;
+  return new Set(rows.map((r) => r.id));
+}
+
 export const DEMO_READ_ONLY = "โหมดดูแทน (view as) ดูได้อย่างเดียว — บันทึกแทนคนอื่นไม่ได้";
 
 // ---------------------------------------------------------------------------
@@ -117,7 +141,7 @@ const withTeam = (rows: RawPerson[]): PersonLite[] => rows.map((r) => ({ ...r, t
 /** Everyone eligible for the cycle (active + passed probation by the cutoff). */
 export async function eligiblePeople(cycleId: string): Promise<PersonLite[]> {
   const rows = await getSql()<RawPerson[]>`
-    SELECT id::int, name, email, job_title, team_id, supervisor_id::int, role FROM employees
+    SELECT id::int, name, email, job_title, team_id, review_manager_id::int AS supervisor_id, role FROM employees
     WHERE active = 1 AND public.is_employee_eligible_for_cycle(id, ${cycleId}::uuid)
     ORDER BY name`;
   return withTeam(rows);
@@ -127,14 +151,14 @@ export async function peopleByIds(ids: number[]): Promise<Map<number, PersonLite
   const unique = [...new Set(ids)].filter((n) => Number.isInteger(n));
   if (!unique.length) return new Map();
   const rows = await getSql()<RawPerson[]>`
-    SELECT id::int, name, email, job_title, team_id, supervisor_id::int, role FROM employees
+    SELECT id::int, name, email, job_title, team_id, review_manager_id::int AS supervisor_id, role FROM employees
     WHERE id = ANY(${unique}::bigint[])`;
   return new Map(withTeam(rows).map((p) => [p.id, p]));
 }
 
 export async function managesPeople(employeeId: number): Promise<boolean> {
   const [r] = await getSql()<{ n: number }[]>`
-    SELECT count(*)::int AS n FROM employees WHERE supervisor_id = ${employeeId} AND active = 1 AND id <> ${employeeId}`;
+    SELECT count(*)::int AS n FROM employees WHERE review_manager_id = ${employeeId} AND active = 1 AND id <> ${employeeId}`;
   return (r?.n ?? 0) > 0;
 }
 
