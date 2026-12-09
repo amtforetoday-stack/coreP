@@ -5,8 +5,9 @@ import { getSql } from "./pg";
  * Google Meet camera data.
  * - meet_events: raw "call_ended" endpoint events from the Admin Reports API
  * - meet_sessions: one row per person per meeting (also seeded from the TATD2026 sheet)
- * Score rule: a meeting passes when camera-on time > 70% of the person's unique time in it.
- * Meetings with only one participant or under 5 minutes are not counted.
+ * Score rule: a meeting passes when camera-on time > 70% of the person's unique time in it, leaving out
+ * the time they spent sharing their screen (owner 2026-12-09: "ตัดเวลาแชร์จอออก ของทุกคน").
+ * Meetings with only one participant, or under 5 minutes once sharing is left out, are not counted.
  */
 export const CAMERA_PASS_RATIO = 0.7;
 export const MIN_MEETING_SECONDS = 300;
@@ -110,12 +111,12 @@ export async function cameraStatsByEmail(year: number): Promise<Map<string, Came
   const rows = await getSql()<{ email: string; meetings: number; camera_on: number }[]>`
     SELECT email,
            count(*)::int AS meetings,
-           count(*) FILTER (WHERE video_s > ${CAMERA_PASS_RATIO}::float8 * attended_s)::int AS camera_on
+           count(*) FILTER (WHERE video_s > ${CAMERA_PASS_RATIO}::float8 * (attended_s - share_s))::int AS camera_on
     FROM meet_sessions
     WHERE first_start >= ${`${year}-01-01T00:00:00+07:00`}::timestamptz
       AND first_start <  ${`${year + 1}-01-01T00:00:00+07:00`}::timestamptz
       AND participants >= ${MIN_PARTICIPANTS}
-      AND attended_s >= ${MIN_MEETING_SECONDS}
+      AND attended_s - share_s >= ${MIN_MEETING_SECONDS}
     GROUP BY email
   `;
   const map = new Map<string, CameraStat>();
@@ -174,6 +175,7 @@ type EventRow = {
   ended_at: string;
   duration_s: number;
   video_send_s: number;
+  share_send_s: number;
 };
 
 function toEventRow(a: Activity): EventRow | null {
@@ -184,6 +186,7 @@ function toEventRow(a: Activity): EventRow | null {
   if (!conference) return null;
   const duration = Number(param(p, "duration_seconds") ?? 0);
   const video = Number(param(p, "video_send_seconds") ?? param(p, "video_send_seconds_duration") ?? 0);
+  const share = Number(param(p, "screencast_send_seconds") ?? 0);
   const identifier = (param(p, "identifier") ?? a.actor?.email ?? "").toLowerCase();
   const internal = identifier.endsWith(INTERNAL_DOMAIN);
   const ended = new Date(a.id.time);
@@ -200,6 +203,7 @@ function toEventRow(a: Activity): EventRow | null {
     ended_at: ended.toISOString(),
     duration_s: Math.max(0, Math.round(duration)),
     video_send_s: Math.max(0, Math.round(video)),
+    share_send_s: Math.max(0, Math.round(share)),
   };
 }
 
@@ -233,7 +237,7 @@ async function rebuildSessions(conferenceIds: string[]) {
       SELECT id, conference_id, meeting_code, participant_key, email, display_name,
              to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS started_at,
              to_char(ended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS ended_at,
-             duration_s, video_send_s
+             duration_s, video_send_s, share_send_s
       FROM meet_events WHERE conference_id IN ${sql(ids)}
     `;
     const byConf = new Map<string, EventRow[]>();
@@ -255,6 +259,7 @@ async function rebuildSessions(conferenceIds: string[]) {
         }
         attended = Math.round((attended + (ce - cs)) / 1000);
         const video = Math.min(mine.reduce((n, e) => n + e.video_send_s, 0), attended);
+        const share = Math.min(mine.reduce((n, e) => n + (e.share_send_s ?? 0), 0), attended);
         rows.push({
           conference_id: conf,
           email,
@@ -264,6 +269,7 @@ async function rebuildSessions(conferenceIds: string[]) {
           connections: mine.length,
           attended_s: attended,
           video_s: video,
+          share_s: share,
           participants,
           note: mine.length > 1 ? "หลายช่วงการเชื่อมต่อ (รวมเวลาไม่ซ้ำ)" : null,
           source: "api",
@@ -276,7 +282,7 @@ async function rebuildSessions(conferenceIds: string[]) {
         ON CONFLICT (conference_id, email) DO UPDATE SET
           meeting_code = EXCLUDED.meeting_code, display_name = EXCLUDED.display_name,
           first_start = EXCLUDED.first_start, connections = EXCLUDED.connections,
-          attended_s = EXCLUDED.attended_s, video_s = EXCLUDED.video_s,
+          attended_s = EXCLUDED.attended_s, video_s = EXCLUDED.video_s, share_s = EXCLUDED.share_s,
           participants = EXCLUDED.participants, note = EXCLUDED.note,
           source = EXCLUDED.source, updated_at = now()
       `;
@@ -285,7 +291,7 @@ async function rebuildSessions(conferenceIds: string[]) {
 }
 
 /** Pull new Meet events since the last one stored (Google keeps ~6 months). */
-export async function syncMeet(): Promise<{ events: number; conferences: number; from: string; to: string }> {
+export async function syncMeet(opts: { from?: Date } = {}): Promise<{ events: number; conferences: number; from: string; to: string }> {
   const sql = getSql();
   const now = new Date();
   try {
@@ -294,7 +300,7 @@ export async function syncMeet(): Promise<{ events: number; conferences: number;
       SELECT to_char(max(ended_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS last FROM meet_events`;
     const earliest = new Date(now.getTime() - 180 * 86_400_000);
     // overlap one day so late-arriving events are not missed (inserts are idempotent)
-    let from = last ? new Date(Date.parse(last) - 86_400_000) : earliest;
+    let from = opts.from ?? (last ? new Date(Date.parse(last) - 86_400_000) : earliest);
     if (from < earliest) from = earliest;
     const to = new Date(now.getTime() - 60_000);
 
@@ -302,7 +308,7 @@ export async function syncMeet(): Promise<{ events: number; conferences: number;
     for (let i = 0; i < events.length; i += 1000) {
       await sql`
         INSERT INTO meet_events ${sql(events.slice(i, i + 1000))}
-        ON CONFLICT (id) DO UPDATE SET video_send_s = EXCLUDED.video_send_s, started_at = EXCLUDED.started_at,
+        ON CONFLICT (id) DO UPDATE SET video_send_s = EXCLUDED.video_send_s, share_send_s = EXCLUDED.share_send_s, started_at = EXCLUDED.started_at,
           duration_s = EXCLUDED.duration_s`;
     }
     const confs = [...new Set(events.map((e) => e.conference_id))];

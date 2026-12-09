@@ -43,3 +43,8 @@ create table if not exists app_settings (
 alter table meet_events enable row level security;
 alter table meet_sessions enable row level security;
 alter table app_settings enable row level security;
+
+-- 2026-12-09: screen-share (presenting) time. Owner rule: time spent sharing the screen is left out
+-- of the camera check for everyone — pass = video_s > 70% of (attended_s − share_s).
+alter table meet_events add column if not exists share_send_s int not null default 0;
+alter table meet_sessions add column if not exists share_s int not null default 0;

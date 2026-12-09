@@ -176,7 +176,7 @@ export default async function TeamAttendancePage({ searchParams }: { searchParam
       <Notice>
         <ul className="space-y-0.5">
           <li><b>ออฟฟิศ</b> นับวันที่เช็กอิน-เอาต์ในออฟฟิศ เทียบกับจำนวนวัน/สัปดาห์ที่กำหนด</li>
-          <li><b>กล้อง</b> meeting ผ่านเมื่อเปิดกล้องเกิน {Math.round(CAMERA_PASS_RATIO * 100)}% (ไม่นับประชุมคนเดียว หรือสั้นกว่า {MIN_MEETING_SECONDS / 60} นาที)</li>
+          <li><b>กล้อง</b> meeting ผ่านเมื่อเปิดกล้องเกิน {Math.round(CAMERA_PASS_RATIO * 100)}% (ไม่นับช่วงที่แชร์หน้าจอ ประชุมคนเดียว หรือสั้นกว่า {MIN_MEETING_SECONDS / 60} นาที)</li>
           {meet?.coverageFrom && <li><b>ข้อมูลกล้อง</b> {thDate(meet.coverageFrom)} – {thDate(meet.coverageTo)}</li>}
         </ul>
       </Notice>
