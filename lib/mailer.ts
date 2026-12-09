@@ -63,7 +63,7 @@ async function accessToken(): Promise<string> {
 const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64");
 const b64url = (s: string) => Buffer.from(s, "utf8").toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-export type Mail = { to: string; subject: string; html: string };
+export type Mail = { to: string; subject: string; html: string; fromName?: string };
 
 /** Sends each mail separately (personal content). Returns how many went out and the failures. */
 export async function sendMails(
@@ -91,7 +91,7 @@ export async function sendMails(
   const failed: { to: string; error: string }[] = [];
   for (const m of mails) {
     const raw = [
-      `From: =?UTF-8?B?${b64("Performance 360 · ForeToday")}?= <${sender}>`,
+      `From: =?UTF-8?B?${b64(m.fromName ?? "Performance 360 · ForeToday")}?= <${sender}>`,
       `To: ${m.to}`,
       `Subject: =?UTF-8?B?${b64(m.subject)}?=`,
       "MIME-Version: 1.0",

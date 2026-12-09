@@ -1,4 +1,15 @@
 {
-  "regions": ["sin1"],
-  "crons": [{ "path": "/api/cron/meet-sync", "schedule": "0 20 * * *" }]
+  "regions": [
+    "sin1"
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/meet-sync",
+      "schedule": "0 20 * * *"
+    },
+    {
+      "path": "/api/cron/new-gen",
+      "schedule": "0 3 * * 1-5"
+    }
+  ]
 }
