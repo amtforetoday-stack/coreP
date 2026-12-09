@@ -112,5 +112,20 @@ export async function syncReviewPeopleFromHr(): Promise<number> {
       AND (e.is_c_level IS DISTINCT FROM h.chief OR e.is_hr IS DISTINCT FROM h.hr
            OR e.review_manager_id IS DISTINCT FROM (SELECT m.id FROM employees m WHERE lower(m.email) = h.mgr AND m.active = 1 LIMIT 1))
     RETURNING e.id`;
-  return n + r.length;
+  return n + r.length + (await syncProbationPassFromHr());
+}
+
+/** Probation pass date recorded in ForeTeam (corep.employees.probation_passed_on; skipped until HR exposes it). */
+async function syncProbationPassFromHr(): Promise<number> {
+  const [col] = await hrSql()`
+    SELECT 1 FROM information_schema.columns WHERE table_schema = 'corep' AND table_name = 'employees' AND column_name = 'probation_passed_on'`;
+  if (!col) return 0;
+  const hr = await hrSql()<{ email: string; passed: string | null }[]>`
+    SELECT lower(email) AS email, probation_passed_on::text AS passed FROM corep.employees WHERE email IS NOT NULL`;
+  const r = await getSql()`
+    UPDATE employees e SET probation_passed_on = nullif(h.passed, '')::date
+    FROM unnest(${hr.map((h) => h.email)}::text[], ${hr.map((h) => h.passed ?? "")}::text[]) AS h(email, passed)
+    WHERE lower(e.email) = h.email AND e.probation_passed_on IS DISTINCT FROM nullif(h.passed, '')::date
+    RETURNING e.id`;
+  return r.length;
 }

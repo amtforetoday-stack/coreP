@@ -63,3 +63,22 @@ begin
   return v_count;
 end;
 $function$;
+
+-- Probation pass date from ForeTeam (HR). Passed on or before the cutoff = eligible, even inside 119 days.
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS probation_passed_on date;
+
+CREATE OR REPLACE FUNCTION public.is_employee_eligible_for_cycle(p_employee_id bigint, p_cycle_id uuid)
+ RETURNS boolean LANGUAGE plpgsql STABLE AS $function$
+declare
+  v_cutoff date; v_hire date; v_active smallint; v_clevel boolean; v_passed date;
+begin
+  select probation_cutoff_date into v_cutoff from public.review_cycles where id = p_cycle_id;
+  select hire_date, active, is_c_level, probation_passed_on into v_hire, v_active, v_clevel, v_passed
+    from public.employees where id = p_employee_id;
+  if v_active = 0 or v_clevel then return false; end if;
+  if v_cutoff is null then return true; end if;
+  if v_passed is not null and v_passed <= v_cutoff then return true; end if;
+  if v_hire is null then return true; end if;
+  return (v_hire + interval '119 days')::date <= v_cutoff;
+end;
+$function$;
