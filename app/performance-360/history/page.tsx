@@ -15,8 +15,8 @@ export const dynamic = "force-dynamic";
 export default async function ReviewHistoryPage() {
   const viewer = await requireViewer();
   const leadership = isLeadership(viewer);
-  const rows = await getSql()<{ id: string; name: string; start_date: string; end_date: string; closed_at: string | null; mine: number | null; took_part: boolean }[]>`
-    SELECT c.id::text, c.name, c.start_date::text, c.end_date::text, c.closed_at::text,
+  const rows = await getSql()<{ id: string; name: string; start_date: string; end_date: string; closed_at: string | null; released: boolean; mine: number | null; took_part: boolean }[]>`
+    SELECT c.id::text, c.name, c.start_date::text, c.end_date::text, c.closed_at::text, (c.results_released_at IS NOT NULL) AS released,
            (SELECT overall_score::float8 FROM review_summaries s WHERE s.cycle_id = c.id AND s.subject_id = ${viewer.employeeId}) AS mine,
            EXISTS (SELECT 1 FROM review_assignments a WHERE a.cycle_id = c.id AND (a.reviewer_id = ${viewer.employeeId} OR a.subject_id = ${viewer.employeeId})) AS took_part
     FROM review_cycles c WHERE c.status = 'closed' AND NOT c.is_test
@@ -26,7 +26,7 @@ export default async function ReviewHistoryPage() {
   return (
     <ReviewShell title="ประวัติการประเมิน" subtitle="รอบการประเมินที่ปิดไปแล้ว · เรียงจากล่าสุด" back={{ href: "/performance-360", label: "กลับไป Performance 360" }}>
       {!leadership && list.length > 0 && (
-        <p className="rounded-2xl border border-border bg-surface px-4 py-3 text-xs text-text-secondary">ผลคะแนนเปิดให้ผู้บริหารและ HR เท่านั้น — HR จะแจ้งผลให้ทราบเอง</p>
+        <p className="rounded-2xl border border-border bg-surface px-4 py-3 text-xs text-text-secondary">ผลของคุณเปิดดูได้ตั้งแต่วันประกาศผลที่ HR กำหนด (หลัง Calibration) — ระบบจะส่งอีเมลแจ้งพร้อมลิงก์</p>
       )}
       {list.length === 0 ? (
         <EmptyCard icon={<HistoryIcon size={28} />} message="ยังไม่มีรอบประเมินที่ปิดไปแล้วสำหรับคุณ" />
@@ -57,7 +57,14 @@ export default async function ReviewHistoryPage() {
             );
             return (
               <li key={c.id}>
-                {leadership ? (
+                {!leadership && c.released ? (
+                  <Link href={`/performance-360/result/${c.id}`} className="block rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-primary/40">
+                    {inner}
+                    <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-primary">
+                      <BarChart3 size={11} /> ดูผลประเมินของฉัน
+                    </p>
+                  </Link>
+                ) : leadership ? (
                   <Link href={`/performance-360/summary/${c.id}`} className="block rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-primary/40">
                     {inner}
                   </Link>

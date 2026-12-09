@@ -2,11 +2,8 @@
 
 import { useTransition, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, BarChart3, Bot, CalendarClock, CheckCircle2, ClipboardCheck, Lock, PlayCircle, RefreshCw, RotateCcw, Sparkles, Trash2 } from "lucide-react";
+import { BarChart3, CalendarClock, CheckCircle2, ClipboardCheck, PieChart, RefreshCw, RotateCcw, Sparkles, Trash2, Wand2 } from "lucide-react";
 import {
-  activateReviewCycle,
-  advanceCyclePhase,
-  closeReviewCycle,
   createReviewCycle,
   deleteReviewCycle,
   recomputeCycleSummaries,
@@ -15,6 +12,8 @@ import {
 } from "@/app/performance-360/actions";
 import { PHASE_LABEL_TH, type ReviewCyclePhase, type ReviewCycleStatus } from "@/lib/review-constants";
 import { AiBackfillButton } from "./ai-backfill-button";
+import { CycleSteps, ScheduleFields, type CycleSchedule } from "./cycle-steps";
+import type { StepState } from "@/lib/review-steps";
 
 export type AdminCycle = {
   id: string;
@@ -32,25 +31,18 @@ export type AdminCycle = {
   assignments: number;
   submitted: number;
   summaries: number;
-};
+  calibrated_at: string | null;
+  steps: StepState[];
+} & CycleSchedule;
 
 type Action = (fd: FormData) => Promise<void>;
 
-const NEXT_HINT: Record<ReviewCyclePhase, string> = {
-  peer_pick: "เลื่อนไปขั้นหัวหน้าคอนเฟิร์ม peer",
-  peer_curate: "เลื่อนไปขั้นกำลังประเมิน — ระบบจะสร้างแบบประเมินให้ทุกคน",
-  in_review: "",
-};
-
 const CONFIRM: Partial<Record<string, string>> = {
-  activate: "เปิดรอบนี้? Bot จะดึงงานจาก ClickUp แล้วเลือก peer ให้ทุกคนที่ผ่านโปร จากนั้นหัวหน้าคอนเฟิร์ม",
-  rerun: "รัน Bot ใหม่? จะดึง ClickUp ใหม่และเลือก peer ใหม่ให้ทุกคนที่หัวหน้ายังไม่คอนเฟิร์ม (ที่คอนเฟิร์มแล้วไม่เปลี่ยน)",
-  advance_peer_curate: "เลื่อนไปขั้นกำลังประเมิน? ระบบจะสร้างแบบประเมิน (ตัวเอง / หัวหน้า / ลูกน้อง / peer) ให้ทุกคน",
-  close: "ปิดรอบนี้? ระบบจะคำนวณคะแนนสรุป และจะแก้คำตอบไม่ได้อีก",
+  rerun: "ให้ระบบเลือกใหม่? จะดึง ClickUp ใหม่และเลือกเพื่อนร่วมงานใหม่ให้ทุกคนที่หัวหน้ายังไม่คอนเฟิร์ม (ที่คอนเฟิร์มแล้วไม่เปลี่ยน)",
   delete: "ลบรอบนี้? ข้อมูลทั้งหมดของรอบนี้จะหายไป",
 };
 
-export function AdminCyclesPanel({ cycles, aiEnabled }: { cycles: AdminCycle[]; aiEnabled: boolean }) {
+export function AdminCyclesPanel({ cycles, aiEnabled, mailConnected }: { cycles: AdminCycle[]; aiEnabled: boolean; mailConnected: boolean }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -81,7 +73,7 @@ export function AdminCyclesPanel({ cycles, aiEnabled }: { cycles: AdminCycle[]; 
         <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">{title}</h3>
         <ul className="space-y-2">
           {list.map((c) => (
-            <CycleRow key={c.id} cycle={c} pending={pending} run={run} aiEnabled={aiEnabled} />
+            <CycleRow key={c.id} cycle={c} pending={pending} run={run} aiEnabled={aiEnabled} mailConnected={mailConnected} />
           ))}
         </ul>
       </div>
@@ -94,10 +86,10 @@ export function AdminCyclesPanel({ cycles, aiEnabled }: { cycles: AdminCycle[]; 
         <h2 className="text-lg font-bold">รอบการประเมิน (Review cycles)</h2>
       </div>
       <p className="text-xs leading-relaxed text-text-secondary">
-        สร้างรอบเป็น <strong>draft</strong> → <strong>เปิดรอบ</strong> (ระบบเลือกเพื่อนร่วมงานคนละ 3 จาก ClickUp · คนหนึ่งประเมิน peer ไม่เกิน 4) →{" "}
-        <strong>หัวหน้าคอนเฟิร์ม peer</strong> (เลือกเพิ่มถ้า Bot หาไม่ครบ) →{" "}
-        <strong>กำลังประเมิน</strong> (ระบบสร้างแบบประเมินให้ทุกคน) → <strong>ปิดรอบ</strong> (คำนวณคะแนน: หัวหน้า 60% · ลูกน้อง+เพื่อน 30% · ตัวเอง 10%).
-        ทุกคนที่ผ่านทดลองงานภายในวันตัดจะเข้าร่วมอัตโนมัติ.
+        HR ตั้งวันที่ของแต่ละขั้นตอนตอนสร้างรอบ แล้วระบบเดินเองทุกเช้า 08:00 ตามวันที่นั้น พร้อมส่งอีเมล (ลิงก์ + สิ่งที่ต้องทำ + กำหนดส่ง):{" "}
+        <strong>ประกาศรอบ</strong> (ทุกคนเช็คสิทธิ์) → <strong>หัวหน้าคอนเฟิร์มคน</strong> (ระบบเลือกเพื่อนร่วมงานคนละ 3 จาก ClickUp · คนหนึ่งประเมินเพื่อนไม่เกิน 4) →{" "}
+        <strong>เริ่มประเมิน</strong> → <strong>ปิดรับ + Calibration</strong> (HR + C-Level) → <strong>ประกาศผล</strong> (อัปเดต HR.foretoday.asia).
+        คะแนน: หัวหน้า 60% · ลูกน้อง+เพื่อน 30% · ตัวเอง 10% · ทุกคนที่ผ่านทดลองงานภายในวันตัดเข้าร่วมอัตโนมัติ.
       </p>
 
       <form action={(fd) => run(fd, createReviewCycle, undefined, "สร้างรอบ draft แล้ว")} className="space-y-3 rounded-xl border border-border bg-background p-4">
@@ -109,13 +101,15 @@ export function AdminCyclesPanel({ cycles, aiEnabled }: { cycles: AdminCycle[]; 
           <Field label="วันตัดผ่านทดลองงาน *" hint="เฉพาะคนที่ผ่านทดลองงาน (วันเริ่มงาน + 119 วัน) ภายในวันนี้">
             <input name="probation_cutoff_date" type="date" required className={INPUT} />
           </Field>
-          <Field label="วันเริ่ม *">
+          <Field label="ช่วงผลงานที่ประเมิน — เริ่ม *">
             <input name="start_date" type="date" required className={INPUT} />
           </Field>
-          <Field label="วันสิ้นสุด *">
+          <Field label="ช่วงผลงานที่ประเมิน — สิ้นสุด *">
             <input name="end_date" type="date" required className={INPUT} />
           </Field>
         </div>
+        <p className="pt-1 text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">วันที่ของแต่ละขั้นตอน (ระบบทำงาน + ส่งอีเมลตามวันนี้)</p>
+        <ScheduleFields />
         <Field label="หมายเหตุ">
           <textarea name="notes" rows={2} className={INPUT} />
         </Field>
@@ -155,11 +149,13 @@ function CycleRow({
   pending,
   run,
   aiEnabled,
+  mailConnected,
 }: {
   cycle: AdminCycle;
   pending: boolean;
   run: (fd: FormData, action: Action, confirmKey?: string, done?: string) => void;
   aiEnabled: boolean;
+  mailConnected: boolean;
 }) {
   const isActive = cycle.status === "active";
   const isDraft = cycle.status === "draft";
@@ -195,10 +191,7 @@ function CycleRow({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1 sm:justify-end">
-          {isDraft && !cycle.is_test && form(activateReviewCycle, <><PlayCircle size={12} /> เปิดรอบ</>, "text-green-700 hover:bg-green-50", "activate")}
-          {isActive && cycle.phase && cycle.phase !== "in_review" &&
-            form(advanceCyclePhase, <><ArrowRight size={12} /> เลื่อนขั้น</>, "text-primary hover:bg-primary/10", cycle.phase === "peer_curate" ? "advance_peer_curate" : undefined, NEXT_HINT[cycle.phase])}
-          {isActive && cycle.phase === "peer_curate" && form(rerunPeerBot, <><Bot size={12} /> รัน Bot ใหม่</>, "text-blue-700 hover:bg-blue-50", "rerun", "ดึง ClickUp ใหม่ แล้วเลือก peer ใหม่ให้คนที่ยังไม่คอนเฟิร์ม")}
+          {isActive && cycle.phase === "peer_curate" && form(rerunPeerBot, <><Wand2 size={12} /> ให้ระบบเลือกใหม่</>, "text-blue-700 hover:bg-blue-50", "rerun", "ดึง ClickUp ใหม่ แล้วเลือกเพื่อนร่วมงานใหม่ให้คนที่หัวหน้ายังไม่คอนเฟิร์ม")}
           {isActive && cycle.phase === "in_review" && form(rewindCyclePhase, <RotateCcw size={12} />, "text-text-secondary hover:bg-primary/10", undefined, "ย้อนกลับหนึ่งขั้น (ถ้าเลื่อนเร็วไป)")}
           {isActive && cycle.phase === "in_review" && (
             <>
@@ -208,13 +201,15 @@ function CycleRow({
               <Link href="/performance-360/preview" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-bold text-text-secondary hover:bg-primary/10">
                 <Sparkles size={12} /> คะแนนสด
               </Link>
-              {form(closeReviewCycle, <><Lock size={12} /> ปิดรอบ</>, "text-orange-700 hover:bg-orange-50", "close")}
             </>
           )}
           {isClosed && (
             <>
+              <Link href={`/performance-360/overview/${cycle.id}`} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-bold text-primary hover:bg-primary/10">
+                <PieChart size={12} /> ภาพรวมบริษัท
+              </Link>
               <Link href={`/performance-360/summary/${cycle.id}`} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-bold text-primary hover:bg-primary/10">
-                <BarChart3 size={12} /> ผลสรุป
+                <BarChart3 size={12} /> รายคน
               </Link>
               {form(recomputeCycleSummaries, <RefreshCw size={12} />, "text-text-secondary hover:bg-primary/10", undefined, "คำนวณคะแนนสรุปใหม่")}
             </>
@@ -222,6 +217,16 @@ function CycleRow({
           {(isDraft || cycle.is_test) && form(deleteReviewCycle, <Trash2 size={12} />, "text-text-secondary hover:bg-red-50 hover:text-red-600", "delete", "ลบ")}
         </div>
       </div>
+      {!cycle.is_test && (
+        <CycleSteps
+          cycleId={cycle.id}
+          schedule={{ announce_on: cycle.announce_on, curate_on: cycle.curate_on, review_on: cycle.review_on, review_due: cycle.review_due, result_on: cycle.result_on }}
+          steps={cycle.steps}
+          calibrated={!!cycle.calibrated_at}
+          closed={isClosed}
+          mailConnected={mailConnected}
+        />
+      )}
       {isClosed && aiEnabled && (
         <div className="border-t border-border px-3 py-2">
           <AiBackfillButton cycleId={cycle.id} />

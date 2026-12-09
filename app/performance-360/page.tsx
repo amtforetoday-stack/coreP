@@ -6,7 +6,9 @@ import { PeerPicker, type PeerCandidate } from "@/components/reviews/peer-picker
 import { EnvelopeOnboarding } from "@/components/reviews/envelope-onboarding";
 import { Avatar, EmptyCard, ReviewShell } from "@/components/reviews/shell";
 import { REVIEW_TYPE_LABEL_TH, type ReviewType } from "@/lib/review-constants";
-import { eligiblePeople, getActiveCycle, isEligible, isLeadership, peopleByIds, requireViewer, roleLine, type CycleRow } from "@/lib/review-360";
+import { getScheduleCycle, thaiDate, addDays, type ScheduleCycle } from "@/lib/review-steps";
+import { familyLabel, levelLabel } from "@/lib/job-profile";
+import { eligiblePeople, getActiveCycle, isEligible, isLeadership, peopleByIds, requireViewer, roleLine, teamNameOf, type CycleRow } from "@/lib/review-360";
 
 export const metadata = { title: "Performance 360 · ForeToday" };
 export const dynamic = "force-dynamic";
@@ -21,15 +23,43 @@ export default async function Performance360Page() {
   const admin = viewer.role === "admin" && !viewer.demoOf;
   const cycle = await getActiveCycle();
 
+  const [released] = await getSql()<{ id: string; name: string }[]>`
+    SELECT c.id::text, c.name FROM review_cycles c
+    WHERE c.results_released_at > now() - interval '60 days' AND NOT c.is_test
+      AND EXISTS (SELECT 1 FROM review_summaries s WHERE s.cycle_id = c.id AND s.subject_id = ${me})
+    ORDER BY c.results_released_at DESC LIMIT 1`;
   const top = (
     <>
       <DemoNotice demoOf={viewer.demoOf} email={viewer.email} />
+      {released && (
+        <Link href={`/performance-360/result/${released.id}`} className="flex items-center gap-3 rounded-2xl border border-green-200 bg-green-50 p-4 transition-colors hover:border-green-400">
+          <BarChart3 size={20} className="shrink-0 text-green-700" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-bold text-green-900">ผลประเมินรอบ {released.name} ของคุณพร้อมแล้ว</span>
+            <span className="block text-xs text-green-900/80">คะแนนรวม กราฟ 5 ด้าน และแนวทางการพัฒนา — ใช้คุยกับหัวหน้าใน 1on1</span>
+          </span>
+          <ChevronRight size={16} className="text-green-700" />
+        </Link>
+      )}
       {admin && <AdminLinks inReview={cycle?.phase === "in_review"} />}
     </>
   );
   const bottom = leadership ? <ResultsCard employeeId={me} /> : null;
 
   if (!cycle) {
+    const [ann] = await getSql()<{ id: string }[]>`
+      SELECT c.id::text FROM review_cycles c JOIN review_cycle_steps s ON s.cycle_id = c.id AND s.step = 'announce' AND s.done_at IS NOT NULL
+      WHERE c.status = 'draft' AND NOT c.is_test ORDER BY c.start_date DESC LIMIT 1`;
+    const announced = ann ? await getScheduleCycle(ann.id) : null;
+    if (announced) {
+      return (
+        <ReviewShell title={TITLE} subtitle={SUBTITLE}>
+          {top}
+          {await AnnouncedCard({ cycle: announced, me })}
+          {bottom}
+        </ReviewShell>
+      );
+    }
     return (
       <ReviewShell title={TITLE} subtitle={SUBTITLE}>
         {top}
@@ -305,6 +335,56 @@ async function ResultsCard({ employeeId }: { employeeId: number }) {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Announced (draft with the "announce" step done): am I in, and are my details right?
+// ---------------------------------------------------------------------------
+async function AnnouncedCard({ cycle, me }: { cycle: ScheduleCycle; me: number }) {
+  const [p] = await getSql()<{ name: string; job_title: string | null; team_id: string | null; job_family: string | null; job_level: string | null; hire_date: string | null; supervisor: string | null; ok: boolean }[]>`
+    SELECT e.name, e.job_title, e.team_id, e.job_family, e.job_level, e.hire_date::text, s.name AS supervisor,
+           public.is_employee_eligible_for_cycle(e.id, ${cycle.id}::uuid) AS ok
+    FROM employees e LEFT JOIN employees s ON s.id = e.supervisor_id AND s.id <> e.id WHERE e.id = ${me}`;
+  const fixBy = thaiDate(addDays(cycle.curate_on, -1));
+  const row = (k: string, v: React.ReactNode) => (
+    <div className="flex justify-between gap-3 border-b border-border py-1.5 text-sm last:border-0">
+      <span className="text-text-secondary">{k}</span>
+      <span className="text-right font-medium">{v}</span>
+    </div>
+  );
+  return (
+    <div className="space-y-4">
+      <div className={`rounded-2xl border p-5 ${p?.ok ? "border-green-200 bg-green-50" : "border-amber-200 bg-amber-50"}`}>
+        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">ประกาศรอบ {cycle.name}</p>
+        <p className={`mt-1 inline-flex items-center gap-2 text-lg font-bold ${p?.ok ? "text-green-900" : "text-amber-900"}`}>
+          {p?.ok ? <CheckCircle2 size={20} /> : <Info size={20} />}
+          {p?.ok ? "คุณมีสิทธิ์เข้าร่วมรอบนี้" : "รอบนี้คุณยังไม่เข้าเกณฑ์"}
+        </p>
+        <p className="mt-1 text-xs">
+          {p?.ok
+            ? <>ช่วงประเมิน {thaiDate(cycle.review_on)} – {thaiDate(cycle.review_due)} · ระบบจะส่งอีเมลพร้อมลิงก์แบบประเมินให้เมื่อถึงวัน</>
+            : <>รอบนี้รับเฉพาะคนที่ผ่านทดลองงานภายใน {thaiDate(cycle.probation_cutoff_date)} — คุณจะได้เข้าร่วมรอบถัดไป</>}
+        </p>
+      </div>
+      <div className="rounded-2xl border border-border bg-surface p-5">
+        <p className="mb-2 text-sm font-bold">เช็คข้อมูลของคุณ</p>
+        {row("ชื่อ", p?.name ?? "—")}
+        {row("ตำแหน่ง", p?.job_title ?? "—")}
+        {row("ทีม", teamNameOf(p?.team_id) ?? "—")}
+        {row("กลุ่มงาน · ระดับ", `${familyLabel(p?.job_family)} · ${levelLabel(p?.job_level)}`)}
+        {row("หัวหน้า", p?.supervisor ?? "—")}
+        {row("วันเริ่มงาน", thaiDate(p?.hire_date ?? null))}
+        <p className="mt-3 rounded-lg bg-orange-50 px-3 py-2 text-xs text-orange-900">ถ้ามีข้อมูลไม่ถูกต้อง แจ้งทีม HR ภายใน <strong>{fixBy}</strong> — คำถามที่คุณจะได้รับขึ้นกับทีมและระดับนี้</p>
+      </div>
+      <div className="rounded-2xl border border-border bg-surface p-5 text-sm">
+        <p className="mb-2 font-bold">กำหนดการ</p>
+        {row("หัวหน้าคอนเฟิร์มคนที่จะประเมิน", thaiDate(cycle.curate_on))}
+        {row("เริ่มประเมิน", thaiDate(cycle.review_on))}
+        {row("วันสุดท้ายของการประเมิน", thaiDate(cycle.review_due))}
+        {row("ประกาศผล", thaiDate(cycle.result_on))}
+      </div>
     </div>
   );
 }

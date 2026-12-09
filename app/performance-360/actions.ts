@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { getSql } from "@/lib/pg";
-import { syncHireDatesFromHr } from "@/lib/hire-date-sync";
 import { peerSets, runPeerBot } from "@/lib/peer-bot";
 import { getSession } from "@/lib/auth";
 import { getViewer, type Viewer } from "@/lib/demo";
@@ -12,7 +11,6 @@ import {
   PEER_REVIEW_MAX,
   PEER_PICK_CAP,
   PEER_TOTAL,
-  PHASE_ORDER,
   SAME_TEAM_MAX,
   formKeyFor,
   type Rating,
@@ -27,6 +25,20 @@ import {
   peopleByIds,
 } from "@/lib/review-360";
 import { formQuestions, subjectProfile } from "@/lib/review-questions";
+import { sendMails } from "@/lib/mailer";
+import {
+  STEPS,
+  activateCycle,
+  closeCycle,
+  enterReview,
+  getScheduleCycle,
+  runStep,
+  scheduleProblem,
+  stepMails,
+  stepStates,
+  todayBkk,
+  type StepKey,
+} from "@/lib/review-steps";
 
 /**
  * Performance 360 server actions (port of the HR app's reviews/actions.ts).
@@ -68,6 +80,11 @@ const str = (fd: FormData, k: string) => ((fd.get(k) as string | null) ?? "").tr
 // Cycles (admin)
 // ---------------------------------------------------------------------------
 
+function scheduleFrom(fd: FormData) {
+  const d = (k: string) => str(fd, k) || null;
+  return { announce_on: d("announce_on"), curate_on: d("curate_on"), review_on: d("review_on"), review_due: d("review_due"), result_on: d("result_on") };
+}
+
 export async function createReviewCycle(fd: FormData) {
   const { employeeId } = await requireAdmin();
   const name = str(fd, "name");
@@ -76,38 +93,87 @@ export async function createReviewCycle(fd: FormData) {
   const cutoff = str(fd, "probation_cutoff_date");
   const notes = str(fd, "notes");
   if (!name) throw new Error("กรุณาใส่ชื่อรอบ");
-  if (!start || !end) throw new Error("กรุณาใส่วันเริ่มและวันสิ้นสุด");
+  if (!start || !end) throw new Error("กรุณาใส่ช่วงผลงานที่ประเมิน (วันเริ่ม–วันสิ้นสุด)");
   if (end < start) throw new Error("วันสิ้นสุดต้องไม่ก่อนวันเริ่ม");
   if (!cutoff) throw new Error("กรุณาใส่วันตัดผ่านทดลองงาน — เฉพาะคนที่ผ่านทดลองงานภายในวันนี้จะเข้าร่วมรอบ");
+  const sch = scheduleFrom(fd);
+  const problem = scheduleProblem(sch);
+  if (problem) throw new Error(problem);
+  if (sch.announce_on! < todayBkk()) throw new Error("วันประกาศรอบต้องไม่ใช่วันที่ผ่านมาแล้ว");
   await getSql()`
-    INSERT INTO review_cycles (name, start_date, end_date, probation_cutoff_date, notes, status, created_by)
-    VALUES (${name}, ${start}::date, ${end}::date, ${cutoff}::date, ${notes || null}, 'draft', ${employeeId})`;
+    INSERT INTO review_cycles (name, start_date, end_date, probation_cutoff_date, notes, status, created_by,
+      announce_on, curate_on, review_on, review_due, result_on)
+    VALUES (${name}, ${start}::date, ${end}::date, ${cutoff}::date, ${notes || null}, 'draft', ${employeeId},
+      ${sch.announce_on}::date, ${sch.curate_on}::date, ${sch.review_on}::date, ${sch.review_due}::date, ${sch.result_on}::date)`;
   revalidateAll();
 }
 
-/** draft → active / peer_pick. Runs peer auto-match for people with collaboration data. */
-export async function activateReviewCycle(fd: FormData) {
+/** HR changes the step dates. Dates of steps already done stay as they were. */
+export async function saveCycleSchedule(fd: FormData) {
   await requireAdmin();
   const id = str(fd, "id");
-  const cycle = await getCycle(id);
-  if (!cycle) throw new Error("ไม่พบรอบนี้");
-  if (cycle.status !== "draft") throw new Error("เปิดได้เฉพาะรอบที่เป็น draft");
-  if (!cycle.probation_cutoff_date) throw new Error("ตั้งวันตัดผ่านทดลองงานก่อนเปิดรอบ");
-  await syncHireDatesFromHr();
-  const sql = getSql();
-  const [other] = await sql<{ name: string }[]>`
-    SELECT name FROM review_cycles WHERE status = 'active' AND NOT is_test AND id <> ${id} LIMIT 1`;
-  if (other) throw new Error(`มีรอบ "${other.name}" เปิดอยู่แล้ว — ปิดรอบนั้นก่อน`);
-  await sql`
-    UPDATE review_cycles SET status = 'active', phase = 'peer_curate', activated_at = now(),
-      peer_pick_started_at = now(), peer_curate_started_at = now(), updated_at = now()
-    WHERE id = ${id} AND status = 'draft'`;
-  // Bot proposes 3 peers per person from ClickUp; managers confirm / fill the gaps.
+  const c = await getScheduleCycle(id);
+  if (!c) throw new Error("ไม่พบรอบนี้");
+  const states = await stepStates(c);
+  const done = new Set(states.filter((s) => s.done).map((s) => s.key));
+  const next = scheduleFrom(fd);
+  const keep = <K extends keyof typeof next>(k: K, step: StepKey) => (done.has(step) ? c[k] : next[k]);
+  const sch = {
+    announce_on: keep("announce_on", "announce"),
+    curate_on: keep("curate_on", "curate"),
+    review_on: keep("review_on", "review"),
+    review_due: keep("review_due", "close"),
+    result_on: keep("result_on", "result"),
+  };
+  const problem = scheduleProblem(sch);
+  if (problem) throw new Error(problem);
+  await getSql()`
+    UPDATE review_cycles SET announce_on = ${sch.announce_on}::date, curate_on = ${sch.curate_on}::date, review_on = ${sch.review_on}::date,
+      review_due = ${sch.review_due}::date, result_on = ${sch.result_on}::date, updated_at = now()
+    WHERE id = ${id}`;
+  revalidateAll();
+}
+
+/** HR runs a step now instead of waiting for its date (same action + e-mails as the daily run). */
+export async function runCycleStepNow(fd: FormData) {
+  await requireAdmin();
+  const s = await getSession();
+  const key = str(fd, "step") as StepKey;
+  if (!STEPS.some((x) => x.key === key)) throw new Error("ไม่รู้จักขั้นนี้");
+  await runStep(str(fd, "id"), key, s?.email ?? "admin");
+  revalidateAll();
+}
+
+/** Preview of a step's e-mail (first recipient) + how many people will get one. */
+export async function previewStepMail(cycleId: string, key: StepKey): Promise<{ count: number; to: string | null; subject: string | null; html: string | null }> {
+  await requireAdmin();
+  const c = await getScheduleCycle(cycleId);
+  if (!c || !STEPS.some((x) => x.key === key)) throw new Error("ไม่พบรอบนี้");
+  const mails = await stepMails(c, key);
+  const m = mails[0];
+  return { count: mails.length, to: m?.to ?? null, subject: m?.subject ?? null, html: m?.html ?? null };
+}
+
+/** Sends the preview of a step's e-mail to me only, to check how it looks in Gmail. */
+export async function sendTestStepMail(cycleId: string, key: StepKey): Promise<{ ok: boolean; error?: string }> {
+  await requireAdmin();
+  const s = await getSession();
+  const c = await getScheduleCycle(cycleId);
+  if (!c || !s?.email) return { ok: false, error: "ไม่พบรอบนี้" };
+  const [m] = await stepMails(c, key);
+  if (!m) return { ok: false, error: "ขั้นนี้ยังไม่มีผู้รับ (ข้อมูลยังไม่พร้อม)" };
   try {
-    await runPeerBot(id);
+    const r = await sendMails([{ ...m, to: s.email, subject: `[ทดสอบ] ${m.subject}` }]);
+    return r.sent ? { ok: true } : { ok: false, error: r.failed[0]?.error ?? "ส่งไม่สำเร็จ" };
   } catch (e) {
-    console.error("[reviews] peer bot failed:", e instanceof Error ? e.message : e);
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/** Escape hatch kept for older rounds: draft → active without the dated e-mails. */
+export async function activateReviewCycle(fd: FormData) {
+  await requireAdmin();
+  await activateCycle(str(fd, "id"));
   revalidateAll();
 }
 
@@ -116,51 +182,18 @@ export async function rerunPeerBot(fd: FormData) {
   await requireAdmin();
   const id = str(fd, "id");
   const cycle = await getCycle(id);
-  if (!cycle || cycle.status !== "active" || cycle.phase !== "peer_curate") throw new Error("รัน Bot ได้เฉพาะช่วงหัวหน้าคอนเฟิร์ม peer");
+  if (!cycle || cycle.status !== "active" || cycle.phase !== "peer_curate") throw new Error("รันระบบเลือกใหม่ได้เฉพาะช่วงหัวหน้าคอนเฟิร์มคน");
   await runPeerBot(id);
   revalidateAll();
 }
 
-/** peer_pick → peer_curate → in_review. Entering in_review creates every review form. */
+/** peer_curate → in_review without e-mails (the dated step "เริ่มประเมิน" does the same and e-mails). */
 export async function advanceCyclePhase(fd: FormData) {
   await requireAdmin();
   const id = str(fd, "id");
   const cycle = await getCycle(id);
-  if (!cycle) throw new Error("ไม่พบรอบนี้");
-  if (cycle.status !== "active" || !cycle.phase) throw new Error("เลื่อนขั้นได้เฉพาะรอบที่เปิดอยู่");
-  const idx = PHASE_ORDER.indexOf(cycle.phase);
-  if (idx < 0 || idx === PHASE_ORDER.length - 1) throw new Error("อยู่ขั้นสุดท้ายแล้ว — ใช้ปุ่มปิดรอบแทน");
-  const next = PHASE_ORDER[idx + 1];
-  if (next === "in_review") {
-    await syncHireDatesFromHr();
-    const people = await eligiblePeople(id);
-    const { effective } = await peerSets(id);
-    const short = people.filter((p) => (effective.get(p.id)?.length ?? 0) < Math.min(CURATE_TARGET, people.length - 1));
-    if (short.length)
-      throw new Error(`ยังมี ${short.length} คนที่ peer ไม่ครบ ${CURATE_TARGET} คน (${short.slice(0, 5).map((p) => p.name).join(", ")}${short.length > 5 ? " …" : ""}) — ให้หัวหน้าเลือกเพิ่มก่อน`);
-  }
-  const sql = getSql();
-
-  await sql.begin(async (tx) => {
-    if (next === "peer_curate") {
-      await tx`UPDATE review_cycles SET phase = 'peer_curate', peer_curate_started_at = now(), updated_at = now() WHERE id = ${id}`;
-      // People with no manager have nobody to curate for them: their own picks are final.
-      await tx`
-        DELETE FROM peer_selections ps USING employees e
-        WHERE ps.cycle_id = ${id} AND ps.source = 'manager_pick' AND e.id = ps.subject_id
-          AND (e.supervisor_id IS NULL OR e.supervisor_id = e.id)`;
-      await tx`
-        INSERT INTO peer_selections (cycle_id, subject_id, peer_id, source)
-        SELECT ps.cycle_id, ps.subject_id, ps.peer_id, 'manager_pick'
-        FROM peer_selections ps JOIN employees e ON e.id = ps.subject_id
-        WHERE ps.cycle_id = ${id} AND ps.source = 'employee_pick'
-          AND (e.supervisor_id IS NULL OR e.supervisor_id = e.id)
-        ON CONFLICT DO NOTHING`;
-    } else {
-      await tx`UPDATE review_cycles SET phase = 'in_review', in_review_started_at = now(), updated_at = now() WHERE id = ${id}`;
-      await tx`SELECT public.generate_assignments_for_cycle(${id}::uuid)`;
-    }
-  });
+  if (!cycle || cycle.status !== "active" || cycle.phase !== "peer_curate") throw new Error("เลื่อนขั้นได้เฉพาะช่วงหัวหน้าคอนเฟิร์มคน");
+  await enterReview(id);
   revalidateAll();
 }
 
@@ -169,38 +202,20 @@ export async function rewindCyclePhase(fd: FormData) {
   await requireAdmin();
   const id = str(fd, "id");
   const cycle = await getCycle(id);
-  if (!cycle || cycle.status !== "active" || !cycle.phase) throw new Error("ย้อนขั้นได้เฉพาะรอบที่เปิดอยู่");
-  const idx = PHASE_ORDER.indexOf(cycle.phase);
-  if (idx <= 0 || cycle.phase === "peer_curate") throw new Error("ย้อนกลับไม่ได้ — ใช้ปุ่มรัน Bot ใหม่แทน");
+  if (!cycle || cycle.status !== "active" || cycle.phase !== "in_review") throw new Error("ย้อนได้เฉพาะช่วงกำลังประเมิน");
   const sql = getSql();
-  if (cycle.phase === "in_review") {
-    const [r] = await sql<{ n: number }[]>`
-      SELECT count(*)::int AS n FROM review_assignments WHERE cycle_id = ${id} AND submitted_at IS NOT NULL`;
-    if ((r?.n ?? 0) > 0) throw new Error("มีคนส่งแบบประเมินแล้ว — ย้อนขั้นไม่ได้");
-  }
-  await sql`UPDATE review_cycles SET phase = ${PHASE_ORDER[idx - 1]}::review_cycle_phase, updated_at = now() WHERE id = ${id}`;
+  const [r] = await sql<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM review_assignments WHERE cycle_id = ${id} AND submitted_at IS NOT NULL`;
+  if ((r?.n ?? 0) > 0) throw new Error("มีคนส่งแบบประเมินแล้ว — ย้อนขั้นไม่ได้");
+  await sql`UPDATE review_cycles SET phase = 'peer_curate', updated_at = now() WHERE id = ${id}`;
+  await sql`DELETE FROM review_cycle_steps WHERE cycle_id = ${id} AND step = 'review'`;
   revalidateAll();
 }
 
-/** in_review → closed; computes every subject's summary. */
+/** in_review → closed without e-mails; computes every subject's summary. */
 export async function closeReviewCycle(fd: FormData) {
   await requireAdmin();
-  const id = str(fd, "id");
-  const cycle = await getCycle(id);
-  if (!cycle || cycle.status !== "active" || cycle.phase !== "in_review") {
-    throw new Error("ปิดได้เฉพาะรอบที่อยู่ในขั้นกำลังประเมิน");
-  }
-  const sql = getSql();
-  await sql`
-    UPDATE review_cycles SET status = 'closed', phase = NULL, closed_at = now(), updated_at = now()
-    WHERE id = ${id} AND status = 'active'`;
-  try {
-    await sql`SELECT public.compute_cycle_summaries(${id}::uuid)`;
-  } catch (e) {
-    // The cycle is closed either way; admin can press Recompute.
-    console.error("[reviews] compute_cycle_summaries failed:", e instanceof Error ? e.message : e);
-  }
-  // Results are for leadership only — no notification to the people reviewed.
+  await closeCycle(str(fd, "id"));
   revalidateAll();
 }
 
@@ -614,4 +629,56 @@ export async function bulkUpsertJobDescriptions(items: BulkJDItem[]): Promise<{ 
   }
   revalidatePath(`${ADMIN}/jd`);
   return { ok: true, upserted, skipped };
+}
+
+// ---------------------------------------------------------------------------
+// Calibration (HR + C-Level) — final score per person before results are released
+// ---------------------------------------------------------------------------
+
+async function requireCalibrator(cycleId: string): Promise<string> {
+  const s = await getSession();
+  if (!s || (s.role !== "admin" && s.role !== "executive")) throw new Error("เฉพาะ HR และ C-Level");
+  const c = await getScheduleCycle(cycleId);
+  if (!c || c.status !== "closed") throw new Error("Calibration ได้หลังปิดรับแบบประเมินแล้วเท่านั้น");
+  if (c.results_released_at) throw new Error("ประกาศผลไปแล้ว — แก้คะแนนไม่ได้");
+  return s.email;
+}
+
+/** finalScore null = back to the computed score. A changed score needs a reason. */
+export async function saveCalibration(cycleId: string, subjectId: number, finalScore: number | null, reason: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const by = await requireCalibrator(cycleId);
+    const c = await getScheduleCycle(cycleId);
+    if (c?.calibrated_at) return { ok: false, error: "ยืนยันผลไปแล้ว — กด “แก้ผลอีกครั้ง” ก่อน" };
+    const sql = getSql();
+    if (finalScore == null) {
+      await sql`DELETE FROM review_calibrations WHERE cycle_id = ${cycleId} AND subject_id = ${subjectId}`;
+    } else {
+      if (!(finalScore >= 1 && finalScore <= 5)) return { ok: false, error: "คะแนนต้องอยู่ระหว่าง 1.00–5.00" };
+      if (reason.trim().length < 5) return { ok: false, error: "ใส่เหตุผลของการปรับคะแนน" };
+      await sql`
+        INSERT INTO review_calibrations (cycle_id, subject_id, final_score, reason, updated_by)
+        VALUES (${cycleId}, ${subjectId}, ${Math.round(finalScore * 100) / 100}, ${reason.trim()}, ${by})
+        ON CONFLICT (cycle_id, subject_id) DO UPDATE SET final_score = EXCLUDED.final_score, reason = EXCLUDED.reason,
+          updated_by = EXCLUDED.updated_by, updated_at = now()`;
+    }
+    revalidateAll();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export async function confirmCalibration(fd: FormData) {
+  const id = str(fd, "id");
+  const by = await requireCalibrator(id);
+  await getSql()`UPDATE review_cycles SET calibrated_at = now(), calibrated_by = ${by}, updated_at = now() WHERE id = ${id}`;
+  revalidateAll();
+}
+
+export async function reopenCalibration(fd: FormData) {
+  const id = str(fd, "id");
+  await requireCalibrator(id);
+  await getSql()`UPDATE review_cycles SET calibrated_at = NULL, calibrated_by = NULL, updated_at = now() WHERE id = ${id}`;
+  revalidateAll();
 }

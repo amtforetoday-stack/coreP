@@ -14,6 +14,7 @@ import { RadarReport } from "@/components/reviews/radar-report";
 import { buildReport, type ReportAnswer } from "@/lib/review-report";
 import { subjectProfile } from "@/lib/review-questions";
 import { familyLabel, levelLabel } from "@/lib/job-profile";
+import { finalScores } from "@/lib/review-results";
 import type { QAxis } from "@/lib/review-question-bank";
 
 export const metadata = { title: "ผลการประเมิน · Performance 360" };
@@ -45,8 +46,7 @@ export default async function SummaryPage(props: { params: Promise<{ cycleId: st
   const sql = getSql();
 
   if (!subjectParam) {
-    const summaries = await sql<{ subject_id: number; overall_score: number | null }[]>`
-      SELECT subject_id::int, overall_score::float8 FROM review_summaries WHERE cycle_id = ${cycleId}`;
+    const summaries = (await finalScores(cycleId)).map((s) => ({ subject_id: s.subject_id, overall_score: s.final, raw: s.raw, calibrated: s.calibrated }));
     // Reviewers who rate high across the board — a pointer for calibration, scores are not changed.
     // dev = how far above the other reviewers of the same person + question they rate, on average.
     const lenient = await sql<{ reviewer_id: number; n: number; five_share: number; dev: number | null }[]>`
@@ -116,6 +116,7 @@ export default async function SummaryPage(props: { params: Promise<{ cycleId: st
                     <p className="truncate text-sm font-bold">{r.emp?.name ?? "Unknown"}</p>
                     <p className="truncate text-[11px] text-text-secondary">{roleLine(r.emp)}</p>
                   </div>
+                  {r.calibrated && r.raw != null && <span className="shrink-0 text-[11px] text-text-secondary">คำนวณได้ {r.raw.toFixed(2)} · ปรับใน Calibration</span>}
                   <div className="shrink-0 text-lg font-bold tabular-nums text-primary">{r.overall_score != null ? r.overall_score.toFixed(2) : "—"}</div>
                 </Link>
               </li>
@@ -132,6 +133,7 @@ export default async function SummaryPage(props: { params: Promise<{ cycleId: st
   const [summary] = await sql<{ overall_score: number | null; per_competency: Record<string, number>; per_review_type: Partial<Record<ReviewType, number>> }[]>`
     SELECT overall_score::float8, per_competency, per_review_type FROM review_summaries WHERE cycle_id = ${cycleId} AND subject_id = ${subjectId}`;
   const subject = (await peopleByIds([subjectId])).get(subjectId);
+  const fin = (await finalScores(cycleId)).find((x) => x.subject_id === subjectId);
   if (!subject) notFound();
 
   const backToList = (
@@ -246,11 +248,16 @@ export default async function SummaryPage(props: { params: Promise<{ cycleId: st
       <SummaryCard
         subjectName={subject.name}
         subjectRole={roleLine(subject)}
-        overallScore={summary.overall_score}
+        overallScore={fin?.final ?? summary.overall_score}
         perCompetency={perCompetency}
         perReviewType={summary.per_review_type ?? {}}
         submittedByType={submittedByType}
       />
+      {fin?.calibrated && (
+        <Notice>
+          คะแนนรวมปรับใน Calibration จาก {fin.raw?.toFixed(2)} เป็น {fin.final?.toFixed(2)} · เหตุผล: {fin.reason} ({fin.updated_by})
+        </Notice>
+      )}
       <RadarReport report={report} levelNote={levelNote} />
       {viewer.demoOf ? <Notice>โหมดดูแทน — ปรับคะแนนรายข้อไม่ได้</Notice> : <AnswerCalibration cycleId={cycleId} items={items} />}
     </>,

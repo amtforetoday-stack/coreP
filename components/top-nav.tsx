@@ -17,6 +17,10 @@ import {
   LayoutGrid,
   ClipboardCheck,
   Paperclip,
+  Scale,
+  PieChart,
+  ListChecks,
+  FlaskConical,
 } from "lucide-react";
 import { logoutAction } from "@/lib/auth-actions";
 import type { SessionPayload } from "@/lib/types";
@@ -25,6 +29,9 @@ import { useState, useRef, useEffect } from "react";
 import { ViewAsPicker } from "./view-as-picker";
 
 type Role = SessionPayload["role"];
+
+/** Performance 360 admin pages live under "จัดการ", not under the Performance 360 tab. */
+const ADMIN_360 = ["/performance-360/admin", "/performance-360/calibration", "/performance-360/overview", "/performance-360/demo"];
 
 type SubItem = { href: string; label: string; icon?: React.ElementType };
 
@@ -35,6 +42,8 @@ type NavItem = {
   roles?: Role[];
   /** Extra path prefixes that mark this tab as active. */
   match?: string[];
+  /** Paths under `match` that belong to another item. */
+  exclude?: string[];
   menu?: { title: string; items: SubItem[] }[];
 };
 
@@ -43,7 +52,7 @@ const NAV: NavItem[] = [
   { href: "/core-performance", label: "Core Performance", icon: Award },
   { href: "/kpi-setup", label: "KPI รายไตรมาส", icon: ClipboardCheck },
   { href: "/kpi-entry", label: "บันทึก KPI", icon: Paperclip },
-  { href: "/performance-360", label: "Performance 360", icon: Users },
+  { href: "/performance-360", label: "Performance 360", icon: Users, exclude: ADMIN_360 },
   { href: "/team-attendance", label: "Team Attendance", icon: CalendarCheck },
   {
     href: "/teams",
@@ -66,7 +75,7 @@ const NAV: NavItem[] = [
     label: "จัดการ",
     icon: Settings2,
     roles: ["admin", "executive", "supervisor"],
-    match: ["/input", "/employees", "/targets", "/admin"],
+    match: ["/input", "/employees", "/targets", "/admin", "/kpi-quarter", ...ADMIN_360],
     menu: [
       {
         title: "จัดการข้อมูล",
@@ -80,7 +89,11 @@ const NAV: NavItem[] = [
       {
         title: "Performance 360",
         items: [
-          { href: "/performance-360/admin", label: "Review Cycles", icon: ClipboardCheck },
+          { href: "/performance-360/admin", label: "รอบประเมิน · วันที่ · อีเมล", icon: ClipboardCheck },
+          { href: "/performance-360/calibration", label: "Calibration (HR + C-Level)", icon: Scale },
+          { href: "/performance-360/overview", label: "ภาพรวมคะแนนทั้งบริษัท", icon: PieChart },
+          { href: "/performance-360/admin/questions", label: "คำถามและสเกล", icon: ListChecks },
+          { href: "/performance-360/demo", label: "Demo จำลองรอบ", icon: FlaskConical },
         ],
       },
     ],
@@ -93,11 +106,18 @@ const SUB_ROLES: Record<string, Role[]> = {
   "/targets": ["admin", "executive"],
   "/kpi-quarter": ["admin", "executive"],
   "/performance-360/admin": ["admin"],
+  "/performance-360/admin/questions": ["admin"],
+  "/performance-360/demo": ["admin"],
+  "/performance-360/calibration": ["admin", "executive"],
+  "/performance-360/overview": ["admin", "executive"],
 };
+
+const under = (pathname: string, p: string) => (p === "/" ? pathname === "/" : pathname === p || pathname.startsWith(p + "/"));
 
 function isActive(item: NavItem, pathname: string) {
   const prefixes = item.match ?? [item.href];
-  return prefixes.some((p) => (p === "/" ? pathname === "/" : pathname === p || pathname.startsWith(p + "/")));
+  if (item.exclude?.some((p) => under(pathname, p))) return false;
+  return prefixes.some((p) => under(pathname, p));
 }
 
 function LeafMark() {

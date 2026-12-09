@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSession, getSession } from "@/lib/auth";
 import { saveMeetToken, syncMeet } from "@/lib/meet";
+import { saveMailToken } from "@/lib/mailer";
 
 export const maxDuration = 300;
 import { getSql } from "@/lib/pg";
@@ -48,6 +49,38 @@ async function connectMeet(req: NextRequest, appUrl: string, state: string, code
   }
 }
 
+/** Admin connected the mailbox Performance 360 notices go out from (started from /api/mail/connect). */
+async function connectMail(req: NextRequest, appUrl: string, state: string, code: string | null, errorParam: string | null) {
+  const back = (flag: string) => {
+    const res = NextResponse.redirect(new URL(`/performance-360/admin?mail=${flag}`, appUrl));
+    res.cookies.delete("mail_oauth_state");
+    return res;
+  };
+  const session = await getSession();
+  const nonce = req.cookies.get("mail_oauth_state")?.value;
+  if (!session || session.role !== "admin" || !nonce || state !== `mail:${nonce}`) return back("forbidden");
+  if (errorParam || !code) return back("cancelled");
+  const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code,
+      client_id: process.env.GOOGLE_CLIENT_ID!,
+      client_secret: process.env.GOOGLE_CLIENT_SECRET!,
+      redirect_uri: `${appUrl}/api/auth/google/callback`,
+      grant_type: "authorization_code",
+    }),
+  });
+  const tokens = await tokenRes.json();
+  if (!tokenRes.ok || !tokens.refresh_token) return back("token_failed");
+  if (!String(tokens.scope ?? "").includes("gmail.send")) return back("scope_missing");
+  const who = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", { headers: { Authorization: `Bearer ${tokens.access_token}` } });
+  const email = String((await who.json()).email ?? "").toLowerCase();
+  if (!email.endsWith("@foretoday.asia")) return back("forbidden");
+  await saveMailToken(tokens.refresh_token, email);
+  return back("connected");
+}
+
 export async function GET(req: NextRequest) {
   const appUrl = process.env.APP_URL ?? "http://localhost:3210";
   const code = req.nextUrl.searchParams.get("code");
@@ -55,6 +88,7 @@ export async function GET(req: NextRequest) {
 
   const state = req.nextUrl.searchParams.get("state") ?? "";
   if (state.startsWith("meet:")) return connectMeet(req, appUrl, state, code, errorParam);
+  if (state.startsWith("mail:")) return connectMail(req, appUrl, state, code, errorParam);
 
   if (errorParam || !code) {
     return loginError(appUrl, "ยกเลิกการเข้าสู่ระบบด้วย Google");

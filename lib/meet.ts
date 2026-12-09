@@ -35,14 +35,14 @@ function cipherKey() {
   return crypto.createHash("sha256").update(`meet-token:${secret}`).digest();
 }
 
-function encrypt(plain: string) {
+export function encrypt(plain: string) {
   const iv = crypto.randomBytes(12);
   const c = crypto.createCipheriv("aes-256-gcm", cipherKey(), iv);
   const enc = Buffer.concat([c.update(plain, "utf8"), c.final()]);
   return [iv, c.getAuthTag(), enc].map((b) => b.toString("base64")).join(".");
 }
 
-function decrypt(blob: string) {
+export function decrypt(blob: string) {
   const [iv, tag, enc] = blob.split(".").map((s) => Buffer.from(s, "base64"));
   const d = crypto.createDecipheriv("aes-256-gcm", cipherKey(), iv);
   d.setAuthTag(tag);

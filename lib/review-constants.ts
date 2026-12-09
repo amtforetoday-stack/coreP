@@ -22,7 +22,7 @@ export const PHASE_ORDER: ReviewCyclePhase[] = ["peer_pick", "peer_curate", "in_
 
 export const PHASE_LABEL_TH: Record<ReviewCyclePhase, string> = {
   peer_pick: "เลือก peer",
-  peer_curate: "หัวหน้าคอนเฟิร์ม peer",
+  peer_curate: "หัวหน้าคอนเฟิร์มคน",
   in_review: "กำลังประเมิน",
 };
 
@@ -97,3 +97,11 @@ export function scoreTier(score: number): string {
   if (score >= 1.5) return "Below expectations · ยังไม่สม่ำเสมอ";
   return "Needs improvement · ต่ำกว่าความคาดหวังมาก";
 }
+
+/** Where a subject's score came from (who reviewed them). */
+export const SCORE_SOURCE_TH: Record<ReviewType, string> = {
+  downward: "จากหัวหน้า",
+  peer: "จากเพื่อนร่วมงาน",
+  upward: "จากลูกน้อง",
+  self: "ตัวเอง",
+};
