@@ -69,11 +69,15 @@ export default async function Performance360Page() {
       SELECT c.id::text FROM review_cycles c JOIN review_cycle_steps s ON s.cycle_id = c.id AND s.step = 'announce' AND s.done_at IS NOT NULL
       WHERE c.status = 'draft' AND NOT c.is_test ORDER BY c.start_date DESC LIMIT 1`;
     const announced = ann ? await getScheduleCycle(ann.id) : null;
-    if (announced) {
+    // Not announced yet: still tell people whether they're in the coming round (owner 2026-12-09).
+    const [next] = announced ? [] : await getSql()<{ id: string }[]>`
+      SELECT id::text FROM review_cycles WHERE status = 'draft' AND NOT is_test ORDER BY start_date DESC LIMIT 1`;
+    const upcoming = announced ?? (next ? await getScheduleCycle(next.id) : null);
+    if (upcoming) {
       return (
         <ReviewShell title={TITLE} subtitle={SUBTITLE}>
           {top}
-          {await AnnouncedCard({ cycle: announced, me })}
+          {await AnnouncedCard({ cycle: upcoming, me, announced: !!announced })}
           {bottom}
         </ReviewShell>
       );
@@ -361,12 +365,50 @@ async function ResultsCard({ employeeId }: { employeeId: number }) {
 // ---------------------------------------------------------------------------
 // Announced (draft with the "announce" step done): am I in, and are my details right?
 // ---------------------------------------------------------------------------
-async function AnnouncedCard({ cycle, me }: { cycle: ScheduleCycle; me: number }) {
-  const [p] = await getSql()<{ name: string; job_title: string | null; team_id: string | null; job_family: string | null; job_level: string | null; hire_date: string | null; supervisor: string | null; ok: boolean }[]>`
+type Rights = { reviews: boolean; reviewed: boolean; tone: "ok" | "partial" | "no"; headline: string; reason: string };
+
+/** What this person may do in a round, and why — mirrors passes_review_rules / is_leaving_for_cycle. */
+function rightsOf(
+  p: { ok: boolean; passes: boolean; leaving: boolean; early: boolean; active: number; is_c_level: boolean; is_intern: boolean; email: string | null; probation_passed_on: string | null; hire_date: string | null; leaving_on: string | null } | undefined,
+  cycle: ScheduleCycle,
+): Rights {
+  const no = (headline: string, reason: string): Rights => ({ reviews: false, reviewed: false, tone: "no", headline, reason });
+  if (!p || !p.active) return no("รอบนี้คุณไม่อยู่ในการประเมิน", "ไม่พบข้อมูลพนักงานที่ยังทำงานอยู่ในระบบ HR — ติดต่อทีม HR");
+  if (p.is_intern) return no("รอบนี้คุณไม่อยู่ในการประเมิน", "น้องฝึกงานไม่อยู่ในระบบประเมิน Performance 360");
+  if (!(p.email ?? "").toLowerCase().endsWith("@foretoday.asia")) return no("รอบนี้คุณไม่อยู่ในการประเมิน", "ใช้ได้เฉพาะพนักงานที่มีอีเมล @foretoday.asia — แจ้งทีม HR ให้อัปเดตอีเมลใน ForeTeam");
+  if (p.is_c_level) return { reviews: true, reviewed: false, tone: "partial", headline: "คุณร่วมประเมินคนอื่นในรอบนี้", reason: "C-Level ประเมินคนอื่นได้ แต่ไม่ถูกประเมินในรอบนี้" };
+  if (!p.passes) {
+    const when = p.probation_passed_on ?? (p.hire_date ? addDays(p.hire_date, 119) : null);
+    return no(
+      "รอบนี้คุณยังไม่เข้าเกณฑ์",
+      `รอบนี้รับเฉพาะคนที่ผ่านทดลองงานภายใน ${thaiDate(cycle.probation_cutoff_date)}${when ? ` — ของคุณคือ ${thaiDate(when)}` : ""} ยังไม่ผ่านโปรจะยังไม่ประเมินและไม่ถูกประเมิน เจอกันรอบถัดไป`,
+    );
+  }
+  if (p.leaving) return {
+    reviews: p.early, reviewed: false, tone: "partial",
+    headline: p.early ? "คุณประเมินคนอื่นก่อนวันทำงานสุดท้าย" : "รอบนี้คุณไม่ถูกประเมิน",
+    reason: p.early
+      ? `HR เปิดให้คุณประเมินก่อน ส่งให้ครบก่อน ${thaiDate(p.leaving_on)} · ตัวคุณไม่ถูกประเมินในรอบนี้`
+      : `วันทำงานสุดท้ายของคุณ (${thaiDate(p.leaving_on)}) อยู่ก่อนวันประกาศผล — HR จะเปิดให้ประเมินคนอื่นก่อนวันนั้น`,
+  };
+  return { reviews: true, reviewed: true, tone: "ok", headline: "คุณมีสิทธิ์เข้าร่วมรอบนี้", reason: `ช่วงประเมิน ${thaiDate(cycle.review_on)} – ${thaiDate(cycle.review_due)} · ระบบจะส่งอีเมลพร้อมลิงก์แบบประเมินให้เมื่อถึงวัน` };
+}
+
+async function AnnouncedCard({ cycle, me, announced = true }: { cycle: ScheduleCycle; me: number; announced?: boolean }) {
+  const [p] = await getSql()<{ name: string; job_title: string | null; team_id: string | null; job_family: string | null; job_level: string | null; hire_date: string | null; supervisor: string | null;
+    passes: boolean; leaving: boolean; early: boolean; active: number; is_c_level: boolean; is_intern: boolean; email: string | null; probation_passed_on: string | null; leaving_on: string | null; ok: boolean }[]>`
     SELECT e.name, e.job_title, e.team_id, e.job_family, e.job_level, e.hire_date::text, s.name AS supervisor,
-           public.is_employee_eligible_for_cycle(e.id, ${cycle.id}::uuid) AS ok
+           public.is_employee_eligible_for_cycle(e.id, ${cycle.id}::uuid) AS ok,
+           public.passes_review_rules(e.id, ${cycle.id}::uuid) AS passes,
+           public.is_leaving_for_cycle(e.id, ${cycle.id}::uuid) AS leaving,
+           EXISTS (SELECT 1 FROM review_early_reviewers r WHERE r.cycle_id = ${cycle.id}::uuid AND r.employee_id = e.id) AS early,
+           e.active::int AS active, coalesce(e.is_c_level, false) AS is_c_level, coalesce(e.is_intern, false) AS is_intern, e.email,
+           e.probation_passed_on::text AS probation_passed_on, e.leaving_on::text AS leaving_on
     FROM employees e LEFT JOIN employees s ON s.id = e.review_manager_id AND s.id <> e.id WHERE e.id = ${me}`;
   const fixBy = thaiDate(addDays(cycle.curate_on, -1));
+  const r = rightsOf(p, cycle);
+  const box = r.tone === "ok" ? "border-green-200 bg-green-50" : r.tone === "partial" ? "border-sky-200 bg-sky-50" : "border-amber-200 bg-amber-50";
+  const ink = r.tone === "ok" ? "text-green-900" : r.tone === "partial" ? "text-sky-900" : "text-amber-900";
   const row = (k: string, v: React.ReactNode) => (
     <div className="flex justify-between gap-3 border-b border-border py-1.5 text-sm last:border-0">
       <span className="text-text-secondary">{k}</span>
@@ -375,17 +417,19 @@ async function AnnouncedCard({ cycle, me }: { cycle: ScheduleCycle; me: number }
   );
   return (
     <div className="space-y-4">
-      <div className={`rounded-2xl border p-5 ${p?.ok ? "border-green-200 bg-green-50" : "border-amber-200 bg-amber-50"}`}>
-        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">ประกาศรอบ {cycle.name}</p>
-        <p className={`mt-1 inline-flex items-center gap-2 text-lg font-bold ${p?.ok ? "text-green-900" : "text-amber-900"}`}>
-          {p?.ok ? <CheckCircle2 size={20} /> : <Info size={20} />}
-          {p?.ok ? "คุณมีสิทธิ์เข้าร่วมรอบนี้" : "รอบนี้คุณยังไม่เข้าเกณฑ์"}
+      <div className={`rounded-2xl border p-5 ${box}`}>
+        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">
+          {announced ? `ประกาศรอบ ${cycle.name}` : `รอบถัดไป · ${cycle.name} · เปิดรอบ ${thaiDate(cycle.announce_on)}`}
         </p>
-        <p className="mt-1 text-xs">
-          {p?.ok
-            ? <>ช่วงประเมิน {thaiDate(cycle.review_on)} – {thaiDate(cycle.review_due)} · ระบบจะส่งอีเมลพร้อมลิงก์แบบประเมินให้เมื่อถึงวัน</>
-            : <>รอบนี้รับเฉพาะคนที่ผ่านทดลองงานภายใน {thaiDate(cycle.probation_cutoff_date)} — คุณจะได้เข้าร่วมรอบถัดไป</>}
+        <p className={`mt-1 inline-flex items-center gap-2 text-lg font-bold ${ink}`}>
+          {r.tone === "ok" ? <CheckCircle2 size={20} /> : <Info size={20} />}
+          {r.headline}
         </p>
+        <div className="mt-2 flex flex-wrap gap-2 text-xs font-bold">
+          <span className={`rounded-full px-2.5 py-1 ${r.reviews ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-500"}`}>{r.reviews ? "✓" : "✕"} ประเมินคนอื่น</span>
+          <span className={`rounded-full px-2.5 py-1 ${r.reviewed ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-500"}`}>{r.reviewed ? "✓" : "✕"} ถูกประเมิน</span>
+        </div>
+        <p className="mt-2 text-xs">{r.reason}</p>
       </div>
       <div className="rounded-2xl border border-border bg-surface p-5">
         <p className="mb-2 text-sm font-bold">เช็คข้อมูลของคุณ</p>
