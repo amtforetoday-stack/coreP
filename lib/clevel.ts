@@ -43,7 +43,7 @@ export async function syncCompanySales(opts: { year?: number } = {}): Promise<{ 
   return { months: by.size, total: Math.round([...by.values()].reduce((s, v) => s + v.amount, 0)) };
 }
 
-export type ClevelTeamPart = { teamId: string; months: string[]; quarters: { q: number; months: number; score: number | null }[]; score: number | null; note: string | null };
+export type ClevelTeamPart = { teamId: string; scope: string | null; months: string[]; quarters: { q: number; months: number; score: number | null }[]; score: number | null; note: string | null };
 export type ClevelRow = {
   id: number; name: string; title: string | null;
   teams: ClevelTeamPart[];
@@ -83,8 +83,8 @@ export async function getClevelPerformance(year: number): Promise<ClevelResult> 
   const lastMk = year < now.getFullYear() ? `${year}-12` : `${year}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const months = monthsOfYear(year).filter((m) => m <= lastMk);
 
-  const own = await sql<{ employee_id: number; name: string; job_title: string | null; team_id: string; from_month: string; to_month: string | null; note: string | null }[]>`
-    SELECT o.employee_id::int, e.name, e.job_title, o.team_id, o.from_month, o.to_month, o.note
+  const own = await sql<{ employee_id: number; name: string; job_title: string | null; team_id: string; from_month: string; to_month: string | null; scope: string | null; member_ids: number[] | null; note: string | null }[]>`
+    SELECT o.employee_id::int, e.name, e.job_title, o.team_id, o.from_month, o.to_month, o.scope, o.member_ids, o.note
     FROM clevel_team_months o JOIN employees e ON e.id = o.employee_id
     ORDER BY e.name, o.team_id, o.from_month`;
 
@@ -113,13 +113,22 @@ export async function getClevelPerformance(year: number): Promise<ClevelResult> 
   const rows: ClevelRow[] = [];
   for (const [id, list] of byPerson) {
     const parts: ClevelTeamPart[] = [];
-    for (const t of [...new Set(list.map((o) => o.team_id))]) {
-      const ms = months.filter((m) => list.some((o) => o.team_id === t && m >= o.from_month && (!o.to_month || m <= o.to_month)));
+    // One part per team + scope; a scoped part (e.g. PPM Lead Gen) scores only its listed people.
+    for (const key of [...new Set(list.map((o) => `${o.team_id}|${o.scope ?? ""}`))]) {
+      const [t, scope] = key.split("|");
+      const rowsOf = list.filter((o) => o.team_id === t && (o.scope ?? "") === scope);
+      const ms = months.filter((m) => rowsOf.some((o) => m >= o.from_month && (!o.to_month || m <= o.to_month)));
       if (!ms.length) continue;
-      const quarters = [1, 2, 3, 4].map((q) => ({ q, months: ms.filter((m) => Math.ceil(Number(m.slice(5)) / 3) === q).length, score: teamQ.get(`${t}|${q}`) ?? null })).filter((x) => x.months > 0);
+      const ids = rowsOf.find((o) => o.member_ids?.length)?.member_ids ?? null;
+      const scoreQ = (q: number) => {
+        if (!ids) return teamQ.get(`${t}|${q}`) ?? null;
+        const vals = ids.map((i) => perPerson.get(i)?.get(q)).filter((v): v is number => v != null);
+        return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+      };
+      const quarters = [1, 2, 3, 4].map((q) => ({ q, months: ms.filter((m) => Math.ceil(Number(m.slice(5)) / 3) === q).length, score: scoreQ(q) })).filter((x) => x.months > 0);
       const scored = quarters.filter((x) => x.score != null);
       const w = scored.reduce((a, x) => a + x.months, 0);
-      parts.push({ teamId: t, months: ms, quarters, score: w ? scored.reduce((a, x) => a + x.months * (x.score as number), 0) / w : null, note: list.find((o) => o.team_id === t)?.note ?? null });
+      parts.push({ teamId: t, scope: scope || null, months: ms, quarters, score: w ? scored.reduce((a, x) => a + x.months * (x.score as number), 0) / w : null, note: rowsOf.find((o) => o.note)?.note ?? null });
     }
     let w = 0, sum = 0;
     for (const p of parts) for (const x of p.quarters) if (x.score != null) { w += x.months; sum += x.months * x.score; }

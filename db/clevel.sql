@@ -53,3 +53,13 @@ ALTER TABLE clevel_settings ADD COLUMN IF NOT EXISTS gross_margin_actual numeric
 ALTER TABLE clevel_settings ADD COLUMN IF NOT EXISTS gross_margin_as_of text;          -- e.g. 'ม.ค.–ต.ค. 2026'
 ALTER TABLE clevel_settings ADD COLUMN IF NOT EXISTS gross_margin_updated_by text;
 ALTER TABLE clevel_settings ADD COLUMN IF NOT EXISTS gross_margin_updated_at timestamptz;
+
+-- PPM split (owner 2026-12-09): Lead Gen = Earth's line (HR manager_id), eCom = Praew's line.
+-- Tee ran Lead Gen until Jun; Bing ran eCom from Feb and the whole PPM from Jul.
+ALTER TABLE clevel_team_months ADD COLUMN IF NOT EXISTS scope text;        -- part of the team, e.g. 'Lead Gen'
+ALTER TABLE clevel_team_months ADD COLUMN IF NOT EXISTS member_ids int[];  -- only these people count for that part
+DELETE FROM clevel_team_months WHERE team_id = 'ad' AND from_month >= '2026-02';
+INSERT INTO clevel_team_months (employee_id, team_id, from_month, to_month, scope, member_ids, note) VALUES
+  (133, 'ad', '2026-02', '2026-06', 'Lead Gen', '{75,80,88,95,98,104,111,113,129}', 'ทีมเอิร์ธ ก่อนบิงรับ ก.ค.'),
+  (135, 'ad', '2026-02', '2026-06', 'eCom', '{99,110,112,128,82,94}', 'ทีมแพรว'),
+  (135, 'ad', '2026-07', NULL, NULL, NULL, 'PPM ทั้งทีม (eCom + Lead Gen)');

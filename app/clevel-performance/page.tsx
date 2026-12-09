@@ -123,9 +123,9 @@ export default async function ClevelPerformancePage({ searchParams }: { searchPa
                   </div>
                   <div className="mt-4 space-y-3">
                     {c.teams.map((t) => (
-                      <div key={t.teamId}>
+                      <div key={`${t.teamId}|${t.scope ?? ""}`}>
                         <div className="flex items-baseline justify-between gap-3 text-sm">
-                          <span>{teamName(t.teamId)} <span className="text-xs text-muted">· {ranges(t.months)} ({t.months.length} เดือน)</span></span>
+                          <span>{teamName(t.teamId)}{t.scope ? ` ${t.scope}` : ""} <span className="text-xs text-muted">· {ranges(t.months)} ({t.months.length} เดือน)</span></span>
                           <span className="font-medium">{t.score === null ? "—" : `${Math.round(t.score)}%`}</span>
                         </div>
                         <Bar pct={t.score === null ? null : t.score / 100} />
