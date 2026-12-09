@@ -1,9 +1,15 @@
 import { decrypt, encrypt, getSetting, setSetting } from "./meet";
 
 /**
- * Outgoing e-mail for Performance 360 notices: Gmail API, sent as the Google account HR connected
- * (/api/mail/connect, scope gmail.send only). Nothing is sent while no account is connected.
+ * Outgoing e-mail for Performance 360 notices. Two ways, relay first:
+ *   1. Jetray's mail relay (Google Apps Script, same as jetray.foretoday.asia) — env MAIL_RELAY_URL + MAIL_RELAY_SECRET;
+ *      sent from the Google account that owns the script.
+ *   2. Gmail API as the Google account HR connected (/api/mail/connect, scope gmail.send only).
+ * Nothing is sent while neither is set up.
  */
+const relayUrl = () => process.env.MAIL_RELAY_URL?.trim() || null;
+const relaySecret = () => process.env.MAIL_RELAY_SECRET?.trim() || null;
+export const relayConfigured = () => !!(relayUrl() && relaySecret());
 export const GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 const TOKEN_KEY = "mail_refresh_token";
 const SENDER_KEY = "mail_sender";
@@ -13,9 +19,27 @@ export async function saveMailToken(refreshToken: string, sender: string) {
   await setSetting(SENDER_KEY, sender);
 }
 
-export async function mailStatus(): Promise<{ connected: boolean; sender: string | null }> {
+export async function mailStatus(): Promise<{ connected: boolean; sender: string | null; via: "relay" | "gmail" | null }> {
+  if (relayConfigured()) return { connected: true, sender: "Jetray (บัญชีที่ส่งอีเมลของ Jetray)", via: "relay" };
   const [t, s] = await Promise.all([getSetting(TOKEN_KEY), getSetting(SENDER_KEY)]);
-  return { connected: !!t, sender: s };
+  return { connected: !!t, sender: s, via: t ? "gmail" : null };
+}
+
+async function sendViaRelay(m: Mail): Promise<void> {
+  const res = await fetch(relayUrl()!, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ secret: relaySecret(), to: m.to, subject: m.subject, html: m.html, fromName: "Performance 360 · ForeToday" }),
+    redirect: "follow",
+  });
+  const text = await res.text();
+  let j: { ok?: boolean; error?: string };
+  try {
+    j = JSON.parse(text);
+  } catch {
+    throw new Error(`Jetray relay ตอบกลับไม่ใช่ JSON (HTTP ${res.status})`);
+  }
+  if (!j.ok) throw new Error(`Jetray relay: ${j.error ?? "error"}`);
 }
 
 async function accessToken(): Promise<string> {
@@ -47,6 +71,20 @@ export async function sendMails(
   onSent?: (to: string) => Promise<void>,
 ): Promise<{ sent: number; failed: { to: string; error: string }[] }> {
   if (!mails.length) return { sent: 0, failed: [] };
+  if (relayConfigured()) {
+    let sent = 0;
+    const failed: { to: string; error: string }[] = [];
+    for (const m of mails) {
+      try {
+        await sendViaRelay(m);
+        sent++;
+        await onSent?.(m.to);
+      } catch (e) {
+        failed.push({ to: m.to, error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    return { sent, failed };
+  }
   const token = await accessToken();
   const sender = (await getSetting(SENDER_KEY)) ?? "";
   let sent = 0;

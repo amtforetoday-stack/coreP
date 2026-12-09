@@ -133,9 +133,11 @@ export default async function ReviewAdminPage(props: { searchParams: Promise<{ m
             </>
           )}
         </div>
-        <a href="/api/mail/connect" className="rounded-lg border border-current/20 bg-white px-3 py-1.5 font-bold hover:opacity-80">
-          {mail.connected ? "เปลี่ยนอีเมลผู้ส่ง" : "เชื่อมอีเมลผู้ส่ง"}
-        </a>
+        {mail.via !== "relay" && (
+          <a href="/api/mail/connect" className="rounded-lg border border-current/20 bg-white px-3 py-1.5 font-bold hover:opacity-80">
+            {mail.connected ? "เปลี่ยนอีเมลผู้ส่ง" : "เชื่อมอีเมลผู้ส่ง"}
+          </a>
+        )}
       </div>
       <AdminCyclesPanel early={early} cycles={cycles} aiEnabled={aiReviewConfigured()} mailConnected={mail.connected} />
       <AdminCollaborationPanel summary={collab} />
