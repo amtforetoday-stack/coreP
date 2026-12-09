@@ -120,6 +120,34 @@ html, body {
   padding: 20px;
 }
 
+/* ─── Content cards + grid page background (owner 2026-12-09: content zones must stand off the background) ─── */
+.ft-page-bg {
+  background-color: #f6f6f4;
+  background-image:
+    linear-gradient(rgba(15, 23, 42, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.045) 1px, transparent 1px);
+  background-size: 28px 28px;
+  background-position: -1px -1px;
+}
+.ft-grid-bg {
+  background-image:
+    linear-gradient(rgba(254, 109, 0, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(254, 109, 0, 0.07) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+.ft-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.10);
+}
+.ft-card-interactive { transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease; }
+.ft-card-interactive:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.05), 0 16px 32px -14px rgba(15, 23, 42, 0.18);
+}
+
 /* ─── Focus ring ─── */
 *:focus-visible {
   outline: 2px solid var(--jr-orange);

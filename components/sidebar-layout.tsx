@@ -27,7 +27,7 @@ export function SidebarLayout({
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh", background: "#f7f7f7" }}>
+    <div className="ft-page-bg" style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
       <TopNav session={session} viewAs={viewAs ?? null} calibrator={calibrator} cLevel={cLevel} />
       <main style={{ flex: 1, overflow: "auto", padding: "32px 24px" }}>{children}</main>
       <footer
