@@ -13,6 +13,7 @@ INSERT INTO talent_extra_hires (id, client, position, started_on, note) VALUES
   ('starcom-samsung-mo3-1', 'Starcom', 'Samsung Media Optimizer 3', '2026-06-24', 'Pakawat'),
   ('starcom-samsung-mo3-2', 'Starcom', 'Samsung Media Optimizer 3', '2026-07-01', 'Methis (แทน Pakawat)'),
   ('starcom-samsung-mo1-2', 'Starcom', 'Samsung Media Optimizer 1', '2026-08-24', 'Surasak (แทน Noppavit)'),
+  ('starcom-samsung-mo3-3', 'Starcom', 'Samsung Media Optimizer 3', '2026-08-24', 'Raemi (ย้ายจาก AM)'),
   ('publicis-mo4',          'Publicis', 'Media Optimizer 4',       '2026-09-24', 'Yuttapichai'),
   ('publicis-mo5',          'Publicis', 'Media Optimizer 5',       '2026-09-24', 'Naruebet'),
   ('publicis-se1',          'Publicis', 'Social Executive 1',      '2026-09-24', 'Nichapon'),
@@ -21,4 +22,4 @@ INSERT INTO talent_extra_hires (id, client, position, started_on, note) VALUES
   ('publicis-ecom2',        'Publicis', 'E-Commerce Specialist 2', '2026-09-24', 'Sirirat'),
   ('publicis-senior-perf',  'Publicis', 'Senior Performance Specialist', '2026-10-22', 'ไม่ระบุชื่อในเมล')
 ON CONFLICT (id) DO NOTHING;
--- Raemi (Samsung MO3 from 24 Aug, extended 9 Nov) = ForeToday staff moved to the project, not a new hire → not listed.
+-- Raemi (Samsung MO3 from 24 Aug, extended 9 Nov): ForeToday staff moved to the project; owner 2026-12-09 counts it as a hire.
