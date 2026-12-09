@@ -1,3 +1,4 @@
+import { requireSeeOthers } from "@/lib/auth";
 import Link from "next/link";
 import { TEAMS, accentHex, formatMetric } from "@/lib/teams";
 import { getAllLatestReports } from "@/lib/db";
@@ -11,6 +12,7 @@ import { ArrowUpRight } from "lucide-react";
 export const dynamic = "force-dynamic";
 
 export default async function TeamsIndex() {
+  await requireSeeOthers();
   const latest = await getAllLatestReports();
   return (
     <div className="mx-auto max-w-7xl px-6 py-10">

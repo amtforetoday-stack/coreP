@@ -1,3 +1,4 @@
+import { requireSeeOthers } from "@/lib/auth";
 import Link from "next/link";
 import { TEAMS, accentHex, allMetrics } from "@/lib/teams";
 import { getAllLatestReports, isoMonday } from "@/lib/db";
@@ -11,6 +12,7 @@ import { ArrowUpRight, PencilLine, Grid3X3 } from "lucide-react";
 export const dynamic = "force-dynamic";
 
 export default async function WeeklyHub() {
+  await requireSeeOthers();
   const latest = await getAllLatestReports();
   const currentWeek = isoMonday();
 

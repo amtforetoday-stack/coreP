@@ -1,3 +1,4 @@
+import { requireSeeOthers } from "@/lib/auth";
 import Link from "next/link";
 import { listEmployees, loadActuals, loadTargets } from "@/lib/db";
 import { Badge, SectionHeading } from "@/components/ui";
@@ -11,6 +12,7 @@ export default async function InputGridPage({
 }: {
   searchParams: Promise<{ year?: string }>;
 }) {
+  await requireSeeOthers();
   const { year: yearRaw } = await searchParams;
   const year = yearRaw ? Number(yearRaw) : new Date().getFullYear();
   const employees = await listEmployees({ activeOnly: true });

@@ -1,3 +1,4 @@
+import { requireSeeOthers } from "@/lib/auth";
 import Link from "next/link";
 import { loadTeamTargets } from "@/lib/db";
 import { Badge, SectionHeading } from "@/components/ui";
@@ -13,6 +14,7 @@ export default async function TargetsPage({
 }: {
   searchParams: Promise<{ year?: string }>;
 }) {
+  await requireSeeOthers();
   const { year: yearRaw } = await searchParams;
   const year = yearRaw ? Number(yearRaw) : new Date().getFullYear();
   const values = await loadTeamTargets();

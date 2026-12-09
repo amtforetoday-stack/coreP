@@ -1,3 +1,4 @@
+import { requireSeeOthers } from "@/lib/auth";
 import Link from "next/link";
 import { listEmployees } from "@/lib/db";
 import { TEAMS, accentHex } from "@/lib/teams";
@@ -14,6 +15,7 @@ export default async function EmployeesPage({
 }: {
   searchParams: Promise<{ saved?: string }>;
 }) {
+  await requireSeeOthers();
   const { saved } = await searchParams;
   const employees = await listEmployees();
   const byId: Record<number, string> = {};

@@ -1,3 +1,4 @@
+import { requireSeeOthers } from "@/lib/auth";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { accentHex, allMetrics, formatMetric, getTeam, probingQuestions, TEAMS } from "@/lib/teams";
@@ -23,6 +24,7 @@ export default async function TeamPage({
   params: Promise<{ team: string }>;
   searchParams: Promise<{ saved?: string }>;
 }) {
+  await requireSeeOthers();
   const { team: teamId } = await params;
   const { saved } = await searchParams;
   const team = getTeam(teamId);

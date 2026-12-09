@@ -1,3 +1,4 @@
+import { requireSeeOthers } from "@/lib/auth";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { accentHex, getTeam, TEAMS } from "@/lib/teams";
@@ -21,6 +22,7 @@ export default async function InputFormPage({
   params: Promise<{ team: string }>;
   searchParams: Promise<{ week?: string }>;
 }) {
+  await requireSeeOthers();
   const { team: teamId } = await params;
   const { week } = await searchParams;
   const team = getTeam(teamId);

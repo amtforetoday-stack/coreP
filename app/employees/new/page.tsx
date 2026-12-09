@@ -1,3 +1,4 @@
+import { requireSeeOthers } from "@/lib/auth";
 import Link from "next/link";
 import { listEmployees } from "@/lib/db";
 import { createEmployeeAction } from "@/lib/actions";
@@ -7,6 +8,7 @@ import { ArrowLeft } from "lucide-react";
 export const dynamic = "force-dynamic";
 
 export default async function NewEmployeePage() {
+  await requireSeeOthers();
   const employees = await listEmployees();
   return (
     <div className="mx-auto max-w-4xl px-6 py-10">

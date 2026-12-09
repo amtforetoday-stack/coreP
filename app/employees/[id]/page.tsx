@@ -1,3 +1,4 @@
+import { requireSeeOthers } from "@/lib/auth";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getEmployee, listEmployees } from "@/lib/db";
@@ -14,6 +15,7 @@ export default async function EditEmployeePage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requireSeeOthers();
   const { id } = await params;
   const employeeId = Number(id);
   const employee = await getEmployee(employeeId);
