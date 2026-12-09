@@ -259,7 +259,7 @@ export function mailHtml(p: { name: string; intro: string; todo: string[]; link:
   return `<!doctype html><html><body style="margin:0;background:#f5f5f4;font-family:'Sarabun','Noto Sans Thai',Arial,sans-serif;color:#1c1917">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border-radius:16px;border:1px solid #e7e5e4">
-<tr><td style="padding:20px 24px;border-bottom:3px solid #f47230"><span style="font-size:13px;font-weight:700;letter-spacing:.12em;color:#f47230">PERFORMANCE 360 · FORETODAY</span></td></tr>
+<tr><td style="padding:16px 24px;border-bottom:3px solid #f47230"><img src="${APP()}/brand/logo-nav.png" alt="ForeToday" width="120" style="display:block;height:auto;border:0;margin:0 0 6px"><span style="font-size:12px;font-weight:700;letter-spacing:.12em;color:#f47230">PERFORMANCE 360</span></td></tr>
 <tr><td style="padding:24px;font-size:15px;line-height:1.65">
 <p style="margin:0 0 12px">สวัสดีค่ะ คุณ${esc(p.name)}</p>
 <p style="margin:0 0 16px">${p.intro}</p>

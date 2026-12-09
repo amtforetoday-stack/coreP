@@ -6,7 +6,7 @@ const KEY = new TextEncoder().encode(
 );
 
 // /api/cron checks its own CRON_SECRET
-const PUBLIC = ["/login", "/_next", "/api/auth", "/api/cron", "/brand", "/favicon"];
+const PUBLIC = ["/login", "/_next", "/api/auth", "/api/cron", "/brand", "/favicon", "/icon", "/apple-icon"];
 
 export default async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
