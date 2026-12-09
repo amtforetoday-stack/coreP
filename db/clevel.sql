@@ -40,5 +40,8 @@ INSERT INTO clevel_team_months (employee_id, team_id, from_month, to_month, note
   (135, 'influencer',       '2026-09', NULL,      NULL),
   (137, 'creative_marketer','2026-01', '2026-05', 'Content'),
   (135, 'creative_marketer','2026-06', '2026-08', 'Content'),
-  (137, 'creative_marketer','2026-09', NULL,      'Creative Marketing')
+  (137, 'creative_marketer','2026-09', NULL,      'Creative Marketing'),
+  (137, 'analytics',        '2026-01', NULL,      NULL),
+  (135, 'seo',              '2026-01', NULL,      NULL),
+  (136, 'sales',            '2026-01', NULL,      'SP / SC')
 ON CONFLICT DO NOTHING;
