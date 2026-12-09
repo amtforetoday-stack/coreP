@@ -3,10 +3,11 @@ import { dashboardTab } from "./dashboard-tabs";
 import { getCorePerformance } from "./performance";
 
 /**
- * C-Level performance (owner 2026-12-09):
- *  - company sales = PEAK invoices before VAT, against the yearly target (150M);
- *  - sales ≥ 90M → assessed on the Core of the teams they run, weighted by the months they ran each team;
- *  - bonus + salary raise only when sales ≥ 90% of target AND that team score ≥ 60%.
+ * C-Level bonus + salary raise (management announcement 29 Jun 2026), all three must pass:
+ *  1. company revenue ≥ 90M (P&L; here PEAK invoices before VAT, against the 150M goal);
+ *  2. gross margin ≥ 46% (P&L; entered by admin — no automatic source);
+ *  3. Core Performance of the teams each C-Level runs ≥ 60%, weighted by the months they ran each team.
+ * Payout follows each one's team result; the bonus months are averaged over the four.
  */
 
 const num = (s: string | undefined) => Number(String(s ?? "0").replace(/,/g, "")) || 0;
@@ -47,11 +48,12 @@ export type ClevelRow = {
   id: number; name: string; title: string | null;
   teams: ClevelTeamPart[];
   teamScore: number | null;          // 0..100, weighted by months run
-  status: "bonus" | "assessed_no_bonus" | "below_team" | "not_assessed";
+  status: "bonus" | "pending" | "no";
+  fails: string[];
 };
 export type ClevelResult = {
   year: number;
-  settings: { salesTarget: number; assessFrom: number; bonusSales: number; teamMin: number } | null;
+  settings: { salesTarget: number; revenueMin: number; teamMin: number; gmMin: number; gmActual: number | null; gmAsOf: string | null; gmBy: string | null; gmAt: string | null } | null;
   sales: { mk: string; amount: number }[];
   salesTotal: number;
   syncedAt: string | null;
@@ -63,9 +65,14 @@ const monthsOfYear = (y: number) => Array.from({ length: 12 }, (_, i) => `${y}-$
 
 export async function getClevelPerformance(year: number): Promise<ClevelResult> {
   const sql = getSql();
-  const [s] = await sql<{ sales_target: number; assess_from: number; bonus_sales_pct: number; team_min_pct: number }[]>`
-    SELECT sales_target::float, assess_from::float, bonus_sales_pct::float, team_min_pct::float FROM clevel_settings WHERE year = ${year}`;
-  const settings = s ? { salesTarget: s.sales_target, assessFrom: s.assess_from, bonusSales: s.sales_target * s.bonus_sales_pct, teamMin: s.team_min_pct } : null;
+  const [s] = await sql<{ sales_target: number; assess_from: number; team_min_pct: number; gross_margin_min: number; gross_margin_actual: number | null; gross_margin_as_of: string | null; gross_margin_updated_by: string | null; gross_margin_updated_at: Date | null }[]>`
+    SELECT sales_target::float, assess_from::float, team_min_pct::float, gross_margin_min::float, gross_margin_actual::float,
+           gross_margin_as_of, gross_margin_updated_by, gross_margin_updated_at
+    FROM clevel_settings WHERE year = ${year}`;
+  const settings = s ? {
+    salesTarget: s.sales_target, revenueMin: s.assess_from, teamMin: s.team_min_pct, gmMin: s.gross_margin_min,
+    gmActual: s.gross_margin_actual, gmAsOf: s.gross_margin_as_of, gmBy: s.gross_margin_updated_by, gmAt: s.gross_margin_updated_at?.toISOString() ?? null,
+  } : null;
   const sales = await sql<{ mk: string; amount: number; synced_at: Date }[]>`
     SELECT month_key AS mk, amount::float, synced_at FROM company_sales_monthly WHERE month_key LIKE ${`${year}-%`} ORDER BY month_key`;
   const salesTotal = sales.reduce((t, r) => t + r.amount, 0);
@@ -117,10 +124,16 @@ export async function getClevelPerformance(year: number): Promise<ClevelResult> 
     let w = 0, sum = 0;
     for (const p of parts) for (const x of p.quarters) if (x.score != null) { w += x.months; sum += x.months * x.score; }
     const teamScore = w ? sum / w : null;
-    const assessed = !!settings && salesTotal >= settings.assessFrom;
-    const teamOk = teamScore != null && !!settings && teamScore >= settings.teamMin;
-    const status: ClevelRow["status"] = !assessed ? "not_assessed" : !teamOk ? "below_team" : salesTotal >= (settings?.bonusSales ?? Infinity) ? "bonus" : "assessed_no_bonus";
-    rows.push({ id, name: list[0].name, title: list[0].job_title, teams: parts, teamScore, status });
+    const fails: string[] = [];
+    let pending = false;
+    if (settings) {
+      if (salesTotal < settings.revenueMin) fails.push("รายได้ยังไม่ถึง 90 ล้าน");
+      if (settings.gmActual == null) pending = true;
+      else if (settings.gmActual < settings.gmMin) fails.push(`กำไรขั้นต้นต่ำกว่า ${settings.gmMin}%`);
+      if (teamScore == null || teamScore < settings.teamMin) fails.push(`Core ทีมต่ำกว่า ${settings.teamMin}%`);
+    }
+    const status: ClevelRow["status"] = fails.length ? "no" : pending ? "pending" : "bonus";
+    rows.push({ id, name: list[0].name, title: list[0].job_title, teams: parts, teamScore, status, fails });
   }
 
   const ownedAt = (t: string, m: string) => own.some((o) => o.team_id === t && m >= o.from_month && (!o.to_month || m <= o.to_month));

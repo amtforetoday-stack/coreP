@@ -45,3 +45,11 @@ INSERT INTO clevel_team_months (employee_id, team_id, from_month, to_month, note
   (135, 'seo',              '2026-01', NULL,      NULL),
   (136, 'sales',            '2026-01', NULL,      'SP / SC')
 ON CONFLICT DO NOTHING;
+
+-- Announcement 29 Jun 2026 (management email): bonus + raise for all four C-Levels when
+-- revenue ≥ 90M AND gross margin ≥ 46% (P&L) AND Core Performance of own teams ≥ 60%.
+ALTER TABLE clevel_settings ADD COLUMN IF NOT EXISTS gross_margin_min numeric NOT NULL DEFAULT 46;
+ALTER TABLE clevel_settings ADD COLUMN IF NOT EXISTS gross_margin_actual numeric;      -- % from the P&L, entered by admin
+ALTER TABLE clevel_settings ADD COLUMN IF NOT EXISTS gross_margin_as_of text;          -- e.g. 'ม.ค.–ต.ค. 2026'
+ALTER TABLE clevel_settings ADD COLUMN IF NOT EXISTS gross_margin_updated_by text;
+ALTER TABLE clevel_settings ADD COLUMN IF NOT EXISTS gross_margin_updated_at timestamptz;
