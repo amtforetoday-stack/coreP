@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Video, Building, AlertTriangle, CalendarCheck, RefreshCw, Link2 } from "lucide-react";
 import { getViewer } from "@/lib/demo";
+import { realAccess } from "@/lib/review-360";
 import { hrConfigured, getHrEmployeeByEmail, displayName } from "@/lib/hr";
 import { getAttendanceRows, type AttendanceRow } from "@/lib/performance";
 import { meetStatus, type MeetStatus, CAMERA_PASS_RATIO, MIN_MEETING_SECONDS } from "@/lib/meet";
@@ -119,8 +120,9 @@ export default async function TeamAttendancePage({ searchParams }: { searchParam
   const sp = await searchParams;
   const year = parseYear(sp.year);
   const flash = MEET_FLASH[String(sp.meet ?? "")];
-  // Everyone sees only their own score; the full list is admin only (owner 2026-12-09).
-  const isManager = session.role === "admin";
+  // Everyone sees only their own score; only HR, C-Level and admin see everyone (owner 2026-12-09).
+  // Checked on the real login; in view-as the page shows what that person would see.
+  const isManager = !session.demoOf && (await realAccess()).calibrator;
 
   const header = (
     <>
