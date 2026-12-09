@@ -17,6 +17,9 @@ import { parseScoring, stepPct, type Scoring } from "./quarter-score";
 import { closedQuarterSet, frozenQuarters } from "./quarter-store";
 
 /** Overall weights for My Performance (must add up to 1). */
+/** KPIs each person reports per month; a month with this many numbers has no blanks to score as 0. */
+export const FULL_MONTH_KPIS = 3;
+
 export const WEIGHTS = { core: 0.6, review: 0.3, attendance: 0.1 } as const;
 
 /* ─── Core Performance (individual KPI) ─────────────────────────────────── */
@@ -89,6 +92,8 @@ export function buildCoreRow(
   /** Months that count for this person (inclusive): an empty one is scored as 0. */
   span?: { from: string; to: string },
   plan?: QuarterPlan,
+  /** Months where the person already entered FULL_MONTH_KPIS numbers: a blank here is a replaced KPI, not a 0. */
+  fullMonths?: Set<string>,
 ): CoreRow {
   const rule = TOPIC_RULES[topic.id];
   const byMonth = new Map(raw.map((r) => [r.month, r]));
@@ -119,7 +124,7 @@ export function buildCoreRow(
       const end = `${mk.slice(0, 4)}-${String(qOf(mk) * 3).padStart(2, "0")}`;
       return mk === (span && end > span.to ? span.to : end);
     })();
-    const missing = counts && (r?.actual ?? null) === null && (rule.period === "month" || (!quarterHasNumber && lastCountedOfQuarter));
+    const missing = counts && !fullMonths?.has(mk) && (r?.actual ?? null) === null && (rule.period === "month" || (!quarterHasNumber && lastCountedOfQuarter));
     const actual = missing ? 0 : r?.actual ?? null;
     if (actual === null && own === null) continue;
     // the person's own goal, else the quarter's KPI goal (monthly KPI), else the latest earlier goal
@@ -219,9 +224,14 @@ export async function getCorePerformance(employeeId: number, year: number, opts:
   const hr = emp && hrConfigured() ? await getHrEmployeeByEmail(emp.email).catch(() => null) : null;
   const span = countedSpan(year, hr?.hire_date ?? null);
   const plans = emp ? await quarterPlans(emp.team_id, year) : new Map<string, QuarterPlan>();
+  // Guard for changed KPIs (owner 2026-12-09): everyone reports 3 KPIs a month. A month that already has
+  // 3 numbers is complete, so a blank old topic there is not scored as 0; under 3 means one was skipped.
+  const filled = new Map<string, number>();
+  for (const list of raw.values()) for (const x of list) if (x.actual !== null) filled.set(x.month, (filled.get(x.month) ?? 0) + 1);
+  const fullMonths = new Set([...filled].filter(([, n]) => n >= FULL_MONTH_KPIS).map(([m]) => m));
   // Keep the KPI sheet's topic order.
   const out = TOPICS.filter((t) => raw.has(t.id) || assigned.includes(t.id) || plans.has(t.id))
-    .map((t) => buildCoreRow(t, raw.get(t.id) ?? [], year, span, plans.get(t.id)));
+    .map((t) => buildCoreRow(t, raw.get(t.id) ?? [], year, span, plans.get(t.id), fullMonths));
 
   // Closed quarters show the numbers frozen at closing (quarter-close.ts).
   const closedQs = new Set<number>();
