@@ -19,6 +19,8 @@ import { closedQuarterSet, frozenQuarters } from "./quarter-store";
 /** Overall weights for My Performance (must add up to 1). */
 /** KPIs each person reports per month; a month with this many numbers has no blanks to score as 0. */
 export const FULL_MONTH_KPIS = 3;
+/** Teams whose monthly totals are judged per quarter (sum ÷ quarter goal) — owner 2026-12-09. */
+export const QUARTER_SUM_TEAMS = new Set(["account", "creative_marketer", "sales"]);
 
 export const WEIGHTS = { core: 0.6, review: 0.3, attendance: 0.1 } as const;
 
@@ -94,6 +96,8 @@ export function buildCoreRow(
   plan?: QuarterPlan,
   /** Months where the person already entered FULL_MONTH_KPIS numbers: a blank here is a replaced KPI, not a 0. */
   fullMonths?: Set<string>,
+  /** Monthly totals judged as one quarter figure (sum ÷ quarter goal); otherwise each month's % is averaged. */
+  sumByQuarter = true,
 ): CoreRow {
   const rule = TOPIC_RULES[topic.id];
   const byMonth = new Map(raw.map((r) => [r.month, r]));
@@ -176,6 +180,11 @@ export function buildCoreRow(
       // The quarter goal is stored on every month of the quarter (e.g. 30 campaigns, 3,000 baht cap).
       target = targets.length ? (rule.agg === "avg" ? avg(targets) : targets[targets.length - 1]) : null;
       pct = achievement(topic, actual, target);
+    } else if (rule.agg === "sum" && !sumByQuarter) {
+      // Owner 2026-12-09: only AM, Creative Marketer and SP/SC are judged on the quarter total; every other
+      // team's monthly KPI scores each month against its own goal (capped at 100%) and averages them.
+      target = sum(targets);
+      pct = avg(qm.map((m) => m.pct).filter((p): p is number => p !== null));
     } else if (rule.agg === "sum") {
       // Monthly totals: the quarter's figure against the whole quarter's goal (3 × monthly goal, or the
       // counted months only for someone who joined mid-quarter), even before every month is closed
@@ -249,7 +258,7 @@ export async function getCorePerformance(employeeId: number, year: number, opts:
   const fullMonths = new Set([...filled].filter(([, n]) => n >= FULL_MONTH_KPIS).map(([m]) => m));
   // Keep the KPI sheet's topic order.
   const out = TOPICS.filter((t) => raw.has(t.id) || assigned.includes(t.id) || plans.has(t.id))
-    .map((t) => buildCoreRow(t, raw.get(t.id) ?? [], year, span, plans.get(t.id), fullMonths));
+    .map((t) => buildCoreRow(t, raw.get(t.id) ?? [], year, span, plans.get(t.id), fullMonths, QUARTER_SUM_TEAMS.has(emp?.team_id ?? "")));
 
   // Closed quarters show the numbers frozen at closing (quarter-close.ts).
   const closedQs = new Set<number>();
