@@ -88,8 +88,13 @@ export function thaiDate(d: string | null): string {
   return new Date(`${d}T00:00:00+07:00`).toLocaleDateString("th-TH", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Bangkok" });
 }
 
-/** A step also counts as done when the cycle already moved past it (older rounds, manual buttons). */
+/**
+ * Rounds without dates (made before the dated steps existed) count a step as done once the round moved
+ * past it. Dated rounds only count a step done when it finished, e-mails included — so a step whose
+ * action ran but whose e-mails failed stays open and can be pressed again.
+ */
 function impliedDone(c: ScheduleCycle, key: StepKey): boolean {
+  if (c.announce_on) return false;
   switch (key) {
     case "announce":
     case "curate":
@@ -206,9 +211,19 @@ export async function syncResultsToHr(c: ScheduleCycle): Promise<number> {
   const people = await getSql()<{ id: number; email: string }[]>`
     SELECT id::int, email FROM employees WHERE id = ANY(${scores.map((s) => s.subject_id)}::bigint[])`;
   const emailOf = new Map(people.map((p) => [p.id, p.email]));
+  const upwardN = new Map(
+    (await getSql()<{ id: number; n: number }[]>`
+      SELECT subject_id::int AS id, count(*)::int AS n FROM review_assignments
+      WHERE cycle_id = ${c.id} AND review_type = 'upward' AND submitted_at IS NOT NULL GROUP BY 1`).map((r) => [r.id, r.n]),
+  );
   const rows = scores
     .filter((s) => s.final != null && emailOf.get(s.subject_id))
-    .map((s) => ({ email: emailOf.get(s.subject_id), overall: Math.round(s.final! * 100) / 100, per_review_type: s.per_review_type }));
+    .map((s) => {
+      // Upward only with 3+ direct reports answering (anonymity), as in the result page.
+      const { upward, ...rest } = s.per_review_type;
+      const perType = (upwardN.get(s.subject_id) ?? 0) >= 3 && upward != null ? { ...rest, upward } : rest;
+      return { email: emailOf.get(s.subject_id), overall: Math.round(s.final! * 100) / 100, per_review_type: perType };
+    });
   const cycle = { id: c.id, name: c.name, start_date: c.start_date, end_date: c.end_date, probation_cutoff_date: c.probation_cutoff_date };
   let n: number;
   try {
@@ -434,22 +449,33 @@ export async function runStep(cycleId: string, key: StepKey, by: string): Promis
   try {
     if (!(await mailStatus()).connected) throw new Error("ยังไม่ได้เชื่อมอีเมลผู้ส่ง — กด “เชื่อมอีเมลผู้ส่ง” ในหน้าจัดการรอบ");
     let note: string | null = null;
-    if (key === "curate") await activateCycle(c.id);
-    if (key === "review") await enterReview(c.id);
-    if (key === "close") await closeCycle(c.id);
+    // Each action is skipped when a previous press already did it (the e-mails may be what failed).
+    if (key === "curate" && c.status === "draft") await activateCycle(c.id);
+    if (key === "review" && c.status === "active" && c.phase !== "in_review") await enterReview(c.id);
+    if (key === "close" && c.status === "active") await closeCycle(c.id);
     if (key === "result") {
       if (!c.calibrated_at) throw new Error("ยังไม่ได้ยืนยันผล Calibration — HR + C-Level ต้องยืนยันก่อนประกาศผล");
       const n = await syncResultsToHr(c);
-      await getSql()`UPDATE review_cycles SET results_released_at = now() WHERE id = ${c.id}`;
       note = `อัปเดตเข้า HR.foretoday.asia ${n} คน`;
+      // Open the result pages before the e-mails go out (their link points there).
+      await getSql()`UPDATE review_cycles SET results_released_at = coalesce(results_released_at, now()) WHERE id = ${c.id}`;
     }
     c = (await getScheduleCycle(cycleId))!;
-    const mails = await stepMails(c, key);
-    const { sent, failed } = await sendMails(mails);
-    if (failed.length) note = [note, `ส่งไม่ถึง: ${failed.map((f) => f.to).join(", ")}`].filter(Boolean).join(" · ");
-    await getSql()`
+    const sql = getSql();
+    const already = new Set(
+      (await sql<{ email: string }[]>`SELECT email FROM review_step_mails WHERE cycle_id = ${cycleId} AND step = ${key}`).map((r) => r.email),
+    );
+    const { failed } = await sendMails(
+      (await stepMails(c, key)).filter((m) => !already.has(m.to)),
+      async (to) => {
+        await sql`INSERT INTO review_step_mails (cycle_id, step, email) VALUES (${cycleId}, ${key}, ${to}) ON CONFLICT DO NOTHING`;
+      },
+    );
+    const [{ n: sent }] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM review_step_mails WHERE cycle_id = ${cycleId} AND step = ${key}`;
+    if (failed.length) throw new Error(`ส่งไม่ถึง ${failed.length} คน (${failed.map((f) => f.to).join(", ")}) — ส่งถึงแล้ว ${sent} คน · กดส่งอีกครั้งจะส่งเฉพาะคนที่ยังไม่ได้รับ`);
+    await sql`
       INSERT INTO review_cycle_steps (cycle_id, step, done_at, done_by, emailed, failed, note, last_error, tried_at)
-      VALUES (${cycleId}, ${key}, now(), ${by}, ${sent}, ${failed.length}, ${note}, NULL, now())
+      VALUES (${cycleId}, ${key}, now(), ${by}, ${sent}, 0, ${note}, NULL, now())
       ON CONFLICT (cycle_id, step) DO UPDATE SET done_at = now(), done_by = EXCLUDED.done_by, emailed = EXCLUDED.emailed,
         failed = EXCLUDED.failed, note = EXCLUDED.note, last_error = NULL, tried_at = now()`;
   } catch (e) {

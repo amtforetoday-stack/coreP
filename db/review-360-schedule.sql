@@ -34,3 +34,12 @@ CREATE TABLE IF NOT EXISTS review_calibrations (
 -- A step that could not run yet keeps its last error (done_at stays NULL until it succeeds).
 ALTER TABLE review_cycle_steps ALTER COLUMN done_at DROP NOT NULL, ALTER COLUMN done_at DROP DEFAULT;
 ALTER TABLE review_cycle_steps ADD COLUMN IF NOT EXISTS last_error text, ADD COLUMN IF NOT EXISTS tried_at timestamptz;
+
+-- Who already got a step's e-mail: a retry (timeout, Gmail error) only sends to the rest.
+CREATE TABLE IF NOT EXISTS review_step_mails (
+  cycle_id uuid NOT NULL REFERENCES review_cycles(id) ON DELETE CASCADE,
+  step text NOT NULL,
+  email text NOT NULL,
+  sent_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (cycle_id, step, email)
+);

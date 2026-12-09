@@ -42,7 +42,10 @@ const b64url = (s: string) => Buffer.from(s, "utf8").toString("base64").replace(
 export type Mail = { to: string; subject: string; html: string };
 
 /** Sends each mail separately (personal content). Returns how many went out and the failures. */
-export async function sendMails(mails: Mail[]): Promise<{ sent: number; failed: { to: string; error: string }[] }> {
+export async function sendMails(
+  mails: Mail[],
+  onSent?: (to: string) => Promise<void>,
+): Promise<{ sent: number; failed: { to: string; error: string }[] }> {
   if (!mails.length) return { sent: 0, failed: [] };
   const token = await accessToken();
   const sender = (await getSetting(SENDER_KEY)) ?? "";
@@ -65,7 +68,10 @@ export async function sendMails(mails: Mail[]): Promise<{ sent: number; failed: 
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ raw: b64url(raw) }),
       });
-      if (res.ok) sent++;
+      if (res.ok) {
+        sent++;
+        await onSent?.(m.to);
+      }
       else failed.push({ to: m.to, error: `${res.status} ${(await res.text()).slice(0, 160)}` });
     } catch (e) {
       failed.push({ to: m.to, error: e instanceof Error ? e.message : String(e) });

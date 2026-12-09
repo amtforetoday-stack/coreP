@@ -209,6 +209,7 @@ export async function rewindCyclePhase(fd: FormData) {
   if ((r?.n ?? 0) > 0) throw new Error("มีคนส่งแบบประเมินแล้ว — ย้อนขั้นไม่ได้");
   await sql`UPDATE review_cycles SET phase = 'peer_curate', updated_at = now() WHERE id = ${id}`;
   await sql`DELETE FROM review_cycle_steps WHERE cycle_id = ${id} AND step = 'review'`;
+  await sql`DELETE FROM review_step_mails WHERE cycle_id = ${id} AND step = 'review'`;
   revalidateAll();
 }
 
