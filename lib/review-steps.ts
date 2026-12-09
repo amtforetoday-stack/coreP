@@ -251,8 +251,8 @@ export async function syncResultsToHr(c: ScheduleCycle): Promise<number> {
 // E-mails
 // ---------------------------------------------------------------------------
 
-const APP = () => (process.env.APP_URL ?? "https://360.foretoday.asia").replace(/\/$/, "");
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+export const APP = () => (process.env.APP_URL ?? "https://360.foretoday.asia").replace(/\/$/, "");
+export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export function mailHtml(p: { name: string; intro: string; todo: string[]; link: string; button: string; deadline?: string | null; extra?: string }): string {
   const li = p.todo.map((t) => `<li style="margin:0 0 6px">${t}</li>`).join("");
@@ -288,7 +288,9 @@ export async function stepMails(c: ScheduleCycle, key: StepKey): Promise<Mail[]>
       SELECT e.id::int, e.name, e.email, public.is_employee_eligible_for_cycle(e.id, ${c.id}::uuid) AS ok, e.is_c_level AS c_level,
              (SELECT count(*)::int FROM employees r WHERE r.review_manager_id = e.id AND r.id <> e.id AND r.active = 1
                 AND public.is_employee_eligible_for_cycle(r.id, ${c.id}::uuid)) AS reports
-      FROM employees e WHERE e.active = 1 AND e.email LIKE '%@%' ORDER BY e.name`;
+      FROM employees e WHERE e.active = 1 AND e.email LIKE '%@%'
+        AND NOT public.is_leaving_for_cycle(e.id, ${c.id}::uuid) -- leavers get their own early e-mail
+      ORDER BY e.name`;
     const fixBy = thaiDate(addDays(c.curate_on, -1));
     return people.map((p) =>
       p.c_level

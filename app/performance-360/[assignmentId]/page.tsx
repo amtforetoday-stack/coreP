@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { isEarlyOpen } from "@/lib/review-early";
 import { getSql } from "@/lib/pg";
 import { DemoNotice, Notice } from "@/components/perf-ui";
 import { ReviewForm, type FormQuestion } from "@/components/reviews/review-form";
@@ -52,7 +53,7 @@ export default async function FillReviewPage(props: { params: Promise<{ assignme
     : null;
 
   const submitted = !!a.submitted_at;
-  const open = cycle.status === "active" && cycle.phase === "in_review";
+  const open = (cycle.status === "active" && cycle.phase === "in_review") || (await isEarlyOpen(cycle.id, viewer.employeeId));
   const locked = !open || !!viewer.demoOf;
 
   return (

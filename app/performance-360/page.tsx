@@ -8,6 +8,7 @@ import { Avatar, EmptyCard, ReviewShell } from "@/components/reviews/shell";
 import { REVIEW_TYPE_LABEL_TH, type ReviewType } from "@/lib/review-constants";
 import { getScheduleCycle, thaiDate, addDays, type ScheduleCycle } from "@/lib/review-steps";
 import { familyLabel, levelLabel } from "@/lib/job-profile";
+import { myEarlyCycle } from "@/lib/review-early";
 import { eligiblePeople, getActiveCycle, isEligible, peopleByIds, realAccess, requireViewer, roleLine, teamNameOf, type CycleRow } from "@/lib/review-360";
 
 export const metadata = { title: "Performance 360 · ForeToday" };
@@ -46,6 +47,22 @@ export default async function Performance360Page() {
     </>
   );
   const bottom = leadership ? <ResultsCard employeeId={me} /> : null;
+
+  // Leaving before the results: HR opened the forms early — show only those, until the round closes.
+  const early = await myEarlyCycle(me);
+  if (early) {
+    return (
+      <ReviewShell title={TITLE} subtitle={SUBTITLE}>
+        {top}
+        <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4 text-sm text-orange-900">
+          <p className="font-bold">ประเมินก่อนวันทำงานสุดท้าย · รอบ {early.name}</p>
+          <p className="mt-1 text-xs">HR เปิดให้คุณประเมินก่อน เพราะรอบจะเริ่มหลังวันทำงานสุดท้ายของคุณ — กรุณาส่งให้ครบภายใน <strong>{fmtThai(early.due_on)}</strong> · ความเห็นของคุณนับรวมในรอบนี้ ส่วนตัวคุณเองไม่ถูกประเมินในรอบนี้</p>
+        </div>
+        {await InReviewPhase({ cycle: { id: early.id } as CycleRow, me })}
+        {bottom}
+      </ReviewShell>
+    );
+  }
 
   if (!cycle) {
     const [ann] = await getSql()<{ id: string }[]>`
@@ -390,3 +407,5 @@ async function AnnouncedCard({ cycle, me }: { cycle: ScheduleCycle; me: number }
     </div>
   );
 }
+
+const fmtThai = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" });

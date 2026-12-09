@@ -10,6 +10,9 @@ import { AdminCyclesPanel, type AdminCycle } from "@/components/reviews/admin-cy
 import { AdminCollaborationPanel, type CollaborationSummary } from "@/components/reviews/collaboration-panel";
 import { mailStatus } from "@/lib/mailer";
 import { syncHireDatesFromHr } from "@/lib/hire-date-sync";
+import { earlyPlan, leavers } from "@/lib/review-early";
+import { PEER_REVIEW_MAX } from "@/lib/review-constants";
+import { EarlyReviewersPanel, type EarlyRow } from "@/components/reviews/early-reviewers-panel";
 import { stepStates, type ScheduleCycle } from "@/lib/review-steps";
 
 export const metadata = { title: "จัดการรอบประเมิน · Performance 360" };
@@ -52,6 +55,28 @@ export default async function ReviewAdminPage(props: { searchParams: Promise<{ m
              (SELECT count(*)::int FROM employees WHERE active = 1) AS "totalPeople"`,
   ]);
   const cycles: AdminCycle[] = await Promise.all(rawCycles.map(async (c) => ({ ...c, steps: await stepStates(c) })));
+
+  // People leaving before the results of the current real round.
+  const live = rawCycles.find((c) => !c.is_test && c.status !== "closed");
+  let early: { rows: EarlyRow[]; pool: { id: number; name: string }[] } | null = null;
+  if (live) {
+    const ls = await leavers(live.id);
+    if (ls.length) {
+      const pool = await sql<{ id: number; name: string }[]>`
+        SELECT id::int, name FROM employees WHERE public.is_employee_eligible_for_cycle(id, ${live.id}::uuid) ORDER BY name`;
+      const nameOf = new Map(pool.map((p) => [p.id, p.name]));
+      const rows: EarlyRow[] = [];
+      for (const l of ls) {
+        const plan = await earlyPlan(live.id, l.id);
+        const current = l.opened
+          ? (await sql<{ s: number }[]>`SELECT subject_id::int AS s FROM review_assignments WHERE cycle_id = ${live.id} AND reviewer_id = ${l.id} AND review_type = 'peer'`).map((r) => r.s)
+          : plan.peers;
+        const named = (ids: number[]) => ids.map((id) => ({ id, name: nameOf.get(id) ?? String(id) }));
+        rows.push({ id: l.id, name: l.name, leaving_on: l.leaving_on, opened: l.opened, done: l.done, total: l.total, upward: named(plan.upward), downward: named(plan.downward), peers: current });
+      }
+      early = { rows, pool };
+    }
+  }
 
   return (
     <ReviewShell title="จัดการรอบประเมิน 360" subtitle="สร้างรอบ · วันที่แต่ละขั้น + อีเมล · Calibration · ภาพรวมบริษัท · JD" wide>
@@ -113,6 +138,9 @@ export default async function ReviewAdminPage(props: { searchParams: Promise<{ m
           {mail.connected ? "เปลี่ยนอีเมลผู้ส่ง" : "เชื่อมอีเมลผู้ส่ง"}
         </a>
       </div>
+      {live && early && (
+        <EarlyReviewersPanel cycleId={live.id} cycleName={live.name} rows={early.rows} pool={early.pool} max={PEER_REVIEW_MAX} mailConnected={mail.connected} />
+      )}
       <AdminCyclesPanel cycles={cycles} aiEnabled={aiReviewConfigured()} mailConnected={mail.connected} />
       <AdminCollaborationPanel summary={collab} />
       <Link href="/performance-360/admin/jd" className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 transition-colors hover:border-primary/60">

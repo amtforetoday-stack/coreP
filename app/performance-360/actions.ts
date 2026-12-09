@@ -1,5 +1,7 @@
 "use server";
 
+import { isEarlyOpen, openEarly } from "@/lib/review-early";
+
 import { revalidatePath } from "next/cache";
 import { getSql } from "@/lib/pg";
 import { peerSets, runPeerBot } from "@/lib/peer-bot";
@@ -355,7 +357,8 @@ async function loadEditableAssignment(assignmentId: string, employeeId: number) 
   if (a.reviewer_id !== employeeId) throw new Error("แบบประเมินนี้ไม่ใช่ของคุณ");
   if (a.submitted_at) throw new Error("ส่งแบบประเมินนี้ไปแล้ว");
   const cycle = await getCycle(a.cycle_id);
-  if (!cycle || cycle.status !== "active" || cycle.phase !== "in_review") {
+  const normal = !!cycle && cycle.status === "active" && cycle.phase === "in_review";
+  if (!normal && !(await isEarlyOpen(a.cycle_id, employeeId))) {
     throw new Error("บันทึกคำตอบได้เฉพาะช่วงกำลังประเมิน");
   }
   return a;
@@ -683,4 +686,17 @@ export async function reopenCalibration(fd: FormData) {
   await requireCalibrator(id);
   await getSql()`UPDATE review_cycles SET calibrated_at = NULL, calibrated_by = NULL, updated_at = now() WHERE id = ${id}`;
   revalidateAll();
+}
+
+/** HR / admin: open the forms early for someone leaving before the results (peers = HR's pick). */
+export async function openEarlyReview(cycleId: string, employeeId: number, peerIds: number[]): Promise<{ ok: boolean; error?: string; forms?: number; emailed?: boolean }> {
+  try {
+    const me = await requireActor();
+    if (!(await realAccess()).calibrator) return { ok: false, error: "เฉพาะ HR และ C-Level" };
+    const r = await openEarly(cycleId, employeeId, peerIds, me.employeeId);
+    revalidatePath("/performance-360/admin");
+    return { ok: true, ...r };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "เปิดไม่สำเร็จ" };
+  }
 }
