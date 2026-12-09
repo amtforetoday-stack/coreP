@@ -1,0 +1,120 @@
+import { redirect } from "next/navigation";
+import { getViewer } from "@/lib/demo";
+import { getSql } from "@/lib/pg";
+import { getClevelPerformance, type ClevelRow } from "@/lib/clevel";
+import { TEAMS } from "@/lib/teams";
+import { PageHeader, Notice, ScoreRing, Bar, parseYear } from "@/components/perf-ui";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const M = (v: number) => `${(v / 1_000_000).toLocaleString("th-TH", { maximumFractionDigits: 1 })} ล้าน`;
+const TH_MONTH = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+const mName = (mk: string) => TH_MONTH[Number(mk.slice(5)) - 1];
+const EXTRA: Record<string, string> = { ad: "PPM", account: "AM", creative: "Graphic & Editor", creative_marketer: "Content / Creative Marketing", accounting: "Accounting", hr: "HR", influencer: "Influencer", marketing: "Marketing", analytics: "Analytics", seo: "SEO", sales: "Sales" };
+const teamName = (id: string) => EXTRA[id] ?? TEAMS.find((t) => t.id === id)?.name ?? id;
+/** Consecutive months → "ก.พ.–ธ.ค." ranges. */
+function ranges(ms: string[]): string {
+  const out: string[] = [];
+  let start = ms[0], prev = ms[0];
+  const next = (mk: string) => { const [y, m] = mk.split("-").map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`; };
+  for (const m of ms.slice(1).concat([""])) {
+    if (m && m === next(prev)) { prev = m; continue; }
+    out.push(start === prev ? mName(start) : `${mName(start)}–${mName(prev)}`);
+    start = prev = m;
+  }
+  return out.join(", ");
+}
+
+const STATUS: Record<ClevelRow["status"], { label: string; bg: string; fg: string }> = {
+  bonus: { label: "ได้ Bonus + ปรับเงินเดือน", bg: "#ecfdf5", fg: "#047857" },
+  assessed_no_bonus: { label: "ประเมินตามผลงานทีม · ยอดขายยังไม่ถึงเกณฑ์ Bonus", bg: "#fffbeb", fg: "#b45309" },
+  below_team: { label: "ทีมไม่ถึงเกณฑ์ · ไม่ได้ Bonus / ปรับเงินเดือน", bg: "#fef2f2", fg: "#b91c1c" },
+  not_assessed: { label: "ยอดขายยังไม่ถึงเกณฑ์ประเมิน · ไม่ได้ Bonus / ปรับเงินเดือน", bg: "#fef2f2", fg: "#b91c1c" },
+};
+
+export default async function ClevelPerformancePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const session = await getViewer();
+  if (!session) redirect("/login");
+  const [me] = session.employeeId ? await getSql()<{ c: boolean }[]>`SELECT COALESCE(is_c_level, false) AS c FROM employees WHERE id = ${session.employeeId}` : [];
+  if (session.role !== "admin" && !me?.c) redirect("/my-performance");
+
+  const year = parseYear((await searchParams).year);
+  const r = await getClevelPerformance(year);
+  const st = r.settings;
+  const salesPct = st ? r.salesTotal / st.salesTarget : 0;
+
+  return (
+    <div className="mx-auto max-w-7xl px-6 py-8">
+      <PageHeader eyebrow="C-Level · เห็นเฉพาะ C-Level และแอดมิน" title="C-Level Performance" subtitle={`ยอดขายบริษัท + Core Performance ของทีมที่ดูแล · ${year}`} />
+
+      {!st ? (
+        <Notice tone="warn">ยังไม่ได้ตั้งเป้ายอดขายของปี {year}</Notice>
+      ) : (
+        <>
+          <div className="ft-card mb-6 p-6">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="text-sm text-muted">ยอดขายบริษัท (PEAK ก่อน VAT ตามวันที่ออกใบแจ้งหนี้)</p>
+                <p className="mt-1 text-3xl font-semibold">{M(r.salesTotal)} <span className="text-base font-normal text-muted">/ เป้า {M(st.salesTarget)} · {Math.round(salesPct * 100)}%</span></p>
+              </div>
+              <p className="text-xs text-muted">{r.syncedAt ? `อัปเดต ${new Date(r.syncedAt).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" })}` : "ยังไม่ซิงก์"}</p>
+            </div>
+            <div className="relative mt-4 h-3 overflow-hidden rounded-full bg-[#f1f5f9]">
+              <div className="h-full rounded-full bg-[#ff582d]" style={{ width: `${Math.min(100, salesPct * 100)}%` }} />
+              {[st.assessFrom, st.bonusSales].map((v) => <div key={v} className="absolute top-0 h-full w-0.5 bg-[#0f172a]" style={{ left: `${(v / st.salesTarget) * 100}%` }} />)}
+            </div>
+            <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+              <p><b>{M(st.assessFrom)}</b> · ถึงแล้วประเมินตามผลงานทีมที่ดูแล {r.salesTotal >= st.assessFrom ? "✓" : `(ขาดอีก ${M(st.assessFrom - r.salesTotal)})`}</p>
+              <p><b>{M(st.bonusSales)}</b> (90% ของเป้า) · เกณฑ์ Bonus + ปรับเงินเดือน {r.salesTotal >= st.bonusSales ? "✓" : `(ขาดอีก ${M(st.bonusSales - r.salesTotal)})`}</p>
+            </div>
+            <div className="mt-4 grid grid-cols-6 gap-2 text-center text-xs sm:grid-cols-12">
+              {r.sales.map((s) => (
+                <div key={s.mk} className="rounded-lg border border-border px-1 py-2"><p className="text-muted">{mName(s.mk)}</p><p className="font-medium">{(s.amount / 1_000_000).toFixed(1)}M</p></div>
+              ))}
+            </div>
+          </div>
+
+          <Notice>
+            เกณฑ์: ยอดขายถึง {M(st.assessFrom)} จึงประเมินตามผลงานทีม · ได้ Bonus และปรับเงินเดือนเมื่อยอดขายถึง {M(st.bonusSales)} <b>และ</b> Core Performance ของทีมที่ดูแลถึง {st.teamMin}% ·
+            คะแนนทีม = ค่าเฉลี่ย Core ของคนในทีมรายไตรมาส ถ่วงตามจำนวนเดือนที่ดูแลจริง (ไตรมาสที่ยังไม่ปิดนับด้วย เหมือนคะแนน Core ทั้งปี)
+          </Notice>
+          {r.unowned.length > 0 && <Notice tone="warn">ทีมที่ยังไม่ระบุว่า C-Level คนไหนดูแล (ไม่ถูกนับให้ใคร): {r.unowned.map(teamName).join(", ")}</Notice>}
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            {r.rows.map((c) => {
+              const s = STATUS[c.status];
+              return (
+                <div key={c.id} className="ft-card p-5">
+                  <div className="flex items-center gap-4">
+                    <ScoreRing score={c.teamScore === null ? null : Math.round(c.teamScore)} size={84} />
+                    <div className="min-w-0">
+                      <p className="font-medium">{c.name}</p>
+                      <p className="text-sm text-muted">{c.title}</p>
+                      <span className="mt-1.5 inline-block rounded-full px-2.5 py-0.5 text-xs" style={{ background: s.bg, color: s.fg }}>{s.label}</span>
+                    </div>
+                  </div>
+                  <div className="mt-4 space-y-3">
+                    {c.teams.map((t) => (
+                      <div key={t.teamId}>
+                        <div className="flex items-baseline justify-between gap-3 text-sm">
+                          <span>{teamName(t.teamId)} <span className="text-xs text-muted">· {ranges(t.months)} ({t.months.length} เดือน)</span></span>
+                          <span className="font-medium">{t.score === null ? "—" : `${Math.round(t.score)}%`}</span>
+                        </div>
+                        <Bar pct={t.score === null ? null : t.score / 100} />
+                        <p className="mt-1 text-xs text-muted">
+                          {t.quarters.map((q) => `Q${q.q} ${q.score === null ? "—" : Math.round(q.score) + "%"} × ${q.months} ด.`).join(" · ")}
+                          {t.note ? ` · ${t.note}` : ""}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

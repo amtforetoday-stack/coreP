@@ -73,7 +73,7 @@ const NAV: NavItem[] = [
     label: "จัดการ",
     icon: Settings2,
     roles: ["admin", "executive", "supervisor"],
-    match: ["/input", "/employees", "/targets", "/admin", "/kpi-quarter", "/kpi-setup", ...ADMIN_360],
+    match: ["/input", "/employees", "/targets", "/admin", "/kpi-quarter", "/kpi-setup", "/clevel-performance", ...ADMIN_360],
     menu: [
       {
         title: "จัดการข้อมูล",
@@ -84,6 +84,10 @@ const NAV: NavItem[] = [
           { href: "/kpi-setup", label: "KPI รายไตรมาส", icon: ClipboardCheck },
           { href: "/kpi-quarter", label: "ปรับ KPI รายไตรมาส", icon: Target },
         ],
+      },
+      {
+        title: "C-Level",
+        items: [{ href: "/clevel-performance", label: "C-Level Performance", icon: Award }],
       },
       {
         title: "Performance 360",
@@ -102,7 +106,7 @@ const NAV: NavItem[] = [
 const BETA = new Set(["/my-performance", "/core-performance", "/kpi-entry", "/team-attendance", "/teams"]);
 
 /** HR + C-Level only (decided per person, not by role). */
-const CALIBRATOR_ONLY = new Set(["/performance-360/calibration", "/performance-360/overview"]);
+const CALIBRATOR_ONLY = new Set(["/performance-360/calibration", "/performance-360/overview", "/clevel-performance"]);
 
 /** Sub-items that only some roles may open. */
 const SUB_ROLES: Record<string, Role[]> = {

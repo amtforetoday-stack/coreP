@@ -8,6 +8,7 @@ import { syncContentRevenue } from "@/lib/content";
 import { syncAccountingKpis } from "@/lib/accounting";
 import { syncOrganicTraffic } from "@/lib/ga";
 import { autoCloseDue } from "@/lib/quarter-close";
+import { syncCompanySales } from "@/lib/clevel";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -31,10 +32,12 @@ export async function GET(req: NextRequest) {
   const accounting = await syncAccountingKpis().then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: msg(e) }));
   // Marketing Organic Traffic from GA4 (same Google connection as Meet).
   const organic = await syncOrganicTraffic().then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: msg(e) }));
+  // Company sales (PEAK before VAT) for the C-Level page.
+  const sales = await syncCompanySales().then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: msg(e) }));
   // Close any quarter whose close date (10th of the following month) has passed — after the syncs.
   const quarterClose = await autoCloseDue().then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: msg(e) }));
-  const ok = meet.ok && am.ok && weenio.ok && talent.ok && content.ok && accounting.ok && organic.ok && quarterClose.ok;
-  return NextResponse.json({ ok, meet, am, weenio, talent, content, accounting, organic, quarterClose }, { status: ok ? 200 : 500 });
+  const ok = meet.ok && am.ok && weenio.ok && talent.ok && content.ok && accounting.ok && organic.ok && sales.ok && quarterClose.ok;
+  return NextResponse.json({ ok, meet, am, weenio, talent, content, accounting, organic, sales, quarterClose }, { status: ok ? 200 : 500 });
 }
 
 /** "Sync now" button (admin session). */

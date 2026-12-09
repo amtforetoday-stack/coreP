@@ -1,0 +1,44 @@
+-- C-Level performance (owner 2026-12-09): company sales vs yearly target + Core of the teams each C-Level runs.
+
+CREATE TABLE IF NOT EXISTS company_sales_monthly (
+  month_key  text PRIMARY KEY,               -- 'YYYY-MM' by invoice issue date
+  amount     numeric NOT NULL,               -- PEAK invoices before VAT (drafts / cancelled left out)
+  invoices   int NOT NULL,
+  synced_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS clevel_settings (
+  year             int PRIMARY KEY,
+  sales_target     numeric NOT NULL,         -- 150M
+  assess_from      numeric NOT NULL,         -- 90M: assessed on team performance
+  bonus_sales_pct  numeric NOT NULL,         -- 0.9 of target for bonus + raise
+  team_min_pct     numeric NOT NULL          -- 60 (Core of owned teams)
+);
+INSERT INTO clevel_settings VALUES (2026, 150000000, 90000000, 0.9, 60) ON CONFLICT (year) DO NOTHING;
+
+-- Which C-Level ran which team, month by month (to_month NULL = still running it).
+CREATE TABLE IF NOT EXISTS clevel_team_months (
+  employee_id  int NOT NULL REFERENCES employees(id),
+  team_id      text NOT NULL,
+  from_month   text NOT NULL,
+  to_month     text,
+  note         text,
+  PRIMARY KEY (employee_id, team_id, from_month)
+);
+
+-- 2026 seed from Gmail evidence + owner (2026-12-09). Bing 135 · Tee 133 · Win 136 · Peach 137.
+INSERT INTO clevel_team_months (employee_id, team_id, from_month, to_month, note) VALUES
+  (133, 'ad',               '2026-01', '2026-01', 'PPM ก่อนบิงรับ'),
+  (135, 'ad',               '2026-02', NULL,      'PPM eCom ตั้งแต่ ก.พ. · Lead Gen ตั้งแต่ ก.ค. (ก.พ.–มิ.ย. Lead Gen ยังเป็นของตี๋ ยังไม่แยกคน)'),
+  (133, 'accounting',       '2026-01', NULL,      NULL),
+  (133, 'hr',               '2026-01', NULL,      'HR Recruitment (ส่วน Development เป็นของพีช ยังไม่แยกคน)'),
+  (136, 'marketing',        '2026-01', NULL,      NULL),
+  (137, 'account',          '2026-01', NULL,      NULL),
+  (137, 'creative',         '2026-01', '2026-07', NULL),
+  (135, 'creative',         '2026-08', NULL,      'Graphic & Editor'),
+  (137, 'influencer',       '2026-01', '2026-08', NULL),
+  (135, 'influencer',       '2026-09', NULL,      NULL),
+  (137, 'creative_marketer','2026-01', '2026-05', 'Content'),
+  (135, 'creative_marketer','2026-06', '2026-08', 'Content'),
+  (137, 'creative_marketer','2026-09', NULL,      'Creative Marketing')
+ON CONFLICT DO NOTHING;

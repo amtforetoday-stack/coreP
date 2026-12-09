@@ -1,0 +1,131 @@
+import { getSql } from "./pg";
+import { dashboardTab } from "./dashboard-tabs";
+import { getCorePerformance } from "./performance";
+
+/**
+ * C-Level performance (owner 2026-12-09):
+ *  - company sales = PEAK invoices before VAT, against the yearly target (150M);
+ *  - sales ≥ 90M → assessed on the Core of the teams they run, weighted by the months they ran each team;
+ *  - bonus + salary raise only when sales ≥ 90% of target AND that team score ≥ 60%.
+ */
+
+const num = (s: string | undefined) => Number(String(s ?? "0").replace(/,/g, "")) || 0;
+
+/** PEAK ac-invoice → company sales per month (header rows only; drafts and cancelled left out). */
+export async function syncCompanySales(opts: { year?: number } = {}): Promise<{ months: number; total: number }> {
+  const rows = await dashboardTab("ac-invoice");
+  if (!rows || rows.length < 100) throw new Error("company sales: ac-invoice looks empty — not syncing");
+  const h = rows[0];
+  const col = (name: string) => h.indexOf(name);
+  const [cNo, cDate, cStatus, cLine] = [col("เลขที่เอกสาร"), col("วันที่ออก"), col("สถานะ"), col("รายการที่")];
+  const cNoVat = col("ไม่มี VAT"), cVat0 = col("VAT 0%"), cVat7 = col("VAT 7%");
+  if ([cNo, cDate, cStatus, cLine, cNoVat, cVat0, cVat7].some((i) => i < 0)) throw new Error("company sales: ac-invoice columns changed");
+  const year = String(opts.year ?? new Date().getFullYear());
+  const seen = new Set<string>();
+  const by = new Map<string, { amount: number; n: number }>();
+  for (const r of rows.slice(1)) {
+    if (r[cLine] || !r[cNo] || seen.has(r[cNo])) continue;
+    seen.add(r[cNo]);
+    const mk = (r[cDate] ?? "").slice(0, 7);
+    if (!mk.startsWith(year) || /ร่าง|ยกเลิก/.test(r[cStatus] ?? "")) continue;
+    const v = by.get(mk) ?? { amount: 0, n: 0 };
+    v.amount += num(r[cNoVat]) + num(r[cVat0]) + num(r[cVat7]);
+    v.n++;
+    by.set(mk, v);
+  }
+  const sql = getSql();
+  for (const [mk, v] of by) {
+    await sql`
+      INSERT INTO company_sales_monthly (month_key, amount, invoices, synced_at) VALUES (${mk}, ${Math.round(v.amount * 100) / 100}, ${v.n}, now())
+      ON CONFLICT (month_key) DO UPDATE SET amount = EXCLUDED.amount, invoices = EXCLUDED.invoices, synced_at = now()`;
+  }
+  return { months: by.size, total: Math.round([...by.values()].reduce((s, v) => s + v.amount, 0)) };
+}
+
+export type ClevelTeamPart = { teamId: string; months: string[]; quarters: { q: number; months: number; score: number | null }[]; score: number | null; note: string | null };
+export type ClevelRow = {
+  id: number; name: string; title: string | null;
+  teams: ClevelTeamPart[];
+  teamScore: number | null;          // 0..100, weighted by months run
+  status: "bonus" | "assessed_no_bonus" | "below_team" | "not_assessed";
+};
+export type ClevelResult = {
+  year: number;
+  settings: { salesTarget: number; assessFrom: number; bonusSales: number; teamMin: number } | null;
+  sales: { mk: string; amount: number }[];
+  salesTotal: number;
+  syncedAt: string | null;
+  rows: ClevelRow[];
+  unowned: string[];                 // teams with people but no C-Level for some month
+};
+
+const monthsOfYear = (y: number) => Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, "0")}`);
+
+export async function getClevelPerformance(year: number): Promise<ClevelResult> {
+  const sql = getSql();
+  const [s] = await sql<{ sales_target: number; assess_from: number; bonus_sales_pct: number; team_min_pct: number }[]>`
+    SELECT sales_target::float, assess_from::float, bonus_sales_pct::float, team_min_pct::float FROM clevel_settings WHERE year = ${year}`;
+  const settings = s ? { salesTarget: s.sales_target, assessFrom: s.assess_from, bonusSales: s.sales_target * s.bonus_sales_pct, teamMin: s.team_min_pct } : null;
+  const sales = await sql<{ mk: string; amount: number; synced_at: Date }[]>`
+    SELECT month_key AS mk, amount::float, synced_at FROM company_sales_monthly WHERE month_key LIKE ${`${year}-%`} ORDER BY month_key`;
+  const salesTotal = sales.reduce((t, r) => t + r.amount, 0);
+  const syncedAt = sales.length ? new Date(Math.max(...sales.map((r) => +r.synced_at))).toISOString() : null;
+
+  // Up to the current month for this year; the whole year for past years.
+  const now = new Date();
+  const lastMk = year < now.getFullYear() ? `${year}-12` : `${year}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const months = monthsOfYear(year).filter((m) => m <= lastMk);
+
+  const own = await sql<{ employee_id: number; name: string; job_title: string | null; team_id: string; from_month: string; to_month: string | null; note: string | null }[]>`
+    SELECT o.employee_id::int, e.name, e.job_title, o.team_id, o.from_month, o.to_month, o.note
+    FROM clevel_team_months o JOIN employees e ON e.id = o.employee_id
+    ORDER BY e.name, o.team_id, o.from_month`;
+
+  // Team score per quarter = average of members' quarter Core (people currently in the team).
+  const teams = [...new Set(own.map((o) => o.team_id))];
+  const members = await sql<{ id: number; team_id: string }[]>`
+    SELECT id::int, team_id FROM employees WHERE active = 1 AND COALESCE(is_c_level, false) = false AND team_id IS NOT NULL`;
+  const teamQ = new Map<string, number | null>();
+  const perPerson = new Map<number, Map<number, number>>();
+  for (const m of members.filter((x) => teams.includes(x.team_id))) {
+    const core = await getCorePerformance(m.id, year);
+    const qs = new Map<number, number>();
+    for (const q of [1, 2, 3, 4]) {
+      const vals = core.rows.map((r) => r.quarters.find((z) => z.q === q)?.pct).filter((v): v is number => v != null);
+      if (vals.length) qs.set(q, (vals.reduce((a, b) => a + b, 0) / vals.length) * 100);
+    }
+    perPerson.set(m.id, qs);
+  }
+  for (const t of teams) for (const q of [1, 2, 3, 4]) {
+    const vals = members.filter((m) => m.team_id === t).map((m) => perPerson.get(m.id)?.get(q)).filter((v): v is number => v != null);
+    teamQ.set(`${t}|${q}`, vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null);
+  }
+
+  const byPerson = new Map<number, (typeof own)[number][]>();
+  for (const o of own) byPerson.set(o.employee_id, [...(byPerson.get(o.employee_id) ?? []), o]);
+  const rows: ClevelRow[] = [];
+  for (const [id, list] of byPerson) {
+    const parts: ClevelTeamPart[] = [];
+    for (const t of [...new Set(list.map((o) => o.team_id))]) {
+      const ms = months.filter((m) => list.some((o) => o.team_id === t && m >= o.from_month && (!o.to_month || m <= o.to_month)));
+      if (!ms.length) continue;
+      const quarters = [1, 2, 3, 4].map((q) => ({ q, months: ms.filter((m) => Math.ceil(Number(m.slice(5)) / 3) === q).length, score: teamQ.get(`${t}|${q}`) ?? null })).filter((x) => x.months > 0);
+      const scored = quarters.filter((x) => x.score != null);
+      const w = scored.reduce((a, x) => a + x.months, 0);
+      parts.push({ teamId: t, months: ms, quarters, score: w ? scored.reduce((a, x) => a + x.months * (x.score as number), 0) / w : null, note: list.find((o) => o.team_id === t)?.note ?? null });
+    }
+    let w = 0, sum = 0;
+    for (const p of parts) for (const x of p.quarters) if (x.score != null) { w += x.months; sum += x.months * x.score; }
+    const teamScore = w ? sum / w : null;
+    const assessed = !!settings && salesTotal >= settings.assessFrom;
+    const teamOk = teamScore != null && !!settings && teamScore >= settings.teamMin;
+    const status: ClevelRow["status"] = !assessed ? "not_assessed" : !teamOk ? "below_team" : salesTotal >= (settings?.bonusSales ?? Infinity) ? "bonus" : "assessed_no_bonus";
+    rows.push({ id, name: list[0].name, title: list[0].job_title, teams: parts, teamScore, status });
+  }
+
+  const ownedAt = (t: string, m: string) => own.some((o) => o.team_id === t && m >= o.from_month && (!o.to_month || m <= o.to_month));
+  const activeTeams = [...new Set(members.map((m) => m.team_id))];
+  const unowned = activeTeams.filter((t) => months.some((m) => !ownedAt(t, m))).sort();
+
+  return { year, settings, sales: sales.map(({ mk, amount }) => ({ mk, amount })), salesTotal, syncedAt, rows, unowned };
+}
