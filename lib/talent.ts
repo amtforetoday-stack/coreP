@@ -19,7 +19,27 @@ const PEOPLE_DEPARTMENTS = ["people"];
 
 type AppRow = { id: string; candidate_id: string | null; submitted_at: string | null; lifecycle: string | null;
   fulfilled_mpr_id: string | null; hired_at: string | null; probation_result: string | null; probation_at: string | null };
-type MprRow = { id: string; status: string | null; hc_approved_at: string | null; expected_start_date: string | null; reopens: { at: string }[] | null };
+type MprRow = { id: string; status: string | null; hc_approved_at: string | null; expected_start_date: string | null; reopens: { at: string }[] | null; level?: string | null };
+
+/**
+ * Hiring deadline (owner 2026-12-09): counted from HC approval, by level —
+ * Junior within 20 days (15–20), Senior within 30 days. Positions approved before April 2026 (the backlog)
+ * may close until 30 Apr 2026. ForeTalent's own rule (the requested start date) is replaced by this.
+ */
+const SENIOR_LEVELS = /senior|supervisor|lead|manager|head|director|chief/i;
+const BACKLOG_BEFORE = "2026-04-01";
+const BACKLOG_DUE = "2026-04-30";
+function slaDue(approvedIso: string, level: string | null | undefined): string {
+  const d = new Date(Date.parse(approvedIso) + 7 * 3600_000); // Bangkok day
+  d.setUTCDate(d.getUTCDate() + (SENIOR_LEVELS.test(level ?? "") ? 30 : 20));
+  const due = d.toISOString().slice(0, 10);
+  const day = new Date(Date.parse(approvedIso) + 7 * 3600_000).toISOString().slice(0, 10);
+  return day < BACKLOG_BEFORE && due < BACKLOG_DUE ? BACKLOG_DUE : due;
+}
+
+/** Placements made outside ForeTalent (Publicis / Starcom freelancers, owner 2026-12-09): each counts as a
+ *  request filled on time in its start month. Stored in Core P (talent_extra_hires). */
+type ExtraHire = { id: string; started_on: string };
 
 const lastDay = (mk: string) => {
   const [y, m] = mk.split("-").map(Number);
@@ -30,10 +50,16 @@ export type TalentMonth = { mk: string; resumes: number; recruiting: number | nu
 
 export async function talentMonths(months: string[]): Promise<TalentMonth[]> {
   const h = hrSql();
-  const [apps, mprs] = await Promise.all([
+  const [apps, mprs, extra] = await Promise.all([
     h<AppRow[]>`SELECT * FROM corep.talent_kpi_applications`,
     h<MprRow[]>`SELECT * FROM corep.talent_kpi_mprs`,
+    getSql()<ExtraHire[]>`SELECT id, started_on::text FROM talent_extra_hires`.catch(() => [] as ExtraHire[]),
   ]);
+  for (const x of extra) {
+    const at = `${x.started_on}T09:00:00+07:00`;
+    mprs.push({ id: `EXT-${x.id}`, status: "hc_approved", hc_approved_at: at, expected_start_date: x.started_on, reopens: [] });
+    apps.push({ id: `EXT-${x.id}`, candidate_id: null, submitted_at: null, lifecycle: "hired", fulfilled_mpr_id: `EXT-${x.id}`, hired_at: at, probation_result: null, probation_at: null });
+  }
   const state = {
     applications: apps.map((a) => ({
       id: a.id, candidateId: a.candidate_id, submittedAt: a.submitted_at ?? undefined, lifecycle: a.lifecycle,
@@ -41,7 +67,9 @@ export async function talentMonths(months: string[]): Promise<TalentMonth[]> {
       probation: a.probation_result ? { result: a.probation_result, at: a.probation_at } : undefined,
     })),
     mprs: mprs.map((m) => ({
-      id: m.id, status: m.status, hcApprovedAt: m.hc_approved_at ?? undefined, expectedStartDate: m.expected_start_date,
+      id: m.id, status: m.status, hcApprovedAt: m.hc_approved_at ?? undefined,
+      // ForeTalent's cycle-0 deadline is expectedStartDate; Core P uses the approval + level deadline instead.
+      expectedStartDate: m.id.startsWith("EXT-") || !m.hc_approved_at ? m.expected_start_date : slaDue(m.hc_approved_at, m.level),
       reopens: (m.reopens ?? []).length ? m.reopens! : undefined,
     })),
     jobs: [],
