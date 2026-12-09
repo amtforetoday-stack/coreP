@@ -2,7 +2,7 @@ import { getSql } from "./pg";
 import { hrSql, isIntern } from "./hr";
 import { bangkokToday } from "./attendance-score";
 import { employeeIds, monthsOf, upsertKpi } from "./am";
-import { actuals, cyclesFor, isLate } from "./talent-kpi.vendor";
+import { actuals, cyclesFor } from "./talent-kpi.vendor";
 
 /**
  * People (HR) team KPIs from ForeTalent, computed by ForeTalent's own code (lib/talent-kpi.vendor.ts,
@@ -19,23 +19,7 @@ const PEOPLE_DEPARTMENTS = ["people"];
 
 type AppRow = { id: string; candidate_id: string | null; submitted_at: string | null; lifecycle: string | null;
   fulfilled_mpr_id: string | null; hired_at: string | null; probation_result: string | null; probation_at: string | null };
-type MprRow = { id: string; status: string | null; hc_approved_at: string | null; expected_start_date: string | null; reopens: { at: string }[] | null; level?: string | null };
-
-/**
- * Hiring deadline (owner 2026-12-09): counted from HC approval, by level —
- * Junior within 20 days (15–20), Senior within 30 days. Positions approved before April 2026 (the backlog)
- * may close until 30 Apr 2026. ForeTalent's own rule (the requested start date) is replaced by this.
- */
-const SENIOR_LEVELS = /senior|supervisor|lead|manager|head|director|chief/i;
-const BACKLOG_BEFORE = "2026-04-01";
-const BACKLOG_DUE = "2026-04-30";
-function slaDue(approvedIso: string, level: string | null | undefined): string {
-  const d = new Date(Date.parse(approvedIso) + 7 * 3600_000); // Bangkok day
-  d.setUTCDate(d.getUTCDate() + (SENIOR_LEVELS.test(level ?? "") ? 30 : 20));
-  const due = d.toISOString().slice(0, 10);
-  const day = new Date(Date.parse(approvedIso) + 7 * 3600_000).toISOString().slice(0, 10);
-  return day < BACKLOG_BEFORE && due < BACKLOG_DUE ? BACKLOG_DUE : due;
-}
+type MprRow = { id: string; status: string | null; hc_approved_at: string | null; expected_start_date: string | null; reopens: { at: string }[] | null };
 
 /** Placements made outside ForeTalent (Publicis / Starcom freelancers, owner 2026-12-09): each counts as a
  *  request filled on time in its start month. Stored in Core P (talent_extra_hires). */
@@ -48,7 +32,7 @@ const lastDay = (mk: string) => {
 
 export type TalentMonth = { mk: string; resumes: number; recruiting: number | null; retention: number | null; request: number; ended: number };
 
-export const breakdowns = new Map<string, { request: number; observe: number; recruited: number; late: number }>();
+export const breakdowns = new Map<string, { request: number; observe: number; recruited: number }>();
 export async function talentMonths(months: string[]): Promise<TalentMonth[]> {
   const h = hrSql();
   const [apps, mprs, extra] = await Promise.all([
@@ -68,9 +52,7 @@ export async function talentMonths(months: string[]): Promise<TalentMonth[]> {
       probation: a.probation_result ? { result: a.probation_result, at: a.probation_at } : undefined,
     })),
     mprs: mprs.map((m) => ({
-      id: m.id, status: m.status, hcApprovedAt: m.hc_approved_at ?? undefined,
-      // ForeTalent's cycle-0 deadline is expectedStartDate; Core P uses the approval + level deadline instead.
-      expectedStartDate: m.id.startsWith("EXT-") || !m.hc_approved_at ? m.expected_start_date : slaDue(m.hc_approved_at, m.level),
+      id: m.id, status: m.status, hcApprovedAt: m.hc_approved_at ?? undefined, expectedStartDate: m.expected_start_date,
       reopens: (m.reopens ?? []).length ? m.reopens! : undefined,
     })),
     jobs: [],
@@ -78,13 +60,13 @@ export async function talentMonths(months: string[]): Promise<TalentMonth[]> {
   return months.map((mk) => {
     const from = `${mk}-01`, to = lastDay(mk);
     const a = actuals(state, from, to);
-    // Owner 2026-12-09: Recruiting Rate = (every Recruited + every Observe hired in the month) ÷ Request —
-    // all hires count, late or not ("recruite นับหมด"); ForeTalent drops late hires, Core P does not.
+    // Owner 2026-12-09: Recruiting Rate = (Recruited + Observe hired in the month) ÷ Request — every hire counts;
+    // hiring deadlines are left out for now. ForeTalent drops late hires, Core P does not.
     const cycles = state.mprs.filter((m) => m.status === "hc_approved" && m.hcApprovedAt).flatMap((m) => cyclesFor(state, m, to, from));
     const toFind = cycles.filter((c: { startDay: string; hiredDay?: string }) => c.startDay <= to && (!c.hiredDay || c.hiredDay >= from));
     const hiredIn = toFind.filter((c: { hiredDay?: string }) => c.hiredDay && c.hiredDay >= from && c.hiredDay <= to);
     const credited = hiredIn;
-    breakdowns.set(mk, { request: toFind.length, observe: hiredIn.filter((c: { hire?: { probation?: unknown } }) => !c.hire?.probation).length, recruited: hiredIn.filter((c: { hire?: { probation?: unknown } }) => !!c.hire?.probation).length, late: hiredIn.filter((c: { hiredDay?: string; dueDay: string }) => isLate(c)).length });
+    breakdowns.set(mk, { request: toFind.length, observe: hiredIn.filter((c: { hire?: { probation?: unknown } }) => !c.hire?.probation).length, recruited: hiredIn.filter((c: { hire?: { probation?: unknown } }) => !!c.hire?.probation).length });
     return {
       mk,
       resumes: a.resumes.count,
