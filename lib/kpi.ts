@@ -122,7 +122,7 @@ export const TOPIC_RULES: Record<KpiTopic, TopicRule> = {
   revenue_seo_250k: { formula: "ยอด Invoice SEO ก่อน VAT กระจายรายเดือนตามช่วงเวลาใน QO − ใบลดหนี้ เฉพาะโปรเจกต์ที่มีแถว SEO ใน PARC (ยอดทีม)", source: "PEAK (Invoice + QO) + PARC อัตโนมัติ", period: "month", agg: "sum", auto: true , team: true },
   revenue_influencer_200k: { formula: "บิล Influ (รวม Wannabe) ก่อน VAT เฉลี่ยตามเดือนบริการ − ใบลดหนี้ เฉพาะโปรเจกต์ใน PARC (ยอดทีม)", source: "PEAK + PARC อัตโนมัติ", period: "month", agg: "sum", auto: true , team: true },
   campaign_per_quarter_30: { formula: "จำนวนแคมเปญที่ปิดในไตรมาส (รวม 3 เดือน) เทียบเป้าไตรมาส", source: "กรอกเอง + แนบหลักฐาน", period: "quarter", agg: "sum", auto: false },
-  recruiting_rate: { formula: "(Recruited + Observe ที่จ้างได้ในเดือน) ÷ Request ในเดือน รวม Backlog × 100 · รวมตำแหน่ง Publicis / Starcom · เป้า ≥ 95% · ช้าเกิน 5%: 94=80% · 93=60% · 92=40% · 91=20% · ≤90=0%", source: "ForeTalent อัตโนมัติ", period: "month", agg: "avg", auto: true, emptyIsNa: true },
+  recruiting_rate: { formula: "(Recruited + Observe ที่จ้างได้ในเดือน) ÷ Request ในเดือน รวม Backlog × 100 · รวมตำแหน่ง Publicis / Starcom · คะแนน = Rate ÷ 95% (ตามจริง)", source: "ForeTalent อัตโนมัติ", period: "month", agg: "avg", auto: true, emptyIsNa: true },
   lead_acquisition_resume: { formula: "จำนวน Resume ที่ได้รับในเดือน", source: "ForeTalent อัตโนมัติ", period: "month", agg: "sum", auto: true },
   retention_rate: { formula: "ผ่านทดลองงาน ÷ คนที่ครบทดลองงานในเดือน × 100 (เดือนที่ไม่มีคนครบ = ไม่นับ)", source: "ForeTalent อัตโนมัติ", period: "month", agg: "avg", auto: true, emptyIsNa: true },
   reconcile_income_expense: { formula: "รายการรับ-จ่ายที่กระทบยอดแล้ว ÷ รายการทั้งหมด × 100", source: "กรอกเอง + แนบหลักฐาน", period: "month", agg: "avg", auto: false },
@@ -173,7 +173,7 @@ export const TOPICS: TopicDef[] = [
   { id: "revenue_influencer_200k", label: "Revenue (Influencer) 200k / month", kind: "currency", defaultGoal: 200000, direction: "up_good", accent: "light", note: "PEAK: บิลประเภท Influ (รวม Wannabe) เฉลี่ยตามเดือนบริการแบบ dashboard AM · เฉพาะโปรเจกต์ที่มีแถว Influ/Wannabe ใน PARC 2026 · ยอดทีม · ดึงอัตโนมัติ" },
   { id: "campaign_per_quarter_30", label: "Campaigns per Quarter", kind: "number", defaultGoal: 30, direction: "up_good", accent: "mid" },
   // — HR —
-  { id: "recruiting_rate", label: "Recruiting Rate (ปิดตำแหน่งตรงเวลา + เคลียร์ Backlog ในเดือน)", shortLabel: "Recruiting Rate", kind: "percent", defaultGoal: 95, direction: "up_good", accent: "deep", note: "≥95% = 100% · 94=80 · 93=60 · 92=40 · 91=20 · ≤90=0" },
+  { id: "recruiting_rate", label: "Recruiting Rate (ปิดตำแหน่งตรงเวลา + เคลียร์ Backlog ในเดือน)", shortLabel: "Recruiting Rate", kind: "percent", defaultGoal: 95, direction: "up_good", accent: "deep", note: "เป้า 95% · คะแนนตามจริง = Rate ÷ 95% (ไม่เกิน 100%) รายเดือน แล้วเฉลี่ยในไตรมาส" },
   { id: "lead_acquisition_resume", label: "Lead Acquisition (# Resume in Empeo)", shortLabel: "Resume acquisition", kind: "number", defaultGoal: 20, direction: "up_good", accent: "mid" },
   { id: "retention_rate", label: "Retention rate", kind: "percent", defaultGoal: 90, direction: "up_good", accent: "light" },
   // — Accounting —
