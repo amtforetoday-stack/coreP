@@ -3,11 +3,15 @@ import Link from "next/link";
 import { Paperclip, Target } from "lucide-react";
 import { getViewer } from "@/lib/demo";
 import { getCorePerformance } from "@/lib/performance";
+import { getSql } from "@/lib/pg";
+import { getClevelPerformance } from "@/lib/clevel";
+import { mName, teamName } from "@/lib/clevel-labels";
 import { formatValue } from "@/lib/kpi";
 import { DemoNotice } from "@/components/perf-ui";
 import { PageHeader, Notice, ScoreRing, Bar, parseYear, scoreColor } from "@/components/perf-ui";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const QUARTERS = [1, 2, 3, 4] as const;
 const QUARTER_MONTHS = ["ม.ค.–มี.ค.", "เม.ย.–มิ.ย.", "ก.ค.–ก.ย.", "ต.ค.–ธ.ค."];
@@ -16,6 +20,84 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
   const session = await getViewer();
   if (!session) redirect("/login");
   const year = parseYear((await searchParams).year);
+
+  // C-Level (owner 2026-12-09): Core Performance = the teams they own, not personal KPIs
+  const [me] = session.employeeId ? await getSql()<{ c: boolean }[]>`SELECT COALESCE(is_c_level, false) AS c FROM employees WHERE id = ${session.employeeId}` : [];
+  if (me?.c) {
+    const row = (await getClevelPerformance(year)).rows.find((r) => r.id === session.employeeId) ?? null;
+    return (
+      <div className="mx-auto max-w-7xl px-6 py-8">
+        <DemoNotice demoOf={session.demoOf} email={session.email} />
+        <PageHeader eyebrow="Core Performance · C-Level" title="Core Performance" subtitle="Core ของทีมที่ดูแล · เฉลี่ยตามจำนวนเดือนที่ดูแลจริง" />
+        {!row || row.teams.length === 0 ? (
+          <Notice tone="warn">ยังไม่มีทีมที่ดูแลในปี {year}</Notice>
+        ) : (
+          <>
+            <div className="ft-card mb-6 flex flex-wrap items-center gap-6 p-6">
+              <ScoreRing score={row.teamScore === null ? null : Math.round(row.teamScore * 10) / 10} size={120} decimals={1} />
+              <div>
+                <p className="text-sm text-muted">คะแนน Core ของทีมที่ดูแล ทั้งปี</p>
+                {row.fails.length > 0 && <p className="mt-1 text-xs text-muted">{row.fails.join(" · ")}</p>}
+              </div>
+              <Link href={`/clevel-performance?year=${year}`} className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-4 py-2 text-sm hover:border-border-strong">
+                ดู Overall C-Level
+              </Link>
+            </div>
+            <div className="ft-card overflow-hidden">
+              <div className="flex items-center gap-2 border-b border-border px-5 py-4">
+                <Target className="h-4 w-4 text-[#ff582d]" />
+                <h2 className="font-medium">ทีมที่ดูแล รายไตรมาส · {year}</h2>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-muted">
+                      <th className="px-5 py-3 font-normal">ทีม · ช่วงที่ดูแล</th>
+                      {QUARTERS.map((q) => (
+                        <th key={q} className="px-3 py-3 text-right font-normal">Q{q} <span className="text-[10px]">({QUARTER_MONTHS[q - 1]})</span></th>
+                      ))}
+                      <th className="px-5 py-3 text-right font-normal min-w-[120px]">เฉลี่ย</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {row.teams.map((t) => (
+                      <tr key={`${t.teamId}|${t.scope ?? ""}`} className="border-t border-border align-top">
+                        <td className="px-5 py-3 min-w-[240px] max-w-[360px]">
+                          <div className="font-medium">{teamName(t.teamId)}{t.scope ? ` ${t.scope}` : ""}</div>
+                          <div className="mt-1 text-[11px] leading-snug text-muted">
+                            {mName(t.months[0])}{t.months.length > 1 ? `–${mName(t.months[t.months.length - 1])}` : ""} ({t.months.length} เดือน){t.note ? ` · ${t.note}` : ""}
+                          </div>
+                        </td>
+                        {QUARTERS.map((q) => {
+                          const c = t.quarters.find((x) => x.q === q);
+                          if (!c) return <td key={q} className="px-3 py-3 text-right text-muted">—</td>;
+                          return (
+                            <td key={q} className="px-3 py-3 text-right whitespace-nowrap">
+                              <div className="font-semibold" style={{ color: c.score !== null ? scoreColor(c.score) : undefined }}>{c.score !== null ? `${c.score.toFixed(1)}%` : "—"}</div>
+                              <div className="text-xs text-muted">× {c.months} เดือน</div>
+                            </td>
+                          );
+                        })}
+                        <td className="px-5 py-3 text-right">
+                          <div className="font-semibold" style={{ color: t.score !== null ? scoreColor(t.score) : undefined }}>{t.score !== null ? `${t.score.toFixed(1)}%` : "—"}</div>
+                          <Bar pct={t.score !== null ? t.score / 100 : null} />
+                        </td>
+                      </tr>
+                    ))}
+                    <tr className="border-t-2 border-border bg-slate-50 font-medium">
+                      <td className="px-5 py-3">คะแนนรวม (ถ่วงตามเดือนที่ดูแล)</td>
+                      <td colSpan={4} />
+                      <td className="px-5 py-3 text-right" style={{ color: row.teamScore !== null ? scoreColor(row.teamScore) : undefined }}>{row.teamScore !== null ? row.teamScore.toFixed(1) : "—"}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
 
   const core = session.employeeId ? await getCorePerformance(session.employeeId, year) : null;
 

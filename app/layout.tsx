@@ -26,12 +26,15 @@ export default async function RootLayout({
       hrConfigured() ? listHrEmployees().catch(() => []) : Promise.resolve([]),
     ]);
     const hired = new Map(hr.map((h) => [h.email.toLowerCase(), h.hire_date]));
+    // C-Levels get their own group in the picker (owner 2026-12-09), not their HR department
+    const chiefs = new Set(((await getSql()<{ id: number }[]>`SELECT id::int FROM employees WHERE is_c_level AND active = 1`) as { id: number }[]).map((r) => r.id));
+    const CL = { id: "clevel", name: "C-Level" };
     const teamName = new Map(TEAMS.map((t) => [t.id, t.name]));
     viewAs = {
-      people: emps.map((e) => ({ id: e.id, name: e.name, teamId: e.team_id, teamName: teamName.get(e.team_id) ?? e.team_id, role: roleOfEmployee(e.role), hireDate: hired.get(e.email.toLowerCase()) ?? null })),
-      teams: TEAMS.filter((t) => emps.some((e) => e.team_id === t.id)).map((t) => ({ id: t.id, name: t.name })),
+      people: emps.map((e) => ({ id: e.id, name: e.name, teamId: chiefs.has(e.id) ? CL.id : e.team_id, teamName: chiefs.has(e.id) ? CL.name : teamName.get(e.team_id) ?? e.team_id, role: roleOfEmployee(e.role), hireDate: hired.get(e.email.toLowerCase()) ?? null })),
+      teams: [...(chiefs.size ? [CL] : []), ...TEAMS.filter((t) => emps.some((e) => e.team_id === t.id && !chiefs.has(e.id))).map((t) => ({ id: t.id, name: t.name }))],
       current: session.demoOf && session.employeeId
-        ? { id: session.employeeId, name: session.name, role: session.role, teamName: teamName.get(emps.find((e) => e.id === session.employeeId)?.team_id ?? "") ?? null }
+        ? { id: session.employeeId, name: session.name, role: session.role, teamName: chiefs.has(session.employeeId) ? CL.name : teamName.get(emps.find((e) => e.id === session.employeeId)?.team_id ?? "") ?? null }
         : null,
     };
   }
