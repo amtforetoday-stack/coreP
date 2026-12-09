@@ -11,168 +11,181 @@ import type { CoreResult, CoreRow } from "./performance";
 import { formatValue, type KpiTopic } from "./kpi";
 
 type Lens = "HR" | "Business" | "Marketing" | "Performer";
-export type Play = { lens: Lens; text: string };
+/** now = ทำได้ทันที (วันนี้/สัปดาห์นี้ ด้วยตัวเอง) · month = ทำให้เสร็จในเดือนนี้ · ask = ต้องขอหัวหน้าช่วย/อนุมัติ */
+export type When = "now" | "month" | "ask";
+export type Play = { lens: Lens; when: When; text: string };
+const P = (lens: Lens, when: When, text: string): Play => ({ lens, when, text });
 
-/** 3–4 concrete moves per KPI. Keep each line an action someone can start this week. */
+/** Concrete moves per KPI, each tagged with when it can happen and whether it needs the manager. */
 const PLAYBOOK: Partial<Record<KpiTopic, Play[]>> = {
   churn_rate: [
-    { lens: "Business", text: "ทำ Account Health ทุกต้นเดือน: ลูกค้าที่ผลงานต่ำกว่าเป้า 2 เดือนติด หรือเงียบเกิน 2 สัปดาห์ = เสี่ยงหลุด ต้องมีแผนกู้ภายใน 7 วัน" },
-    { lens: "Business", text: "นัด Review ผลงานกับลูกค้าทุกเดือน พร้อมตัวเลขและสิ่งที่จะทำต่อ อย่ารอให้ลูกค้าเป็นฝ่ายถาม" },
-    { lens: "Marketing", text: "เสนอไอเดีย/ช่องทางใหม่ให้ลูกค้าเดิมอย่างน้อยไตรมาสละ 1 ครั้ง ลูกค้าที่เห็นของใหม่ต่อเนื่องอยู่นานกว่า" },
-    { lens: "Performer", text: "จด Red flag ของลูกค้าทุกรายใน ClickUp แล้วแจ้งหัวหน้าก่อนลูกค้าแจ้งยกเลิก ไม่ใช่หลัง" },
+    P("Performer", "now", "ลิสต์ลูกค้าที่ผลงานต่ำกว่าเป้า หรือเงียบเกิน 2 สัปดาห์ แล้วโทร/ทักหาวันนี้"),
+    P("Business", "month", "นัด Review ผลงานกับลูกค้าทุกรายในเดือนนี้ พร้อมตัวเลขและแผนเดือนหน้า"),
+    P("Marketing", "month", "เสนอไอเดีย/ช่องทางใหม่ให้ลูกค้าที่เสี่ยงอย่างน้อย 1 อย่าง"),
+    P("Business", "ask", "ลูกค้าที่ส่งสัญญาณจะยกเลิก ให้หัวหน้าเข้าคุยด้วย หรือช่วยอนุมัติข้อเสนอพิเศษ"),
   ],
   portfolio_retention: [
-    { lens: "Business", text: "ลิสต์สัญญาที่จะหมดใน 90 วัน แล้วคุยต่อสัญญาก่อนหมดอย่างน้อย 45 วัน" },
-    { lens: "Business", text: "ผูกลูกค้าด้วยแผนรายไตรมาส (Quarter plan) แทนงานรายครั้ง ให้ลูกค้าเห็นภาพยาว" },
-    { lens: "Performer", text: "ลูกค้าทุกรายต้องมีผู้ติดต่อฝั่งเรามากกว่า 1 คน กันลูกค้าหลุดตอนคนลา/ลาออก" },
+    P("Performer", "now", "ลิสต์สัญญาที่จะหมดใน 90 วัน พร้อมวันหมด"),
+    P("Business", "month", "คุยต่อสัญญาลูกค้าที่หมดใน 45 วันให้ครบทุกราย พร้อมแผนรายไตรมาส"),
+    P("Business", "ask", "ให้หัวหน้าช่วยกำหนดราคา/เงื่อนไขต่อสัญญาลูกค้ารายใหญ่"),
   ],
   media_spending: [
-    { lens: "Business", text: "ดูลูกค้าที่ Spend ต่ำกว่างบที่ตกลงทุกสัปดาห์ ไม่ใช่สิ้นเดือน — งบที่ไม่ได้ใช้คือยอดที่หายไปเลย" },
-    { lens: "Marketing", text: "เสนอ Scale แคมเปญที่ ROAS/CPL ดีกว่าเป้า พร้อมตัวเลขยืนยัน ลูกค้าเพิ่มงบเมื่อเห็นผล" },
-    { lens: "Marketing", text: "วางแผนเทศกาล/ซีซันล่วงหน้า 1 เดือน (11.11, 12.12, ปีใหม่) ให้ลูกค้าอนุมัติงบเพิ่มทัน" },
-    { lens: "Performer", text: "เช็ก Pacing ทุกวันจันทร์: Spend จริง vs งบรายวัน ปรับก่อนหลุด" },
+    P("Performer", "now", "เช็ก Pacing ทุกแคมเปญวันนี้: Spend จริง vs งบรายวัน แล้วปรับตัวที่ใช้งบไม่ถึง"),
+    P("Marketing", "month", "เสนอ Scale แคมเปญที่ ROAS/CPL ดีกว่าเป้า พร้อมตัวเลข ให้ลูกค้าเพิ่มงบ"),
+    P("Marketing", "month", "วางแผนงบช่วงเทศกาล/ปีใหม่ ให้ลูกค้าอนุมัติก่อนกลางเดือน"),
+    P("Business", "ask", "ลูกค้าที่ใช้งบต่ำกว่าที่ตกลงต่อเนื่อง ให้หัวหน้าช่วยคุยกับผู้บริหารฝั่งลูกค้า"),
   ],
   management_fee: [
-    { lens: "Business", text: "ทบทวนลูกค้าที่ค่าบริการต่ำกว่าปริมาณงานจริง แล้วเสนอปรับแพ็กเกจในรอบต่อสัญญา" },
-    { lens: "Business", text: "ขาย Service เสริมให้ลูกค้าเดิม (Content, Social, SEO) — ปิดง่ายกว่าหาลูกค้าใหม่" },
-    { lens: "Performer", text: "ตามวางบิลให้ตรงรอบ ยอดที่ยังไม่ออก Invoice ไม่ถูกนับ" },
+    P("Performer", "now", "เช็กงานที่จบแล้วแต่ยังไม่ออก Invoice — ยอดที่ไม่ออก Invoice ไม่ถูกนับ"),
+    P("Business", "month", "เสนอ Service เสริม (Content, Social, SEO) ให้ลูกค้าเดิมอย่างน้อย 2 ราย"),
+    P("Business", "ask", "ลูกค้าที่ค่าบริการต่ำกว่าปริมาณงานจริง ขอหัวหน้าอนุมัติเสนอปรับแพ็กเกจ"),
   ],
   am_media_fee: [
-    { lens: "Business", text: "เป้าเป็นรายเดือน: ดูยอดสะสมกลางเดือนทุกครั้ง ถ้าต่ำกว่าครึ่งเป้า ต้องหาแผนเพิ่มทันที" },
-    { lens: "Business", text: "ลูกค้าที่ Spend โตแต่ค่า Media Fee คงที่ ให้คุยปรับ % หรือขั้นค่าบริการ" },
-    { lens: "Marketing", text: "เสนอแพลตฟอร์มใหม่ (TikTok, LINE, Shopee Ads) ให้ลูกค้าเดิม เพิ่มทั้ง Spend และ Fee" },
-    { lens: "Performer", text: "ปิด Invoice ทุกสิ้นเดือนให้ครบ ยอดนับจาก PEAK" },
+    P("Performer", "now", "ดูยอด Media Fee สะสมของเดือนนี้ เทียบเป้า 850k ว่าขาดเท่าไร"),
+    P("Performer", "now", "ปิด Invoice งานที่จบแล้วให้ครบ ยอดนับจาก PEAK"),
+    P("Marketing", "month", "เสนอแพลตฟอร์มใหม่ (TikTok, LINE, Shopee Ads) ให้ลูกค้าเดิม เพิ่มทั้ง Spend และ Fee"),
+    P("Business", "ask", "ลูกค้าที่ Spend โตแต่ Fee เท่าเดิม ขอหัวหน้าอนุมัติคุยปรับ % ค่าบริการ"),
   ],
   am_social_fee: [
-    { lens: "Business", text: "เสนอ Social retainer รายเดือนให้ลูกค้า Media ที่ยังไม่มี Social กับเรา" },
-    { lens: "Marketing", text: "ทำตัวอย่างคอนเทนต์ 2–3 ชิ้นให้ลูกค้าเห็นก่อนขาย ปิดง่ายกว่าเสนอแค่ราคา" },
-    { lens: "Performer", text: "ตั้งเป้าเสนอ Social อย่างน้อย 2 ลูกค้าต่อเดือน และติดตามจนได้คำตอบ" },
+    P("Performer", "now", "ลิสต์ลูกค้า Media ที่ยังไม่มี Social กับเรา"),
+    P("Marketing", "month", "ทำตัวอย่างคอนเทนต์ 2–3 ชิ้น แล้วเสนอ Social retainer ให้ลูกค้าอย่างน้อย 2 ราย"),
+    P("Business", "ask", "ขอหัวหน้าช่วยจัดทีม Content รองรับ และอนุมัติราคาเปิดตัว"),
   ],
   content_fee: [
-    { lens: "Business", text: "รวมงาน Content รายครั้งเป็นแพ็กเกจรายเดือน ยอดนิ่งกว่าและวางแผนทีมได้" },
-    { lens: "Marketing", text: "ใช้ผลงานที่ยอดวิวดีเป็น Case study ขายต่อให้ลูกค้ารายอื่น" },
+    P("Business", "month", "รวมงาน Content รายครั้งของลูกค้าเป็นแพ็กเกจรายเดือน"),
+    P("Marketing", "month", "ใช้ผลงานที่ยอดดีเป็น Case study เสนอลูกค้ารายอื่น"),
   ],
   qcs: [
-    { lens: "Business", text: "ถามความพึงพอใจสั้น ๆ ทุกเดือน ไม่ต้องรอแบบประเมินรายไตรมาส จะได้แก้ทัน" },
-    { lens: "HR", text: "ตอบลูกค้าภายในวันทำการเดียวกัน และสรุปงาน/ตัวเลขให้ลูกค้าทุกสัปดาห์" },
-    { lens: "Performer", text: "ทุกคำติชมของลูกค้า ต้องมีงานแก้และวันเสร็จ แล้วแจ้งลูกค้ากลับเมื่อแก้เสร็จ" },
+    P("Performer", "now", "ทักถามลูกค้าสั้น ๆ ว่าพอใจงานเดือนนี้แค่ไหน มีอะไรอยากให้ปรับ"),
+    P("HR", "month", "ส่งสรุปงาน/ตัวเลขให้ลูกค้าทุกสัปดาห์ และตอบภายในวันทำการเดียวกัน"),
+    P("Business", "ask", "ลูกค้าที่ไม่พอใจซ้ำ ขอหัวหน้าเข้าร่วมประชุมแก้ปัญหา"),
   ],
   kpi_hit_100: [
-    { lens: "Business", text: "เรียงลูกค้าจากห่างเป้ามากสุด แล้วโฟกัส 3 รายแรกก่อน — ได้คะแนนคืนเร็วที่สุด" },
-    { lens: "Marketing", text: "ลูกค้าที่ไม่ถึงเป้า: ทดสอบ Creative/Audience ใหม่อย่างน้อย 2 ชุดต่อสัปดาห์ ตัดชุดที่แพ้ทิ้งเร็ว" },
-    { lens: "Business", text: "ถ้าเป้าลูกค้าไม่สมจริง ให้คุยปรับเป้ากับลูกค้าตั้งแต่ต้นเดือน ไม่ใช่ปลายเดือน" },
-    { lens: "Performer", text: "เช็ก KPI ลูกค้าทุกวันจันทร์ ทำ Action list รายลูกค้า" },
+    P("Performer", "now", "เรียงลูกค้าจากห่างเป้ามากที่สุด แล้วเลือก 3 รายแรกมาแก้ก่อน"),
+    P("Marketing", "month", "ลูกค้าที่ไม่ถึงเป้า: ทดสอบ Creative/Audience ใหม่สัปดาห์ละอย่างน้อย 2 ชุด ตัดชุดที่แพ้ทิ้งเร็ว"),
+    P("Business", "ask", "เป้าลูกค้าที่ไม่สมจริง ขอหัวหน้าช่วยคุยปรับเป้ากับลูกค้า"),
   ],
   client_retention_ecom: [
-    { lens: "Business", text: "ลูกค้า eCom ที่ยอดขายลด 2 เดือนติด ต้องมีแผนกู้ (Promotion, Feed, Shopping Ads) ส่งภายในสัปดาห์" },
-    { lens: "Performer", text: "ตรวจเว็บ/ร้านค้าลูกค้าทุกสัปดาห์ เจอปัญหาให้แจ้งก่อนลูกค้าเจอเอง" },
+    P("Performer", "now", "ตรวจเว็บ/ร้านค้าของลูกค้า eCom ว่ามีปัญหาอะไรที่กระทบยอดขาย"),
+    P("Business", "month", "ลูกค้าที่ยอดขายลด 2 เดือนติด ส่งแผนกู้ (Promotion, Feed, Shopping Ads)"),
+    P("Business", "ask", "ลูกค้าเสี่ยงหลุด ขอหัวหน้าเข้าคุยร่วม"),
   ],
   client_retention_lg: [
-    { lens: "Business", text: "ลูกค้า Lead Gen สนใจคุณภาพ Lead มากกว่าจำนวน — ขอ Feedback ยอดปิดจากลูกค้าทุกเดือน" },
-    { lens: "Marketing", text: "ปรับฟอร์ม/คำถามคัดกรอง ลด Lead ขยะ ให้ลูกค้าเห็นต้นทุนต่อการปิดการขายดีขึ้น" },
+    P("Performer", "now", "ขอ Feedback คุณภาพ Lead และยอดปิดการขายจากลูกค้า"),
+    P("Marketing", "month", "ปรับฟอร์ม/คำถามคัดกรอง ลด Lead ขยะ"),
+    P("Business", "ask", "ลูกค้าเสี่ยงหลุด ขอหัวหน้าเข้าคุยร่วม"),
   ],
   website_performance: [
-    { lens: "Performer", text: "ตรวจความเร็ว/Uptime เว็บลูกค้าทุกสัปดาห์ (PageSpeed, Search Console) และกรอกผลทุกเดือน — เดือนที่ไม่กรอกคือ 0" },
-    { lens: "Business", text: "เว็บที่คะแนนต่ำ ให้เสนองานปรับปรุงเป็น Project แยก ได้ทั้งคะแนนและรายได้" },
+    P("Performer", "now", "กรอกผล Website Performance ทุกเดือนที่ยังว่าง — เดือนที่ไม่กรอกนับเป็น 0"),
+    P("Performer", "month", "ตรวจความเร็ว/Uptime เว็บลูกค้าทุกสัปดาห์ (PageSpeed, Search Console)"),
+    P("Business", "ask", "เว็บที่คะแนนต่ำ ขอหัวหน้าอนุมัติเสนองานปรับปรุงเป็น Project แยก"),
   ],
   client_retention: [
-    { lens: "Business", text: "นัดคุยลูกค้าทุกรายก่อนหมดรอบงาน พร้อมผลงานและไอเดียรอบถัดไป" },
-    { lens: "Performer", text: "ลูกค้าที่ส่งงานแก้หลายรอบ = สัญญาณเสี่ยง แจ้งหัวหน้าและปรับ Brief ให้ชัด" },
+    P("Performer", "now", "ลิสต์ลูกค้าที่ส่งงานแก้หลายรอบ หรือใกล้หมดรอบงาน"),
+    P("Business", "month", "นัดคุยลูกค้าทุกรายก่อนหมดรอบ พร้อมผลงานและไอเดียรอบถัดไป"),
+    P("Business", "ask", "ลูกค้าที่ Brief ไม่ชัดจนงานแก้ซ้ำ ขอหัวหน้าช่วยคุยตกลง Scope"),
   ],
   organic_view_highest: [
-    { lens: "Marketing", text: "3 วินาทีแรกต้องมี Hook ชัด (คำถาม, ผลลัพธ์, ความขัดแย้ง) — วัดจาก Retention 3s ของคลิปเก่า" },
-    { lens: "Marketing", text: "ทำซ้ำรูปแบบที่เคยได้วิวสูงสุด แล้วเปลี่ยนแค่หัวข้อ ดีกว่าคิดใหม่ทุกครั้ง" },
-    { lens: "Marketing", text: "จับเทรนด์/เสียงที่กำลังมาภายใน 48 ชั่วโมง และโพสต์ช่วงคนดูเยอะ" },
-    { lens: "Performer", text: "ตั้งเป้าลงคลิปสม่ำเสมอ สัปดาห์ละอย่างน้อย 3 คลิป — โอกาสได้คลิปพีคมาจากจำนวน" },
+    P("Marketing", "now", "ดูคลิปที่ได้วิวสูงสุด 3 อันดับ แล้วทำรูปแบบเดิมต่อ เปลี่ยนแค่หัวข้อ"),
+    P("Marketing", "month", "ลงคลิปอย่างน้อยสัปดาห์ละ 3 คลิป และ Hook ให้ชัดใน 3 วินาทีแรก"),
+    P("Marketing", "month", "จับเทรนด์/เสียงที่กำลังมาภายใน 48 ชั่วโมง โพสต์ช่วงคนดูเยอะ"),
+    P("Business", "ask", "ขอหัวหน้าอนุมัติงบ Boost เล็กน้อยให้คลิปที่เริ่มติด"),
   ],
   creative_done: [
-    { lens: "Performer", text: "แบ่งงานเป็นชุด (Batch) ทำแบบเดียวกันต่อเนื่อง ลดเวลาสลับงาน" },
-    { lens: "HR", text: "เก็บ Template/Asset ที่ใช้ซ้ำได้ไว้ที่เดียว ลดเวลาเริ่มงานใหม่" },
-    { lens: "Business", text: "Brief ไม่ครบอย่าเพิ่งเริ่ม — งานแก้ซ้ำคือสาเหตุหลักที่ทำให้จำนวนงานไม่ถึง" },
+    P("Performer", "now", "รวมงานที่คล้ายกันทำต่อเนื่องเป็นชุด ลดเวลาสลับงาน"),
+    P("HR", "month", "เก็บ Template/Asset ที่ใช้ซ้ำได้ไว้ที่เดียว"),
+    P("Business", "ask", "Brief ไม่ครบหรือแก้เกิน 2 รอบ ขอหัวหน้าช่วยคุยกับ AM/ลูกค้า"),
   ],
   seo_content_completed: [
-    { lens: "Performer", text: "วางปฏิทินคอนเทนต์ล่วงหน้า 1 เดือน และปิดงานให้ได้ทุกสัปดาห์ ไม่สะสมไว้ปลายเดือน" },
-    { lens: "Marketing", text: "ใช้ Outline มาตรฐาน + Keyword cluster เดียวกันหลายบทความ เขียนเร็วขึ้นและติดอันดับดีขึ้น" },
+    P("Performer", "now", "วางปฏิทินคอนเทนต์ที่เหลือของเดือน ให้ปิดงานได้ทุกสัปดาห์"),
+    P("Marketing", "month", "ใช้ Outline มาตรฐาน + Keyword cluster เดียวกันหลายบทความ"),
+    P("HR", "ask", "งานล้นมือ ขอหัวหน้าช่วยจัดลำดับความสำคัญ หรือหาคนช่วย"),
   ],
   seo_quotation: [
-    { lens: "Business", text: "เสนอ SEO Audit ฟรีให้ลูกค้า Media ที่ยังไม่มี SEO — เป็นประตูไปสู่ใบเสนอราคา" },
-    { lens: "Marketing", text: "เตรียม Case study SEO ที่มีกราฟ Traffic ขึ้นจริง 2–3 เคส ใช้ทุกการเสนอขาย" },
+    P("Performer", "now", "ลิสต์ลูกค้า Media ที่ยังไม่มี SEO"),
+    P("Business", "month", "เสนอ SEO Audit ฟรีให้ลูกค้า 3 ราย เป็นประตูไปสู่ใบเสนอราคา"),
+    P("Business", "ask", "ขอหัวหน้าช่วยแนะนำลูกค้าจาก AM ทีมอื่น"),
   ],
   revenue_content_1_5m: [
-    { lens: "Business", text: "ขายแพ็กเกจ Content รายเดือนให้ลูกค้าเดิม — รายได้ทีมนับรวม ทุกคนช่วยเพิ่มได้" },
-    { lens: "Marketing", text: "ใช้ผลงานที่ได้ผลดีของทีมเป็น Portfolio ให้ AM เอาไปเสนอ" },
+    P("Business", "month", "ขายแพ็กเกจ Content รายเดือนให้ลูกค้าเดิม — รายได้ทีมนับรวม ทุกคนช่วยเพิ่มได้"),
+    P("Marketing", "month", "ส่ง Portfolio งานที่ได้ผลดีให้ AM เอาไปเสนอ"),
   ],
   non_media_quotation: [
-    { lens: "Business", text: "ทุกใบเสนอราคา Media ให้แนบ Non-media อย่างน้อย 1 รายการ (Content, SEO, KOL)" },
+    P("Business", "now", "ทุกใบเสนอราคา Media ที่กำลังทำ แนบ Non-media อย่างน้อย 1 รายการ"),
   ],
   total_quotation: [
-    { lens: "Business", text: "เติม Pipeline ให้ได้ 3 เท่าของเป้า — ใบเสนอราคาที่ปิดได้จริงมักราว 1 ใน 3" },
-    { lens: "Business", text: "ตาม Lead ภายใน 24 ชั่วโมง และนัดคุยให้ได้ภายในสัปดาห์เดียวกัน" },
-    { lens: "Marketing", text: "ขอ Referral จากลูกค้าที่พอใจทุกราย — ปิดง่ายกว่า Lead เย็น" },
-    { lens: "Performer", text: "Follow-up ทุกใบเสนอราคาที่ค้างเกิน 7 วัน จนได้คำตอบ ใช่หรือไม่ใช่" },
+    P("Performer", "now", "Follow-up ใบเสนอราคาที่ค้างเกิน 7 วันทุกใบ จนได้คำตอบ"),
+    P("Business", "month", "เติม Pipeline ให้ได้ 3 เท่าของเป้า และตาม Lead ภายใน 24 ชั่วโมง"),
+    P("Marketing", "month", "ขอ Referral จากลูกค้าที่พอใจทุกราย"),
+    P("Business", "ask", "ดีลใหญ่ที่ติดราคา ขอหัวหน้าช่วยกำหนดราคาหรือเข้าคุยปิดดีล"),
   ],
   kickoff_new_project: [
-    { lens: "Business", text: "ใบเสนอราคาที่ลูกค้าตอบรับแล้ว ให้นัด Kickoff ภายใน 7 วัน อย่าปล่อยให้เย็น" },
-    { lens: "Performer", text: "เตรียมเอกสาร Kickoff มาตรฐาน (Scope, Timeline, ผู้ติดต่อ) ให้พร้อมก่อนปิดดีล" },
+    P("Performer", "now", "ดีลที่ลูกค้าตอบรับแล้ว นัด Kickoff ภายใน 7 วัน"),
+    P("Business", "ask", "ขอหัวหน้าช่วยจัดทีมรองรับ ให้เริ่มงานได้เร็ว"),
   ],
   marketing_leads: [
-    { lens: "Marketing", text: "ดูว่าช่องทางไหนได้ Lead ถูกสุด แล้วย้ายงบ/เวลาไปที่ช่องทางนั้น" },
-    { lens: "Marketing", text: "ทำ Lead magnet (Checklist, Case study, Webinar) ให้คนมีเหตุผลกรอกฟอร์ม" },
-    { lens: "Performer", text: "โพสต์และยิงแอดสม่ำเสมอทุกสัปดาห์ Lead มาจากความต่อเนื่อง" },
+    P("Marketing", "now", "ดูว่าช่องทางไหนได้ Lead ถูกที่สุด แล้วย้ายเวลา/งบไปที่นั่น"),
+    P("Marketing", "month", "ทำ Lead magnet 1 ชิ้น (Checklist, Case study, Webinar)"),
+    P("Business", "ask", "ขอหัวหน้าอนุมัติงบโฆษณาเพิ่มให้ช่องทางที่คุ้มที่สุด"),
   ],
   marketing_get_brief: [
-    { lens: "Business", text: "ส่ง Lead ให้ Sales ภายในวัน และตามว่าคุยแล้วหรือยังภายใน 48 ชั่วโมง" },
-    { lens: "Marketing", text: "คัดกรอง Lead ตั้งแต่ฟอร์ม (งบ, ธุรกิจ, ช่วงเวลา) เพิ่มอัตราได้ Brief" },
+    P("Performer", "now", "ส่ง Lead ที่ค้างให้ Sales วันนี้ และตามว่าคุยแล้วหรือยัง"),
+    P("Marketing", "month", "เพิ่มคำถามคัดกรองในฟอร์ม (งบ, ธุรกิจ, ช่วงเวลา)"),
+    P("Business", "ask", "ขอหัวหน้าช่วยตกลงกับทีม Sales เรื่องเวลาตอบ Lead"),
   ],
   marketing_tiktok_views: [
-    { lens: "Marketing", text: "Hook 3 วินาทีแรก + ลงสม่ำเสมอ + จับเทรนด์ — 3 อย่างนี้ขับยอดวิวมากที่สุด" },
-    { lens: "Performer", text: "ดูสถิติคลิปทุกสัปดาห์ ทำซ้ำรูปแบบที่ได้ผล ตัดรูปแบบที่ไม่ได้ผล" },
+    P("Marketing", "now", "ดูสถิติคลิปสัปดาห์ที่แล้ว ทำซ้ำรูปแบบที่ได้ผล"),
+    P("Marketing", "month", "ลงสม่ำเสมอ + Hook 3 วินาทีแรก + จับเทรนด์"),
   ],
   revenue_seo_250k: [
-    { lens: "Business", text: "ขาย SEO ต่อสัญญารายปีให้ลูกค้าเดิม และ Upsell บทความ/Technical SEO" },
-    { lens: "Marketing", text: "ใช้กราฟ Traffic/อันดับที่ดีขึ้นของลูกค้าเดิมเป็นหลักฐานในการขาย" },
+    P("Business", "month", "ขาย SEO ต่อสัญญารายปีให้ลูกค้าเดิม และ Upsell บทความ/Technical SEO"),
+    P("Marketing", "month", "ใช้กราฟ Traffic/อันดับที่ดีขึ้นของลูกค้าเดิมเป็นหลักฐานในการขาย"),
   ],
   revenue_influencer_200k: [
-    { lens: "Business", text: "เสนอ Influencer เป็นส่วนเสริมในทุกแคมเปญ Media ของ AM" },
-    { lens: "Marketing", text: "ทำฐาน KOL ตามหมวดสินค้าพร้อมผลงานเก่า เสนอได้เร็วและน่าเชื่อถือ" },
+    P("Business", "month", "เสนอ Influencer เป็นส่วนเสริมในแคมเปญ Media ของ AM"),
+    P("Marketing", "month", "ทำฐาน KOL ตามหมวดสินค้าพร้อมผลงานเก่า"),
+    P("Business", "ask", "ขอหัวหน้าช่วยให้ AM ส่งต่อลูกค้าที่เหมาะกับ Influencer"),
   ],
   campaign_per_quarter_30: [
-    { lens: "Performer", text: "แตกเป้าเป็นรายสัปดาห์ (ประมาณ 2–3 แคมเปญ/สัปดาห์) และเช็กทุกวันจันทร์" },
-    { lens: "Business", text: "ทำแพ็กเกจแคมเปญขนาดเล็กราคาเข้าถึงง่าย เพิ่มจำนวนแคมเปญที่ปิดได้" },
+    P("Performer", "now", "แตกเป้าเป็นรายสัปดาห์ (ประมาณ 2–3 แคมเปญ) และเช็กทุกวันจันทร์"),
+    P("Business", "month", "ทำแพ็กเกจแคมเปญขนาดเล็ก ราคาเข้าถึงง่าย"),
   ],
   recruiting_rate: [
-    { lens: "HR", text: "ทุก Request ต้องมีวันที่ต้องได้คนและ Shortlist ภายใน 7 วัน — Backlog ที่ค้างทำให้ Rate ตก" },
-    { lens: "HR", text: "เปิด Pipeline ล่วงหน้าสำหรับตำแหน่งที่จ้างบ่อย (AM, PPM, Graphic) ไม่ต้องเริ่มจากศูนย์ทุกครั้ง" },
-    { lens: "HR", text: "นัดหัวหน้าทีมสัมภาษณ์ภายใน 48 ชั่วโมงหลังผ่านคัด ลดเวลาที่ผู้สมัครหลุดไปที่อื่น" },
-    { lens: "Performer", text: "อัปเดตสถานะใน ForeTalent ทุกวัน ตัวเลขดึงอัตโนมัติจากระบบ" },
+    P("Performer", "now", "อัปเดตสถานะทุกตำแหน่งใน ForeTalent วันนี้ ตัวเลขดึงอัตโนมัติจากระบบ"),
+    P("HR", "month", "ทุก Request ต้องมี Shortlist ภายใน 7 วัน และเคลียร์ Backlog ที่ค้าง"),
+    P("HR", "month", "เปิด Pipeline ล่วงหน้าสำหรับตำแหน่งที่จ้างบ่อย (AM, PPM, Graphic)"),
+    P("HR", "ask", "ขอหัวหน้าทีมที่เปิดตำแหน่งให้นัดสัมภาษณ์ภายใน 48 ชั่วโมงหลังผ่านคัด"),
   ],
   lead_acquisition_resume: [
-    { lens: "HR", text: "โพสต์งานหลายช่องทาง (JobsDB, LinkedIn, Facebook groups, มหาวิทยาลัย) และรีโพสต์ทุกสัปดาห์" },
-    { lens: "Marketing", text: "ทำโพสต์รับสมัครแบบ Employer branding (ชีวิตในทีม, ผลงาน) ได้ Resume มากกว่าโพสต์แค่ JD" },
-    { lens: "HR", text: "ให้พนักงานแนะนำคน (Referral) พร้อมรางวัล — ได้คนเร็วและอยู่นาน" },
+    P("HR", "now", "รีโพสต์งานทุกช่องทาง (JobsDB, LinkedIn, Facebook groups)"),
+    P("Marketing", "month", "ทำโพสต์ Employer branding (ชีวิตในทีม, ผลงาน)"),
+    P("HR", "ask", "ขออนุมัติรางวัล Referral ให้พนักงานแนะนำคน"),
   ],
   retention_rate: [
-    { lens: "HR", text: "คุย 1:1 กับพนักงานใหม่สัปดาห์ที่ 2, เดือนที่ 1 และก่อนครบทดลองงาน จับปัญหาก่อนลาออก" },
-    { lens: "HR", text: "มี Onboarding plan 30/60/90 วัน และพี่เลี้ยงทุกคน" },
+    P("HR", "now", "นัด 1:1 กับพนักงานใหม่ที่ใกล้ครบทดลองงาน"),
+    P("HR", "month", "ทำ Onboarding plan 30/60/90 วัน และพี่เลี้ยงทุกคน"),
+    P("HR", "ask", "พนักงานใหม่ที่มีแววไม่ผ่าน ขอหัวหน้าทีมร่วมวางแผนพัฒนา"),
   ],
   reconcile_income_expense: [
-    { lens: "Performer", text: "กระทบยอดทุกสัปดาห์ ไม่สะสมไว้ปลายเดือน รายการที่ไม่ตรงให้ตามภายใน 3 วัน" },
-    { lens: "HR", text: "ทำ Checklist ปิดงบรายเดือน และกำหนดวันส่งเอกสารให้ทุกทีมชัดเจน" },
+    P("Performer", "now", "กระทบยอดรายการที่ค้างของเดือนนี้ รายการที่ไม่ตรงให้ตามภายใน 3 วัน"),
+    P("HR", "month", "ทำ Checklist ปิดงบรายเดือน กำหนดวันส่งเอกสารให้ทุกทีม"),
+    P("Business", "ask", "ทีมที่ส่งเอกสารช้า ขอหัวหน้าช่วยกำกับ"),
   ],
   tax_penalty_cap: [
-    { lens: "Performer", text: "ทำปฏิทินยื่นภาษี (ภ.ง.ด.1/3/53, ภ.พ.30) และเตือนล่วงหน้า 5 วันทำการ" },
-    { lens: "Business", text: "ตรวจเอกสารภาษีซื้อ/ขายให้ครบก่อนยื่น เบี้ยปรับส่วนใหญ่มาจากยื่นช้าหรือเอกสารไม่ครบ" },
+    P("Performer", "now", "ทำปฏิทินยื่นภาษี (ภ.ง.ด.1/3/53, ภ.พ.30) และตั้งเตือนล่วงหน้า 5 วันทำการ"),
+    P("Business", "month", "ตรวจเอกสารภาษีซื้อ/ขายให้ครบก่อนยื่น"),
   ],
   overdue_debt_ratio: [
-    { lens: "Business", text: "ทำ AR aging ทุกสัปดาห์ ยอดเกิน 30 วันต้องมีคนตามและวันที่ลูกค้าสัญญาจ่าย" },
-    { lens: "Business", text: "ส่ง Invoice ทันทีที่งานจบ และเตือนก่อนครบกำหนด 3 วัน" },
-    { lens: "HR", text: "ให้ AM เป็นเจ้าของการตามหนี้ลูกค้าตัวเองร่วมกับบัญชี" },
+    P("Performer", "now", "ทำ AR aging วันนี้ ยอดเกิน 30 วันต้องมีคนตามและวันที่ลูกค้าสัญญาจ่าย"),
+    P("Business", "month", "ส่ง Invoice ทันทีที่งานจบ และเตือนลูกค้าก่อนครบกำหนด 3 วัน"),
+    P("Business", "ask", "หนี้ค้างเกิน 60 วัน ขอหัวหน้า/AM เจ้าของลูกค้าตามร่วม"),
   ],
 };
 
 const GENERIC: Play[] = [
-  { lens: "Performer", text: "แตกเป้าไตรมาสเป็นรายสัปดาห์ แล้วเช็กตัวเลขตัวเองทุกวันจันทร์" },
-  { lens: "HR", text: "คุยกับหัวหน้าทุก 2 สัปดาห์ว่าติดอะไร และขอความช่วยเหลือให้เร็ว" },
+  P("Performer", "now", "เปิดหน้า บันทึก KPI เช็กว่ากรอกครบทุกเดือนพร้อมหลักฐาน"),
+  P("Performer", "month", "แตกเป้าเดือนเป็นรายสัปดาห์ แล้วเช็กตัวเลขตัวเองทุกวันจันทร์"),
+  P("HR", "ask", "นัดคุยกับหัวหน้า 15 นาที: บอกว่า KPI ไหนติด ติดเพราะอะไร และขอให้ช่วยอะไร"),
 ];
 
 export type CoachItem = {
@@ -200,6 +213,8 @@ export type Coach = {
   strengths: string[];
   blanks: string[];
   habits: Play[];
+  /** Every move for the priority KPIs, grouped by when: now · this month · ask the manager */
+  plan: Record<When, (Play & { kpi: string | null })[]>;
 };
 
 const pct100 = (p: number | null | undefined) => (p == null ? null : p * 100);
@@ -270,7 +285,7 @@ export function buildCoach(core: CoreResult, today: string, quarterSum: boolean)
       prev.length >= 2 && prev.every((x) => x < 0.6) && p < 0.6 ? "ต่ำกว่า 60% มาตลอดปี เป็นจุดอ่อนหลัก" : null,
     ].filter(Boolean).join(" · ");
     const plays = [
-      ...(missing.length ? [{ lens: "Performer" as Lens, text: `กรอกตัวเลขเดือนที่ขาดในหน้า บันทึก KPI พร้อมหลักฐาน — เป็นวิธีเพิ่มคะแนนที่เร็วที่สุด` }] : []),
+      ...(missing.length ? [P("Performer", "now", `กรอกตัวเลขเดือนที่ขาด (${missing.map((m) => Number(m.slice(5))).join(", ")}) ในหน้า บันทึก KPI พร้อมหลักฐาน — เพิ่มคะแนนได้เร็วที่สุด`)] : []),
       ...(PLAYBOOK[r.topic.id] ?? GENERIC),
     ];
     items.push({ topicId: r.topic.id, label, pctNow: pct100(c.pct), quarterGain, why, need, plays });
@@ -289,10 +304,23 @@ export function buildCoach(core: CoreResult, today: string, quarterSum: boolean)
     potential,
     yearPotential,
     items: items.slice(0, 3),
+    plan: groupPlan(items.slice(0, 3), GENERIC),
     strengths,
     blanks,
     habits: GENERIC,
   };
+}
+
+function groupPlan(items: CoachItem[], generic: Play[]): Coach["plan"] {
+  const plan: Coach["plan"] = { now: [], month: [], ask: [] };
+  const seen = new Set<string>();
+  for (const it of items) for (const p of it.plays) {
+    if (seen.has(p.text)) continue;
+    seen.add(p.text);
+    plan[p.when].push({ ...p, kpi: it.label });
+  }
+  for (const p of generic) if (!seen.has(p.text)) plan[p.when].push({ ...p, kpi: null });
+  return plan;
 }
 
 /** C-Level: advice on the teams they own — the weakest team weighted by months is the lever. */
@@ -305,11 +333,11 @@ export function buildClevelCoach(teams: { name: string; score: number | null; mo
     .slice(0, 3);
   const gap = teamScore == null ? null : Math.max(0, teamMin - teamScore);
   const plays: Play[] = [
-    { lens: "Business", text: "ทุกสัปดาห์ดู KPI ของทีมที่อ่อนที่สุด กับหัวหน้าทีม 15 นาที — ตัวเลขไหนต่ำ ใครทำอะไร เสร็จเมื่อไร" },
-    { lens: "HR", text: "คนที่ไม่กรอกตัวเลขทำให้ทีมได้ 0 ในเดือนนั้น ให้หัวหน้าทีมเช็กการกรอกทุกวันที่ 5 ของเดือน" },
-    { lens: "HR", text: "คนที่ต่ำกว่า 50% สองไตรมาสติด ต้องมีแผนพัฒนา (PIP) ชัดเจน พร้อมพี่เลี้ยง" },
-    { lens: "Marketing", text: "ให้ทีมที่ได้ผลดีแบ่งวิธีทำงานให้ทีมที่อ่อน (Show & tell เดือนละครั้ง)" },
-    { lens: "Performer", text: "ตั้งเป้ารายเดือนของทีมให้ทุกคนเห็นตรงกัน และฉลองเมื่อทีมถึงเป้า" },
+    P("HR", "now", "ให้หัวหน้าทีมเช็กว่าทุกคนกรอก KPI ครบ — คนที่ไม่กรอกทำให้ทีมได้ 0 ในเดือนนั้น"),
+    P("Business", "now", "นัดหัวหน้าทีมที่อ่อนที่สุด 15 นาทีในสัปดาห์นี้: KPI ไหนต่ำ ใครทำอะไร เสร็จเมื่อไร"),
+    P("Marketing", "month", "ให้ทีมที่ได้ผลดีแบ่งวิธีทำงานให้ทีมที่อ่อน (Show & tell)"),
+    P("HR", "month", "คนที่ต่ำกว่า 50% สองไตรมาสติด ต้องมีแผนพัฒนา (PIP) พร้อมพี่เลี้ยง"),
+    P("Performer", "month", "ตั้งเป้ารายเดือนของทีมให้ทุกคนเห็นตรงกัน และฉลองเมื่อทีมถึงเป้า"),
   ];
   return { gap, levers, plays };
 }

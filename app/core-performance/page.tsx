@@ -5,7 +5,7 @@ import { getViewer } from "@/lib/demo";
 import { getCorePerformance, QUARTER_SUM_TEAMS } from "@/lib/performance";
 import { buildCoach, buildClevelCoach } from "@/lib/coach";
 import { bangkokToday } from "@/lib/attendance-score";
-import { CoachPanel, PlayList } from "@/components/coach-panel";
+import { CoachPanel, PlanColumns } from "@/components/coach-panel";
 import { getSql } from "@/lib/pg";
 import { getClevelPerformance } from "@/lib/clevel";
 import { mName, teamName } from "@/lib/clevel-labels";
@@ -113,7 +113,7 @@ export default async function CorePerformancePage({ searchParams }: { searchPara
                     ))}
                   </ul>
                 )}
-                <PlayList plays={cc.plays} />
+                <div className="mt-4"><PlanColumns plan={{ now: cc.plays.filter((p) => p.when === "now"), month: cc.plays.filter((p) => p.when === "month"), ask: cc.plays.filter((p) => p.when === "ask") }} /></div>
               </div>
             )}
           </>

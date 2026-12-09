@@ -3,7 +3,10 @@ import { redirect } from "next/navigation";
 import { Award, Users, CalendarCheck, ArrowRight } from "lucide-react";
 import { getViewer } from "@/lib/demo";
 import { getSql } from "@/lib/pg";
-import { getMyPerformance } from "@/lib/performance";
+import { getMyPerformance, QUARTER_SUM_TEAMS } from "@/lib/performance";
+import { buildCoach } from "@/lib/coach";
+import { bangkokToday } from "@/lib/attendance-score";
+import { CoachPanel } from "@/components/coach-panel";
 import { DemoNotice } from "@/components/perf-ui";
 import { PageHeader, Notice, YearPicker, ScoreRing, Bar, scoreColor, scoreLabel, parseYear } from "@/components/perf-ui";
 
@@ -66,6 +69,10 @@ export default async function MyPerformancePage({ searchParams }: { searchParams
   }
   const p = await getMyPerformance(session.email, session.employeeId, year);
   const att = p.attendance?.result ?? null;
+  const [emp] = session.employeeId ? await getSql()<{ team_id: string | null }[]>`SELECT team_id FROM employees WHERE id = ${session.employeeId}` : [];
+  const coach = p.core && p.core.rows.length && year === Number(bangkokToday().slice(0, 4))
+    ? buildCoach(p.core, bangkokToday(), QUARTER_SUM_TEAMS.has(emp?.team_id ?? ""))
+    : null;
 
   const W = p.weights;
   const cl = p.clevel;
@@ -154,6 +161,8 @@ export default async function MyPerformancePage({ searchParams }: { searchParams
       <div className={`grid grid-cols-1 gap-4 ${cl ? "md:grid-cols-1 max-w-md" : "md:grid-cols-3"}`}>
         {pillars.map((x, i) => <Pillar key={x.title} step={i + 1} {...x} />)}
       </div>
+
+      {coach && <CoachPanel coach={coach} compact />}
     </div>
   );
 }
