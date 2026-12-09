@@ -98,6 +98,9 @@ const NAV: NavItem[] = [
   },
 ];
 
+/** Tabs still in beta (owner 2026-12-09): everything except Performance 360 and the จัดการ menu. */
+const BETA = new Set(["/my-performance", "/core-performance", "/kpi-entry", "/team-attendance", "/teams"]);
+
 /** HR + C-Level only (decided per person, not by role). */
 const CALIBRATOR_ONLY = new Set(["/performance-360/calibration", "/performance-360/overview"]);
 
@@ -230,7 +233,10 @@ export function TopNav({ session, viewAs, calibrator = false }: { session: Sessi
             <div key={item.href} className={`cp-nav-it${active ? " on" : ""}`}>
               <Link href={item.href} aria-current={active ? "page" : undefined}>
                 <Icon />
-                <span>{item.label}</span>
+                <span className="cp-lbl">
+                  {item.label}
+                  {BETA.has(item.href) && <sup className="cp-beta">beta</sup>}
+                </span>
                 {item.menu && <ChevronDown className="cp-cv" />}
               </Link>
               {item.menu && (

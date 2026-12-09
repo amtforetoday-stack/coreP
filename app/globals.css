@@ -196,6 +196,11 @@ html, body {
 .cp-nav-it > a svg.lucide { width: 19px; height: 19px; color: #ff582d; }
 .cp-nav-it > a svg.cp-cv { width: 14px; height: 14px; color: var(--cp-muted); }
 .cp-nav-it > a:hover { background: #efeeec; }
+.cp-nav-it > a .cp-lbl { position: relative; }
+.cp-beta {
+  position: absolute; top: -9px; left: calc(100% + 2px); padding: 1px 5px; border-radius: 999px;
+  background: #fff1e4; color: #c2410c; font-size: 9px; font-weight: 700; line-height: 1.3; letter-spacing: .04em; text-transform: uppercase;
+}
 .cp-nav-it:first-child > a { border-radius: 10px 0 0 10px; }
 .cp-nav-it:last-child > a { border-radius: 0 10px 10px 0; }
 .cp-nav-it.on > a { background: var(--cp-soft); color: var(--cp-pri-text); font-weight: 500; }
