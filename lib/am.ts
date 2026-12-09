@@ -136,7 +136,9 @@ async function syncAm(engine: AmEngineResult, months: string[]): Promise<AmSyncR
     if (!id) { skipped.push(am.email); continue; }
     for (const [mk, goal] of goals) {
       await upsertKpi(sql, "kpi_actuals", id, AM_TOPIC, mk, Math.round(actualOf(am.email, mk)));
-      await upsertKpi(sql, "kpi_targets", id, AM_TOPIC, mk, goal);
+      // Core P goal = the KPI Sheet's MONTHLY goal (owner 2026-12-09: "Monthly Goal" header) — Q1 Media Fee
+      // 960k, Q2 Media 850k + Social 320k = 1.17M — not the dashboard's 390k (which read it as a quarter).
+      await upsertKpi(sql, "kpi_targets", id, AM_TOPIC, mk, mk < AM_FEES_FROM ? amServiceGoal(mk) : goal);
       rows++;
     }
   }
@@ -209,11 +211,13 @@ export async function syncAmMedia(engine: AmEngineResult, months: string[]): Pro
 }
 
 /** Q3–Q4 AM KPIs split the service fee: Social Fee = Content, Media Fee = every other service type.
- *  Goals are per QUARTER (Sheet 850k + 320k = 1.17M = 3 × the dashboard's 390k/month), stored on each month. */
+ *  Goals are per MONTH (owner 2026-12-09: Media 850k, Social 320k → 350k from Q4); the quarter goal is their sum. */
 export const AM_FEES_FROM = "2026-07";
+/** Q1–Q2 Service Fee goal per month from the KPI Sheet (AMQ1Q2 tab, "Monthly Goal"). */
+export const amServiceGoal = (mk: string) => (mk < "2026-04" ? 960_000 : 1_170_000);
 export const AM_SOCIAL_TYPES = new Set(["Content"]);
 const AM_FEE_GOALS = { am_media_fee: 850_000, am_social_fee: 320_000 } as const;
-/** Q4 slide (Core Team Performance Update): Social Fee goal raised to 350k / quarter. */
+/** Q4 slide (Core Team Performance Update): Social Fee goal raised to 350k / month. */
 const AM_FEE_GOALS_Q4 = { am_media_fee: 850_000, am_social_fee: 350_000 } as const;
 const feeGoal = (topic: keyof typeof AM_FEE_GOALS, mk: string) => (mk >= AM_Q4_FROM ? AM_FEE_GOALS_Q4 : AM_FEE_GOALS)[topic];
 const quarterEnd = (mk: string) => { const [y, m] = mk.split("-").map(Number); return `${y}-${String(Math.ceil(m / 3) * 3).padStart(2, "0")}`; };

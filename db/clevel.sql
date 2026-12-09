@@ -63,3 +63,7 @@ INSERT INTO clevel_team_months (employee_id, team_id, from_month, to_month, scop
   (133, 'ad', '2026-02', '2026-06', 'Lead Gen', '{75,80,88,95,98,104,111,113,129}', 'ทีมเอิร์ธ ก่อนบิงรับ ก.ค.'),
   (135, 'ad', '2026-02', '2026-06', 'eCom', '{99,110,112,128,82,94}', 'ทีมแพรว'),
   (135, 'ad', '2026-07', NULL, NULL, NULL, 'PPM ทั้งทีม (eCom + Lead Gen)');
+
+-- Owner 2026-12-09: a team with no KPI in a quarter it was owned (Marketing Q1–Q2, no MAREX tab) scores 0 for that C-Level.
+ALTER TABLE clevel_team_months ADD COLUMN IF NOT EXISTS empty_as_zero boolean NOT NULL DEFAULT false;
+UPDATE clevel_team_months SET empty_as_zero = true WHERE employee_id = 136 AND team_id = 'marketing';

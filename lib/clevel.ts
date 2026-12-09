@@ -83,8 +83,8 @@ export async function getClevelPerformance(year: number): Promise<ClevelResult> 
   const lastMk = year < now.getFullYear() ? `${year}-12` : `${year}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const months = monthsOfYear(year).filter((m) => m <= lastMk);
 
-  const own = await sql<{ employee_id: number; name: string; job_title: string | null; team_id: string; from_month: string; to_month: string | null; scope: string | null; member_ids: number[] | null; note: string | null }[]>`
-    SELECT o.employee_id::int, e.name, e.job_title, o.team_id, o.from_month, o.to_month, o.scope, o.member_ids, o.note
+  const own = await sql<{ employee_id: number; name: string; job_title: string | null; team_id: string; from_month: string; to_month: string | null; scope: string | null; member_ids: number[] | null; empty_as_zero: boolean; note: string | null }[]>`
+    SELECT o.employee_id::int, e.name, e.job_title, o.team_id, o.from_month, o.to_month, o.scope, o.member_ids, o.empty_as_zero, o.note
     FROM clevel_team_months o JOIN employees e ON e.id = o.employee_id
     ORDER BY e.name, o.team_id, o.from_month`;
 
@@ -135,7 +135,8 @@ export async function getClevelPerformance(year: number): Promise<ClevelResult> 
         const vals = ids.map((i) => perPerson.get(i)?.get(q)).filter((v): v is number => v != null);
         return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
       };
-      const quarters = [1, 2, 3, 4].map((q) => ({ q, months: ms.filter((m) => Math.ceil(Number(m.slice(5)) / 3) === q).length, score: scoreQ(q) })).filter((x) => x.months > 0);
+      const zero = rowsOf.some((o) => o.empty_as_zero);
+      const quarters = [1, 2, 3, 4].map((q) => ({ q, months: ms.filter((m) => Math.ceil(Number(m.slice(5)) / 3) === q).length, score: scoreQ(q) ?? (zero && `${year}-${String((q - 1) * 3 + 1).padStart(2, "0")}` <= lastMk ? 0 : null) })).filter((x) => x.months > 0);
       const scored = quarters.filter((x) => x.score != null);
       const w = scored.reduce((a, x) => a + x.months, 0);
       parts.push({ teamId: t, scope: scope || null, months: ms, quarters, score: w ? scored.reduce((a, x) => a + x.months * (x.score as number), 0) / w : null, note: rowsOf.find((o) => o.note)?.note ?? null });
