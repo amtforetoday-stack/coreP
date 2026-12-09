@@ -55,7 +55,7 @@ function Row({ cycleId, row, mailConnected }: { cycleId: string; row: EarlyRow; 
       <span className="font-bold">{row.name}</span>
       <span className="text-text-secondary">วันสุดท้าย {row.leaving_on}</span>
       <details className="group min-w-0 flex-1 text-text-secondary">
-        <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-primary/10 hover:text-primary">
+        <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md border border-primary/30 bg-primary/5 px-2 py-0.5 font-bold text-primary hover:bg-primary/10">
           ประเมิน {row.reviews.length} คน
           <ChevronDown size={12} className="transition-transform group-open:rotate-180" />
         </summary>
