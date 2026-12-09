@@ -6,7 +6,7 @@ import { getAttendanceRows, type AttendanceRow } from "@/lib/performance";
 import { meetStatus, type MeetStatus, CAMERA_PASS_RATIO, MIN_MEETING_SECONDS } from "@/lib/meet";
 import { CAMERA_POINTS, OFFICE_POINTS, WARNING_DEDUCTION } from "@/lib/attendance-score";
 import { DemoNotice } from "@/components/perf-ui";
-import { PageHeader, Notice, YearPicker, Bar, parseYear, MANAGER_ROLES } from "@/components/perf-ui";
+import { PageHeader, Notice, YearPicker, Bar, parseYear } from "@/components/perf-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -119,7 +119,8 @@ export default async function TeamAttendancePage({ searchParams }: { searchParam
   const sp = await searchParams;
   const year = parseYear(sp.year);
   const flash = MEET_FLASH[String(sp.meet ?? "")];
-  const isManager = (MANAGER_ROLES as readonly string[]).includes(session.role);
+  // Everyone sees only their own score; the full list is admin only (owner 2026-12-09).
+  const isManager = session.role === "admin";
 
   const header = (
     <>
@@ -156,10 +157,7 @@ export default async function TeamAttendancePage({ searchParams }: { searchParam
     if (hrMe) me = (await getAttendanceRows(year, hrMe))[0] ?? null;
     if (isManager) {
       const all = await getAttendanceRows(year);
-      rows =
-        session.role === "supervisor" && hrMe
-          ? all.filter((r) => r.employee.manager_id === hrMe.id || r.employee.id === hrMe.id)
-          : all;
+      rows = all;
       rows.sort((a, b) => (a.result.total ?? -1) - (b.result.total ?? -1));
     }
   } catch (e) {
@@ -187,7 +185,7 @@ export default async function TeamAttendancePage({ searchParams }: { searchParam
         <div className="ft-card overflow-hidden">
           <div className="flex items-center gap-2 border-b border-border px-5 py-4">
             <CalendarCheck className="h-4 w-4 text-[#ff582d]" />
-            <h2 className="font-medium">{session.role === "supervisor" ? "ทีมของฉัน" : "พนักงานทั้งหมด"} ({rows.length} คน)</h2>
+            <h2 className="font-medium">พนักงานทั้งหมด ({rows.length} คน)</h2>
             <span className="ml-auto text-xs text-muted">เรียงจากคะแนนต่ำสุด</span>
           </div>
           <div className="overflow-x-auto">
