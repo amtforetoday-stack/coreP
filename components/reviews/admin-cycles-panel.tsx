@@ -10,6 +10,7 @@ import {
   rerunPeerBot,
   rewindCyclePhase,
 } from "@/app/performance-360/actions";
+import { EarlyReviewersPanel, type EarlyRow } from "./early-reviewers-panel";
 import { PHASE_LABEL_TH, type ReviewCyclePhase, type ReviewCycleStatus } from "@/lib/review-constants";
 import { AiBackfillButton } from "./ai-backfill-button";
 import { CycleSteps, ScheduleFields, type CycleSchedule } from "./cycle-steps";
@@ -42,7 +43,17 @@ const CONFIRM: Partial<Record<string, string>> = {
   delete: "ลบรอบนี้? ข้อมูลทั้งหมดของรอบนี้จะหายไป",
 };
 
-export function AdminCyclesPanel({ cycles, aiEnabled, mailConnected }: { cycles: AdminCycle[]; aiEnabled: boolean; mailConnected: boolean }) {
+export function AdminCyclesPanel({
+  cycles,
+  aiEnabled,
+  mailConnected,
+  early = null,
+}: {
+  cycles: AdminCycle[];
+  aiEnabled: boolean;
+  mailConnected: boolean;
+  early?: { cycleId: string; rows: EarlyRow[] } | null;
+}) {
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -73,7 +84,7 @@ export function AdminCyclesPanel({ cycles, aiEnabled, mailConnected }: { cycles:
         <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">{title}</h3>
         <ul className="space-y-2">
           {list.map((c) => (
-            <CycleRow key={c.id} cycle={c} pending={pending} run={run} aiEnabled={aiEnabled} mailConnected={mailConnected} />
+            <CycleRow key={c.id} cycle={c} pending={pending} run={run} aiEnabled={aiEnabled} mailConnected={mailConnected} early={early?.cycleId === c.id ? early.rows : []} />
           ))}
         </ul>
       </div>
@@ -150,12 +161,14 @@ function CycleRow({
   run,
   aiEnabled,
   mailConnected,
+  early,
 }: {
   cycle: AdminCycle;
   pending: boolean;
   run: (fd: FormData, action: Action, confirmKey?: string, done?: string) => void;
   aiEnabled: boolean;
   mailConnected: boolean;
+  early: EarlyRow[];
 }) {
   const isActive = cycle.status === "active";
   const isDraft = cycle.status === "draft";
@@ -227,6 +240,7 @@ function CycleRow({
           mailConnected={mailConnected}
         />
       )}
+      {!cycle.is_test && !isClosed && <EarlyReviewersPanel cycleId={cycle.id} rows={early} mailConnected={mailConnected} />}
       {isClosed && aiEnabled && (
         <div className="border-t border-border px-3 py-2">
           <AiBackfillButton cycleId={cycle.id} />

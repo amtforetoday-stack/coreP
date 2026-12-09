@@ -11,8 +11,7 @@ import { AdminCollaborationPanel, type CollaborationSummary } from "@/components
 import { mailStatus } from "@/lib/mailer";
 import { syncHireDatesFromHr } from "@/lib/hire-date-sync";
 import { earlyPlan, leavers } from "@/lib/review-early";
-import { PEER_REVIEW_MAX } from "@/lib/review-constants";
-import { EarlyReviewersPanel, type EarlyRow } from "@/components/reviews/early-reviewers-panel";
+import type { EarlyRow } from "@/components/reviews/early-reviewers-panel";
 import { stepStates, type ScheduleCycle } from "@/lib/review-steps";
 
 export const metadata = { title: "จัดการรอบประเมิน · Performance 360" };
@@ -58,24 +57,24 @@ export default async function ReviewAdminPage(props: { searchParams: Promise<{ m
 
   // People leaving before the results of the current real round.
   const live = rawCycles.find((c) => !c.is_test && c.status !== "closed");
-  let early: { rows: EarlyRow[]; pool: { id: number; name: string }[] } | null = null;
+  // The system decides who each leaver reviews; once opened, the forms already made are the list.
+  let early: { cycleId: string; rows: EarlyRow[] } | null = null;
   if (live) {
-    const ls = await leavers(live.id);
-    if (ls.length) {
-      const pool = await sql<{ id: number; name: string }[]>`
-        SELECT id::int, name FROM employees WHERE public.is_employee_eligible_for_cycle(id, ${live.id}::uuid) ORDER BY name`;
-      const nameOf = new Map(pool.map((p) => [p.id, p.name]));
-      const rows: EarlyRow[] = [];
-      for (const l of ls) {
+    const rows: EarlyRow[] = [];
+    for (const l of await leavers(live.id)) {
+      if (l.opened) {
+        const f = await sql<{ name: string; peer: boolean; id: number }[]>`
+          SELECT e.name, (a.review_type = 'peer') AS peer, e.id::int FROM review_assignments a JOIN employees e ON e.id = a.subject_id
+          WHERE a.cycle_id = ${live.id} AND a.reviewer_id = ${l.id} ORDER BY e.name`;
+        rows.push({ id: l.id, name: l.name, leaving_on: l.leaving_on, opened: true, emailed: l.emailed, done: l.done, total: l.total, reviews: f.map((x) => x.name), peers: f.filter((x) => x.peer).map((x) => x.id) });
+      } else {
         const plan = await earlyPlan(live.id, l.id);
-        const current = l.opened
-          ? (await sql<{ s: number }[]>`SELECT subject_id::int AS s FROM review_assignments WHERE cycle_id = ${live.id} AND reviewer_id = ${l.id} AND review_type = 'peer'`).map((r) => r.s)
-          : plan.peers;
-        const named = (ids: number[]) => ids.map((id) => ({ id, name: nameOf.get(id) ?? String(id) }));
-        rows.push({ id: l.id, name: l.name, leaving_on: l.leaving_on, opened: l.opened, done: l.done, total: l.total, upward: named(plan.upward), downward: named(plan.downward), peers: current });
+        const ids = [...plan.upward, ...plan.downward, ...plan.peers];
+        const names = ids.length ? await sql<{ name: string }[]>`SELECT name FROM employees WHERE id = ANY(${ids}::bigint[]) ORDER BY name` : [];
+        rows.push({ id: l.id, name: l.name, leaving_on: l.leaving_on, opened: false, emailed: false, done: 0, total: 0, reviews: names.map((x) => x.name), peers: plan.peers });
       }
-      early = { rows, pool };
     }
+    if (rows.length) early = { cycleId: live.id, rows };
   }
 
   return (
@@ -138,10 +137,7 @@ export default async function ReviewAdminPage(props: { searchParams: Promise<{ m
           {mail.connected ? "เปลี่ยนอีเมลผู้ส่ง" : "เชื่อมอีเมลผู้ส่ง"}
         </a>
       </div>
-      {live && early && (
-        <EarlyReviewersPanel cycleId={live.id} cycleName={live.name} rows={early.rows} pool={early.pool} max={PEER_REVIEW_MAX} mailConnected={mail.connected} />
-      )}
-      <AdminCyclesPanel cycles={cycles} aiEnabled={aiReviewConfigured()} mailConnected={mail.connected} />
+      <AdminCyclesPanel early={early} cycles={cycles} aiEnabled={aiReviewConfigured()} mailConnected={mail.connected} />
       <AdminCollaborationPanel summary={collab} />
       <Link href="/performance-360/admin/jd" className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 transition-colors hover:border-primary/60">
         <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">

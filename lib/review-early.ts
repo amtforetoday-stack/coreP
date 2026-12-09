@@ -10,13 +10,13 @@ import { APP, esc, getScheduleCycle, mailHtml, thaiDate } from "./review-steps";
  * PEER_REVIEW_MAX peers that HR picks (default: ClickUp, then same manager, then same team). All forms count in the round.
  */
 
-export type EarlyPerson = { id: number; name: string; email: string; leaving_on: string; opened: boolean; due_on: string | null; done: number; total: number };
+export type EarlyPerson = { id: number; name: string; email: string; leaving_on: string; opened: boolean; emailed: boolean; due_on: string | null; done: number; total: number };
 export type EarlyPlan = { upward: number[]; downward: number[]; peers: number[] };
 
 /** Everyone leaving on/before the result date who passes the rules (and so may review). */
 export async function leavers(cycleId: string): Promise<EarlyPerson[]> {
   return getSql()<EarlyPerson[]>`
-    SELECT e.id::int, e.name, e.email, coalesce(r.due_on, e.leaving_on)::text AS leaving_on, (r.employee_id IS NOT NULL) AS opened, r.due_on::text,
+    SELECT e.id::int, e.name, e.email, coalesce(r.due_on, e.leaving_on)::text AS leaving_on, (r.employee_id IS NOT NULL) AS opened, (r.emailed_at IS NOT NULL) AS emailed, r.due_on::text,
            (SELECT count(*)::int FROM review_assignments a WHERE a.cycle_id = ${cycleId} AND a.reviewer_id = e.id AND a.submitted_at IS NOT NULL) AS done,
            (SELECT count(*)::int FROM review_assignments a WHERE a.cycle_id = ${cycleId} AND a.reviewer_id = e.id) AS total
     FROM employees e LEFT JOIN review_early_reviewers r ON r.cycle_id = ${cycleId} AND r.employee_id = e.id
