@@ -212,8 +212,12 @@ export async function syncResultsToHr(c: ScheduleCycle): Promise<number> {
   const cycle = { id: c.id, name: c.name, start_date: c.start_date, end_date: c.end_date, probation_cutoff_date: c.probation_cutoff_date };
   let n: number;
   try {
-    const [r] = await hrSql()<{ n: number }[]>`SELECT corep.publish_360_results(${hrSql().json(cycle)}, ${hrSql().json(rows)}) AS n`;
-    n = Number(r?.n ?? 0);
+    // corep_reader sessions default to read-only; the function is its only write path (SECURITY DEFINER).
+    n = await hrSql().begin(async (tx) => {
+      await tx`SET TRANSACTION READ WRITE`;
+      const [r] = await tx<{ n: number }[]>`SELECT corep.publish_360_results(${tx.json(cycle)}, ${tx.json(rows)}) AS n`;
+      return Number(r?.n ?? 0);
+    });
   } catch (e) {
     const m = e instanceof Error ? e.message : String(e);
     if (/publish_360_results/.test(m) && /does not exist|permission/.test(m))
