@@ -81,14 +81,14 @@ export default async function MyPerformancePage({ searchParams }: { searchParams
           score: p.core?.score ?? null,
           detail: p.core?.rows.length ? `${p.core.rows.length} หัวข้อ KPI รายบุคคล` : "ยังไม่มี KPI รายบุคคล",
         },
-    {
+    ...(cl ? [] : [{
       href: "/performance-360",
       icon: Users,
       title: "Performance 360",
       weight: W.review,
       score: p.reviewScore,
       detail: p.review ? `รอบ ${p.review.cycle_name} · ${p.review.overall_score?.toFixed(2)} / 5` : "ยังไม่มีผลประเมิน",
-    },
+    }]),
     ...(cl ? [] : [{
       href: `/team-attendance?year=${year}`,
       icon: CalendarCheck,
@@ -126,7 +126,7 @@ export default async function MyPerformancePage({ searchParams }: { searchParams
           )}
           <p className="mt-3 text-xs text-slate-500">
             {cl
-              ? <>C-Level: Core ของทีมที่ดูแล {Math.round(W.core * 100)}% + Performance 360 {Math.round(W.review * 100)}% · ไม่นับ Team Attendance · ส่วนที่ยังไม่มีข้อมูลนับเป็น 0</>
+              ? <>C-Level: คะแนน = Core ของทีมที่ดูแล 100% · ไม่นับ Performance 360 และ Team Attendance</>
               : <>Core Performance {Math.round(W.core * 100)}% + Performance 360 {Math.round(W.review * 100)}% + Team Attendance {Math.round(W.attendance * 100)}% · ส่วนที่ยังไม่มีข้อมูลนับเป็น 0</>}
           </p>
         </div>
@@ -145,7 +145,7 @@ export default async function MyPerformancePage({ searchParams }: { searchParams
         </div>
       </div>
 
-      <div className={`grid grid-cols-1 gap-4 ${cl ? "md:grid-cols-2" : "md:grid-cols-3"}`}>
+      <div className={`grid grid-cols-1 gap-4 ${cl ? "md:grid-cols-1 max-w-md" : "md:grid-cols-3"}`}>
         {pillars.map((x, i) => <Pillar key={x.title} step={i + 1} {...x} />)}
       </div>
     </div>

@@ -23,9 +23,8 @@ export const FULL_MONTH_KPIS = 3;
 export const QUARTER_SUM_TEAMS = new Set(["account", "creative_marketer", "sales"]);
 
 export const WEIGHTS = { core: 0.6, review: 0.3, attendance: 0.1 } as const;
-/** C-Level (owner 2026-12-09): Core = the team score of the teams they own; no Team Attendance —
- *  Core 60 : 360 30 kept in proportion, so 2/3 and 1/3. */
-export const CLEVEL_WEIGHTS = { core: 2 / 3, review: 1 / 3, attendance: 0 } as const;
+/** C-Level (owner 2026-12-09): only Core = the team score of the teams they own; no 360, no Team Attendance. */
+export const CLEVEL_WEIGHTS = { core: 1, review: 0, attendance: 0 } as const;
 
 /* ─── Core Performance (individual KPI) ─────────────────────────────────── */
 
@@ -453,8 +452,7 @@ export async function getMyPerformance(
 
   const parts: [number | null, number][] = [
     [coreScore, weights.core],
-    [reviewScore, weights.review],
-    ...(clevel ? [] : [[attendanceScore, weights.attendance] as [number | null, number]]),
+    ...(clevel ? [] : [[reviewScore, weights.review], [attendanceScore, weights.attendance]] as [number | null, number][]),
   ];
   const total = parts.every(([s]) => s === null)
     ? null
