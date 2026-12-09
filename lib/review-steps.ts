@@ -8,9 +8,9 @@ import { eligiblePeople } from "./review-360";
 import { finalScores } from "./review-results";
 
 /**
- * Performance 360 runs on the dates HR sets per cycle. Each step does its system action and e-mails
- * the people who have something to do (link + what to do + deadline). A daily cron runs every step
- * whose date has come; HR can also run a step early from the admin page. Steps run in order, once.
+ * Performance 360 runs on the dates HR sets per cycle. Nothing runs by itself: on the day, HR presses
+ * "ส่ง" on the step, which does its system action and e-mails everyone concerned (link + what to do +
+ * deadline). Steps run in order, once.
  *
  *   announce  (announce_on) everyone: are you in this round? check your details
  *   curate    (curate_on)   open the round, system picks peers → supervisors confirm
@@ -251,7 +251,7 @@ ${p.deadline ? `<p style="margin:0 0 18px;padding:10px 12px;background:#fff7ed;b
 <p style="margin:0 0 8px"><a href="${p.link}" style="display:inline-block;background:#f47230;color:#fff;text-decoration:none;font-weight:700;padding:11px 20px;border-radius:10px">${esc(p.button)}</a></p>
 <p style="margin:0;font-size:12px;color:#78716c">หรือเปิดลิงก์: <a href="${p.link}" style="color:#257de0">${p.link}</a></p>
 </td></tr>
-<tr><td style="padding:14px 24px;border-top:1px solid #e7e5e4;font-size:12px;color:#78716c">อีเมลนี้ส่งอัตโนมัติจากระบบ Performance 360 ตามวันที่ HR กำหนด · มีคำถามติดต่อทีม HR</td></tr>
+<tr><td style="padding:14px 24px;border-top:1px solid #e7e5e4;font-size:12px;color:#78716c">ส่งจากระบบ Performance 360 โดยทีม HR · มีคำถามติดต่อทีม HR</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -381,7 +381,7 @@ export async function stepMails(c: ScheduleCycle, key: StepKey): Promise<Mail[]>
         todo: [
           "ดูภาพรวมคะแนนของทั้งบริษัทและรายคน",
           "ประชุม Calibration (HR + C-Level) ปรับคะแนนสุดท้ายรายคนพร้อมเหตุผล",
-          "HR กด “ยืนยันผล Calibration” — ผลจะประกาศและอัปเดตเข้า HR.foretoday.asia ตามวันประกาศผล",
+          "HR กด “ยืนยันผล Calibration” — จากนั้น HR กดประกาศผล — ผลจะอัปเดตเข้า HR.foretoday.asia",
         ],
         deadline: thaiDate(addDays(c.result_on, -1)),
         link: `${app}/performance-360/calibration/${c.id}`,
@@ -458,28 +458,4 @@ export async function runStep(cycleId: string, key: StepKey, by: string): Promis
     throw new Error(msg);
   }
   return (await stepStates((await getScheduleCycle(cycleId))!))[idx];
-}
-
-/** Daily cron: for every real cycle, run each step whose date has come (stops at the first that can't run). */
-export async function runDueSteps(): Promise<{ cycle: string; step: StepKey; ok: boolean; error?: string }[]> {
-  const today = todayBkk();
-  const ids = await getSql()<{ id: string }[]>`
-    SELECT id::text FROM review_cycles WHERE NOT is_test AND results_released_at IS NULL AND announce_on IS NOT NULL ORDER BY start_date`;
-  const out: { cycle: string; step: StepKey; ok: boolean; error?: string }[] = [];
-  for (const { id } of ids) {
-    const c = await getScheduleCycle(id);
-    if (!c) continue;
-    for (const s of await stepStates(c)) {
-      if (s.done) continue;
-      if (!s.date || s.date > today) break;
-      try {
-        await runStep(id, s.key, "ระบบ (ตามวันที่)");
-        out.push({ cycle: c.name, step: s.key, ok: true });
-      } catch (e) {
-        out.push({ cycle: c.name, step: s.key, ok: false, error: e instanceof Error ? e.message : String(e) });
-        break;
-      }
-    }
-  }
-  return out;
 }

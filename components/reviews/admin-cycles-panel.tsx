@@ -86,7 +86,7 @@ export function AdminCyclesPanel({ cycles, aiEnabled, mailConnected }: { cycles:
         <h2 className="text-lg font-bold">รอบการประเมิน (Review cycles)</h2>
       </div>
       <p className="text-xs leading-relaxed text-text-secondary">
-        HR ตั้งวันที่ของแต่ละขั้นตอนตอนสร้างรอบ แล้วระบบเดินเองทุกเช้า 08:00 ตามวันที่นั้น พร้อมส่งอีเมล (ลิงก์ + สิ่งที่ต้องทำ + กำหนดส่ง):{" "}
+        HR ตั้งวันที่ของแต่ละขั้นตอนตอนสร้างรอบ แล้ว<strong>กดส่งเองทีละขั้น</strong>เมื่อถึงวัน — กดแล้วระบบทำงานของขั้นนั้นและส่งอีเมลถึงทุกคนที่เกี่ยวข้องทันที (ลิงก์ + สิ่งที่ต้องทำ + กำหนดส่ง):{" "}
         <strong>ประกาศรอบ</strong> (ทุกคนเช็คสิทธิ์) → <strong>หัวหน้าคอนเฟิร์มคน</strong> (ระบบเลือกเพื่อนร่วมงานคนละ 3 จาก ClickUp · คนหนึ่งประเมินเพื่อนไม่เกิน 4) →{" "}
         <strong>เริ่มประเมิน</strong> → <strong>ปิดรับ + Calibration</strong> (HR + C-Level) → <strong>ประกาศผล</strong> (อัปเดต HR.foretoday.asia).
         คะแนน: หัวหน้า 60% · ลูกน้อง+เพื่อน 30% · ตัวเอง 10% · ทุกคนที่ผ่านทดลองงานภายในวันตัดเข้าร่วมอัตโนมัติ.
@@ -108,7 +108,7 @@ export function AdminCyclesPanel({ cycles, aiEnabled, mailConnected }: { cycles:
             <input name="end_date" type="date" required className={INPUT} />
           </Field>
         </div>
-        <p className="pt-1 text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">วันที่ของแต่ละขั้นตอน (ระบบทำงาน + ส่งอีเมลตามวันนี้)</p>
+        <p className="pt-1 text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">วันที่ของแต่ละขั้นตอน (ใช้เป็นกำหนดการและกำหนดส่งในอีเมล — HR กดส่งเองเมื่อถึงวัน)</p>
         <ScheduleFields />
         <Field label="หมายเหตุ">
           <textarea name="notes" rows={2} className={INPUT} />

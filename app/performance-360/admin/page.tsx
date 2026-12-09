@@ -102,7 +102,7 @@ export default async function ReviewAdminPage(props: { searchParams: Promise<{ m
             <p className="text-sm font-bold">อีเมลแจ้งเตือนส่งจาก {mail.sender}</p>
           ) : (
             <>
-              <p className="text-sm font-bold">ยังไม่ได้เชื่อมอีเมลผู้ส่ง — ระบบจะยังไม่เดินขั้นตอนตามวันที่</p>
+              <p className="text-sm font-bold">ยังไม่ได้เชื่อมอีเมลผู้ส่ง — ยังกดส่งขั้นตอนไม่ได้</p>
               <p>เข้าสู่ระบบด้วยกล่องอีเมลที่ต้องการใช้ส่ง (แนะนำอีเมล HR) แล้วอนุญาต “ส่งอีเมลในนามคุณ” — ระบบส่งได้อย่างเดียว อ่านอีเมลไม่ได้</p>
             </>
           )}

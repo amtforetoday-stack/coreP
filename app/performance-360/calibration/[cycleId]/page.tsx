@@ -113,11 +113,11 @@ export default async function CalibrationPage(props: { params: Promise<{ cycleId
           ) : locked ? (
             <>
               <p className="text-sm font-bold text-green-900">ยืนยันผล Calibration แล้ว</p>
-              <p className="text-green-900/80">โดย {cycle.calibrated_by} · ระบบจะประกาศผลและอัปเดต HR ในวันที่ {thaiDate(cycle.result_on)}</p>
+              <p className="text-green-900/80">โดย {cycle.calibrated_by} · HR กด “ส่ง” ขั้นประกาศผลในหน้าจัดการรอบ (กำหนด {thaiDate(cycle.result_on)}) — ผลจะอัปเดตเข้า HR ด้วย</p>
             </>
           ) : (
             <>
-              <p className="text-sm font-bold text-amber-900">ยังไม่ได้ยืนยันผล — ระบบจะไม่ประกาศผลจนกว่าจะยืนยัน</p>
+              <p className="text-sm font-bold text-amber-900">ยังไม่ได้ยืนยันผล — ประกาศผลไม่ได้จนกว่าจะยืนยัน</p>
               <p className="text-amber-900/80">ปรับคะแนนรายคนด้านล่าง (ต้องใส่เหตุผล) แล้วกดยืนยันหลังประชุม Calibration</p>
             </>
           )}

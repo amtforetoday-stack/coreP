@@ -47,7 +47,7 @@ export function ScheduleFields({ value, lockedUpTo = -1 }: { value?: CycleSchedu
       {f("announce_on", "ประกาศรอบ", "อีเมลทุกคนให้เช็คสิทธิ์", 0)}
       {f("curate_on", "หัวหน้าคอนเฟิร์มคน", "เปิดรอบ + อีเมลหัวหน้า", 1)}
       {f("review_on", "เริ่มประเมิน", "อีเมลแบบประเมินถึงทุกคน", 2)}
-      {f("review_due", "วันสุดท้ายประเมิน", "วันถัดไประบบปิดรับ → Calibration", 3)}
+      {f("review_due", "วันสุดท้ายประเมิน", "วันถัดไปกดปิดรับ → Calibration", 3)}
       {f("result_on", "ประกาศผล", "ส่งผล + อัปเดต HR", 4)}
     </div>
   );
@@ -76,6 +76,7 @@ export function CycleSteps({
   const nextIdx = steps.findIndex((s) => !s.done);
   const lastDone = nextIdx < 0 ? steps.length - 1 : nextIdx - 1;
   const hasDates = !!schedule.announce_on;
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" });
 
   const act = (fn: () => Promise<void>) =>
     start(async () => {
@@ -92,7 +93,7 @@ export function CycleSteps({
     <div className="space-y-2 border-t border-border bg-surface px-3 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">
-          <CalendarDays size={13} /> ขั้นตอนตามวันที่ HR ประกาศ
+          <CalendarDays size={13} /> ขั้นตอน — HR กดส่งเองเมื่อถึงวัน
         </p>
         <div className="flex items-center gap-1">
           {closed && (
@@ -138,6 +139,7 @@ export function CycleSteps({
                 <span className="min-w-0 flex-1">
                   <span className="text-sm font-bold">{s.label}</span>
                   <span className="ml-2 text-[11px] text-text-secondary">→ {s.who}</span>
+                  {isNext && s.date && s.date <= today && <span className="ml-2 rounded-full bg-green-100 px-1.5 py-0.5 text-[10px] font-bold text-green-800">ถึงวันแล้ว</span>}
                 </span>
                 {!s.done && (
                   <span className="flex items-center gap-1">
@@ -153,20 +155,22 @@ export function CycleSteps({
                       <button
                         type="button"
                         disabled={pending || !mailConnected}
-                        title={mailConnected ? "ทำขั้นนี้และส่งอีเมลตอนนี้ ไม่ต้องรอถึงวันที่" : "เชื่อมอีเมลผู้ส่งก่อน"}
-                        onClick={() => {
-                          if (!window.confirm(`ทำขั้น “${s.label}” ตอนนี้เลย? ระบบจะทำงานของขั้นนี้และส่งอีเมลจริงถึง ${s.who}`)) return;
-                          const fd = new FormData();
-                          fd.set("id", cycleId);
-                          fd.set("step", s.key);
+                        title={mailConnected ? "ทำงานของขั้นนี้และส่งอีเมลถึงทุกคนที่เกี่ยวข้องทันที" : "เชื่อมอีเมลผู้ส่งก่อน"}
+                        onClick={() =>
                           act(async () => {
+                            const p = await previewStepMail(cycleId, s.key);
+                            const early = s.date && s.date > today ? `\n\n⚠️ ยังไม่ถึงวันที่ประกาศไว้ (${fmtDate(s.date)})` : "";
+                            if (!window.confirm(`ส่งขั้น “${s.label}”?\n\nระบบจะทำงานของขั้นนี้ และส่งอีเมลจริงถึง ${p.count} คน (${s.who}) ทันที — ยกเลิกไม่ได้${early}`)) return;
+                            const fd = new FormData();
+                            fd.set("id", cycleId);
+                            fd.set("step", s.key);
                             await runCycleStepNow(fd);
-                            setMsg(`ทำขั้น “${s.label}” แล้ว`);
-                          });
-                        }}
-                        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold text-green-700 hover:bg-green-50 disabled:opacity-40"
+                            setMsg(`ส่งขั้น “${s.label}” แล้ว (${p.count} คน)`);
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded-md bg-green-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-green-700 disabled:opacity-40"
                       >
-                        <Play size={12} /> ทำเลยตอนนี้
+                        <Play size={12} /> ส่ง (ไปทุกคน)
                       </button>
                     )}
                   </span>
@@ -188,7 +192,7 @@ export function CycleSteps({
           );
         })}
       </ol>
-      {!hasDates && <p className="text-[11px] text-amber-700">รอบนี้ยังไม่มีวันที่ — ระบบจะไม่ทำงานอัตโนมัติจนกว่าจะตั้งวันที่</p>}
+      {!hasDates && <p className="text-[11px] text-amber-700">รอบนี้ยังไม่มีวันที่ — ตั้งวันที่ก่อน เพราะอีเมลใช้บอกกำหนดส่ง</p>}
       {msg && <p className="rounded-lg bg-green-50 px-3 py-1.5 text-xs font-medium text-green-700">{msg}</p>}
       {err && <p className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600">{err}</p>}
 
