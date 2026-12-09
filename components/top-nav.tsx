@@ -126,10 +126,10 @@ function isActive(item: NavItem, pathname: string) {
   return prefixes.some((p) => under(pathname, p));
 }
 
-/** ForeToday symbol, white on the orange header. */
+/** 360° mark (owner 2026-12-09: replaces the ForeToday leaf), white on the orange header. */
 function LeafMark() {
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src="/brand/symbol-white.png" alt="" width={34} height={34} aria-hidden="true" style={{ display: "block" }} />;
+  return <img src="/brand/360-white.png" alt="" width={57} height={29} aria-hidden="true" style={{ display: "block" }} />;
 }
 
 export function TopNav({ session, viewAs, calibrator = false, cLevel = false }: { session: SessionPayload | null; viewAs: React.ComponentProps<typeof ViewAsPicker> | null; calibrator?: boolean; cLevel?: boolean }) {
