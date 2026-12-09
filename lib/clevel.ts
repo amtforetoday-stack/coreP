@@ -90,14 +90,24 @@ export async function getClevelPerformance(year: number): Promise<ClevelResult> 
 
   // Team score per quarter = average of members' quarter Core (people currently in the team).
   const teams = [...new Set(own.map((o) => o.team_id))];
-  const members = await sql<{ id: number; team_id: string }[]>`
-    SELECT id::int, team_id FROM employees WHERE active = 1 AND COALESCE(is_c_level, false) = false AND team_id IS NOT NULL`;
+  // People who left still count for the quarters they worked through (owner 2026-12-09: eCom Feb–Jun was not
+  // only Praew — Tum was there too). A leaver's quarter counts when they reported KPIs in its last month;
+  // their numbers are read live (closing only froze people still active).
+  const members = await sql<{ id: number; team_id: string; active: number }[]>`
+    SELECT id::int, team_id, active::int FROM employees WHERE COALESCE(is_c_level, false) = false AND team_id IS NOT NULL`;
+  const reported = await sql<{ employee_id: number; month_key: string }[]>`
+    SELECT DISTINCT employee_id::int, month_key FROM kpi_actuals
+    WHERE month_key LIKE ${`${year}-%`} AND value IS NOT NULL
+      AND employee_id IN (SELECT id FROM employees WHERE active = 0)`;
+  const workedQ = (id: number, q: number) => reported.some((r) => r.employee_id === id && r.month_key === `${year}-${String(q * 3).padStart(2, "0")}`);
   const teamQ = new Map<string, number | null>();
   const perPerson = new Map<number, Map<number, number>>();
-  for (const m of members.filter((x) => teams.includes(x.team_id))) {
-    const core = await getCorePerformance(m.id, year);
+  for (const m of members.filter((x) => teams.includes(x.team_id) || own.some((o) => o.member_ids?.includes(x.id)))) {
+    if (!m.active && !reported.some((r) => r.employee_id === m.id)) continue;
+    const core = await getCorePerformance(m.id, year, { live: !m.active });
     const qs = new Map<number, number>();
     for (const q of [1, 2, 3, 4]) {
+      if (!m.active && !workedQ(m.id, q)) continue;
       const vals = core.rows.map((r) => r.quarters.find((z) => z.q === q)?.pct).filter((v): v is number => v != null);
       if (vals.length) qs.set(q, (vals.reduce((a, b) => a + b, 0) / vals.length) * 100);
     }
@@ -146,7 +156,7 @@ export async function getClevelPerformance(year: number): Promise<ClevelResult> 
   }
 
   const ownedAt = (t: string, m: string) => own.some((o) => o.team_id === t && m >= o.from_month && (!o.to_month || m <= o.to_month));
-  const activeTeams = [...new Set(members.map((m) => m.team_id))];
+  const activeTeams = [...new Set(members.filter((m) => m.active).map((m) => m.team_id))];
   const unowned = activeTeams.filter((t) => months.some((m) => !ownedAt(t, m))).sort();
 
   return { year, settings, sales: sales.map(({ mk, amount }) => ({ mk, amount })), salesTotal, syncedAt, rows, unowned };
