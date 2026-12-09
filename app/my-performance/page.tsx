@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Award, Users, CalendarCheck, ArrowRight } from "lucide-react";
 import { getViewer } from "@/lib/demo";
-import { getMyPerformance, WEIGHTS } from "@/lib/performance";
+import { getMyPerformance } from "@/lib/performance";
 import { DemoNotice } from "@/components/perf-ui";
 import { PageHeader, Notice, YearPicker, ScoreRing, Bar, scoreColor, scoreLabel, parseYear } from "@/components/perf-ui";
 
@@ -61,31 +61,42 @@ export default async function MyPerformancePage({ searchParams }: { searchParams
   const p = await getMyPerformance(session.email, session.employeeId, year);
   const att = p.attendance?.result ?? null;
 
+  const W = p.weights;
+  const cl = p.clevel;
   const pillars = [
-    {
-      href: `/core-performance?year=${year}`,
-      icon: Award,
-      title: "Core Performance",
-      weight: WEIGHTS.core,
-      score: p.core?.score ?? null,
-      detail: p.core?.rows.length ? `${p.core.rows.length} หัวข้อ KPI รายบุคคล` : "ยังไม่มี KPI รายบุคคล",
-    },
+    cl
+      ? {
+          href: `/clevel-performance?year=${year}`,
+          icon: Award,
+          title: "Core Performance",
+          weight: W.core,
+          score: cl.teamScore,
+          detail: "Core ของทีมที่ดูแล (C-Level)",
+        }
+      : {
+          href: `/core-performance?year=${year}`,
+          icon: Award,
+          title: "Core Performance",
+          weight: W.core,
+          score: p.core?.score ?? null,
+          detail: p.core?.rows.length ? `${p.core.rows.length} หัวข้อ KPI รายบุคคล` : "ยังไม่มี KPI รายบุคคล",
+        },
     {
       href: "/performance-360",
       icon: Users,
       title: "Performance 360",
-      weight: WEIGHTS.review,
+      weight: W.review,
       score: p.reviewScore,
       detail: p.review ? `รอบ ${p.review.cycle_name} · ${p.review.overall_score?.toFixed(2)} / 5` : "ยังไม่มีผลประเมิน",
     },
-    {
+    ...(cl ? [] : [{
       href: `/team-attendance?year=${year}`,
       icon: CalendarCheck,
       title: "Team Attendance",
-      weight: WEIGHTS.attendance,
+      weight: W.attendance,
       score: p.attendanceScore,
       detail: att?.total != null ? `${att.total} / 10 คะแนน${att.cameraPending ? " · ไม่มีข้อมูลกล้อง" : ""}` : "ยังไม่มีข้อมูล",
-    },
+    },]),
   ];
 
   return (
@@ -114,7 +125,9 @@ export default async function MyPerformancePage({ searchParams }: { searchParams
             </span>
           )}
           <p className="mt-3 text-xs text-slate-500">
-            Core Performance {Math.round(WEIGHTS.core * 100)}% + Performance 360 {Math.round(WEIGHTS.review * 100)}% + Team Attendance {Math.round(WEIGHTS.attendance * 100)}% · ส่วนที่ยังไม่มีข้อมูลนับเป็น 0
+            {cl
+              ? <>C-Level: Core ของทีมที่ดูแล {Math.round(W.core * 100)}% + Performance 360 {Math.round(W.review * 100)}% · ไม่นับ Team Attendance · ส่วนที่ยังไม่มีข้อมูลนับเป็น 0</>
+              : <>Core Performance {Math.round(W.core * 100)}% + Performance 360 {Math.round(W.review * 100)}% + Team Attendance {Math.round(W.attendance * 100)}% · ส่วนที่ยังไม่มีข้อมูลนับเป็น 0</>}
           </p>
         </div>
         <div className="min-w-[200px] shrink-0 space-y-3">
@@ -132,7 +145,7 @@ export default async function MyPerformancePage({ searchParams }: { searchParams
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className={`grid grid-cols-1 gap-4 ${cl ? "md:grid-cols-2" : "md:grid-cols-3"}`}>
         {pillars.map((x, i) => <Pillar key={x.title} step={i + 1} {...x} />)}
       </div>
     </div>

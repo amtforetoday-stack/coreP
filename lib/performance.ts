@@ -23,6 +23,9 @@ export const FULL_MONTH_KPIS = 3;
 export const QUARTER_SUM_TEAMS = new Set(["account", "creative_marketer", "sales"]);
 
 export const WEIGHTS = { core: 0.6, review: 0.3, attendance: 0.1 } as const;
+/** C-Level (owner 2026-12-09): Core = the team score of the teams they own; no Team Attendance —
+ *  Core 60 : 360 30 kept in proportion, so 2/3 and 1/3. */
+export const CLEVEL_WEIGHTS = { core: 2 / 3, review: 1 / 3, attendance: 0 } as const;
 
 /* ─── Core Performance (individual KPI) ─────────────────────────────────── */
 
@@ -396,6 +399,9 @@ export type MyPerformance = {
   attendance: AttendanceRow | null;
   attendanceScore: number | null; // 0..100
   total: number | null;
+  /** Set for a C-Level: Core is the score of the teams they own and attendance does not count. */
+  clevel: { teamScore: number | null; status: "bonus" | "pending" | "no"; fails: string[] } | null;
+  weights: { core: number; review: number; attendance: number };
 };
 
 export async function getMyPerformance(
@@ -432,17 +438,28 @@ export async function getMyPerformance(
   const core = await corePromise;
   const reviewScore = reviewTo100(review?.overall_score ?? null);
   const attendanceScore = attendance?.result.total != null ? attendance.result.total * 10 : null;
-  const coreScore = core?.score ?? null;
+
+  let clevel: MyPerformance["clevel"] = null;
+  if (employeeId) {
+    const [me] = await getSql()<{ c: boolean }[]>`SELECT COALESCE(is_c_level, false) AS c FROM employees WHERE id = ${employeeId}`;
+    if (me?.c) {
+      const { getClevelPerformance } = await import("./clevel"); // dynamic: clevel.ts imports this file
+      const row = (await getClevelPerformance(year)).rows.find((r) => r.id === employeeId);
+      clevel = { teamScore: row?.teamScore ?? null, status: row?.status ?? "pending", fails: row?.fails ?? [] };
+    }
+  }
+  const weights = clevel ? CLEVEL_WEIGHTS : WEIGHTS;
+  const coreScore = clevel ? clevel.teamScore : core?.score ?? null;
 
   const parts: [number | null, number][] = [
-    [coreScore, WEIGHTS.core],
-    [reviewScore, WEIGHTS.review],
-    [attendanceScore, WEIGHTS.attendance],
+    [coreScore, weights.core],
+    [reviewScore, weights.review],
+    ...(clevel ? [] : [[attendanceScore, weights.attendance] as [number | null, number]]),
   ];
   const total = parts.every(([s]) => s === null)
     ? null
     : parts.reduce((sum, [s, w]) => sum + (s ?? 0) * w, 0);
 
-  return { hr, hrError, core, review, reviewScore, attendance, attendanceScore, total };
+  return { hr, hrError, core, review, reviewScore, attendance, attendanceScore, total, clevel, weights: { ...weights } };
 }
 

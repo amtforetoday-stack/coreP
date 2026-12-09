@@ -8,6 +8,10 @@ import { TeamBars } from "@/components/charts";
 import * as Icons from "lucide-react";
 import { AlertCircle, AlertTriangle, ArrowUpRight, Clock, Shield } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { Suspense } from "react";
+import { getViewer } from "@/lib/demo";
+import { getSql } from "@/lib/pg";
+import { ClevelSummary } from "@/components/clevel-summary";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +19,10 @@ export default async function DashboardPage() {
   const latest = await getAllLatestReports();
   const alerts = deriveAlerts(latest);
   const currentWeek = isoMonday();
+  // C-Level summary: same audience as /clevel-performance (admin or C-Level)
+  const viewer = await getViewer();
+  const [me] = viewer?.employeeId ? await getSql()<{ c: boolean }[]>`SELECT COALESCE(is_c_level, false) AS c FROM employees WHERE id = ${viewer.employeeId}` : [];
+  const showClevel = viewer?.role === "admin" || !!me?.c;
 
   const teamsReporting = Object.keys(latest).length;
   const totalPipeline = Number(latest["sales"]?.data["pipeline_value"] ?? 0);
@@ -94,6 +102,11 @@ export default async function DashboardPage() {
       </section>
 
       <div className="mx-auto max-w-7xl px-6 py-10 space-y-10">
+        {showClevel && (
+          <Suspense fallback={<div className="ft-card p-6 text-sm text-muted">กำลังคำนวณสรุป C-Level…</div>}>
+            <ClevelSummary year={new Date().getFullYear()} />
+          </Suspense>
+        )}
         <section>
           <SectionHeading
             eyebrow="Red Flag Radar"
