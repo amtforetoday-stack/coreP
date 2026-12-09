@@ -13,8 +13,8 @@ import type { SessionPayload } from "./types";
  * allowed to see that person's KPI (/api/kpi-evidence/[id]).
  */
 
-/** Jan–Mar 2026 came from the old sheet and stay as they are. */
-export const ENTRY_FROM = "2026-04";
+/** Owner 2026-12-09 (360 launch mail): everyone fills Jan–Nov 2026 by 18 Dec, so entry opens from January. */
+export const ENTRY_FROM = "2026-01";
 export const MAX_FILE_BYTES = 4 * 1024 * 1024;
 export const ALLOWED_FILE = /^(image\/(png|jpe?g|webp|gif|heic|heif)|application\/pdf|text\/csv|application\/vnd\.openxmlformats-officedocument\.(spreadsheetml\.sheet|wordprocessingml\.document|presentationml\.presentation)|application\/vnd\.ms-excel)$/;
 
