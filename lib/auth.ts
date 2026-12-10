@@ -35,12 +35,12 @@ export async function createSession(payload: SessionPayload): Promise<void> {
  * data; everyone else — team leads included — works as a plain employee and sees only
  * their own numbers. Checked on every request, so a role change in HR applies at once.
  */
-const canSeeOthers = cache(async (employeeId: number | null, email: string): Promise<boolean> => {
-  const rows = await getSql()<{ ok: boolean }[]>`
-    SELECT (coalesce(is_c_level, false) OR coalesce(is_hr, false)) AS ok FROM employees
+const lookup = cache(async (employeeId: number | null, email: string): Promise<{ id: number | null; ok: boolean }> => {
+  const rows = await getSql()<{ id: number; ok: boolean }[]>`
+    SELECT id::int, (coalesce(is_c_level, false) OR coalesce(is_hr, false)) AS ok FROM employees
     WHERE active = 1 AND (id = ${employeeId ?? -1} OR lower(email) = lower(${email}))
     ORDER BY (id = ${employeeId ?? -1}) DESC LIMIT 1`;
-  return !!rows[0]?.ok;
+  return { id: rows[0]?.id ?? null, ok: !!rows[0]?.ok };
 });
 
 export async function getSession(): Promise<SessionPayload | null> {
@@ -54,10 +54,14 @@ export async function getSession(): Promise<SessionPayload | null> {
   } catch {
     return null;
   }
-  if ((s.role === "executive" || s.role === "supervisor") && !(await canSeeOthers(s.employeeId ?? null, s.email))) {
-    return { ...s, role: "employee" };
-  }
-  return s;
+  const needsRole = s.role === "executive" || s.role === "supervisor";
+  if (!needsRole && s.employeeId) return s;
+  const me = await lookup(s.employeeId ? Number(s.employeeId) : null, s.email);
+  // Older tokens (signed before the account was linked to its employee) carry no employeeId:
+  // fill it from the e-mail so C-Level / team pages recognise the person (owner 2026-12-10).
+  const out: SessionPayload = { ...s, employeeId: s.employeeId ? Number(s.employeeId) : me.id };
+  if (needsRole && !me.ok) out.role = "employee";
+  return out;
 }
 
 export async function destroySession(): Promise<void> {
